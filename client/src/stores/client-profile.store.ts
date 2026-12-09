@@ -18,6 +18,7 @@ export const useClientProfileStore = defineStore('client-profile', () => {
   const status = ref<ClientProfileLoadStatus>('idle')
   const errorCode = ref<string | null>(null)
   const loadedForUserId = ref<string | null>(null)
+  const activeUserId = ref<string | null>(null)
 
   let inFlight: Promise<void> | null = null
   let inFlightUserId: string | null = null
@@ -27,6 +28,19 @@ export const useClientProfileStore = defineStore('client-profile', () => {
     const userId = authStore.user?.user_id
 
     if (!authStore.isAuthenticated || !userId) return
+
+    // Never carry one account's saved profile or local onboarding state into
+    // another account in the same app process.
+    if (activeUserId.value !== userId) {
+      if (activeUserId.value !== null) {
+        useOnboardingStore().resetDraft()
+      }
+      profile.value = null
+      loadedForUserId.value = null
+      status.value = 'idle'
+      errorCode.value = null
+      activeUserId.value = userId
+    }
 
     if (
       !force &&
@@ -72,9 +86,11 @@ export const useClientProfileStore = defineStore('client-profile', () => {
         status.value = 'error'
         errorCode.value = response.error.code
       } catch {
-        profile.value = null
-        status.value = 'error'
-        errorCode.value = 'PROFILE_RESTORE_FAILED'
+        if (authStore.isAuthenticated && authStore.user?.user_id === userId) {
+          profile.value = null
+          status.value = 'error'
+          errorCode.value = 'PROFILE_RESTORE_FAILED'
+        }
       }
     })()
 

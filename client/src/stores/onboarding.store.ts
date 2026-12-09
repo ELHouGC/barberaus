@@ -154,6 +154,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     searchRadiusKm.value = 5
 
     followedBarberIds.value = []
+    persistedStyleTags.value = []
     isComplete.value = false
   }
 

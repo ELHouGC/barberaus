@@ -16,8 +16,8 @@ use crate::{
         user::{client_profile_aggregate::ClientProfileCommand, value_objects::AvatarUpload},
     },
     transport::dto::client_profile::{
-            ClientProfileResponse, SignatureResponse, StylePreferencesResponse,
-        },
+        ClientProfileResponse, SignatureResponse, StylePreferencesResponse,
+    },
 };
 
 pub struct ClientProfileApp {
