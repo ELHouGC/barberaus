@@ -55,7 +55,7 @@ The following reflects the inspected public main source and its README documenta
 2. server/src/transport/http/auth_cookies.rs has a create/clear cookie mismatch: creation uses SameSite=Strict, clearing uses SameSite=Lax; the creation cookie does not include the Secure attribute despite nearby comments describing it. Treat this as a security/integration follow-up; do not silently change cookie policy without testing development and production behavior.
 3. Database migrations are applied manually in filename order; there is no migration runner in the current server setup.
 4. The client package defines a build command but no test, lint, or standalone type-check script. The build includes vue-tsc -b.
-5. No GitHub Actions workflows were present in the inspected tree.
+5. **Automation policy:** No GitHub Actions workflows were present in the inspected tree. This is intentional: the product owner prefers local verification to conserve GitHub Actions minutes. Do not add CI workflows unless this decision is explicitly changed.
 6. Android/iOS native builds and device flows are not established by the repository documentation. Both platforms require real build and permission-flow verification before V1 release.
 7. CORS currently lists local development origins. Production origin and cookie configuration require an intentional deployment configuration.
 8. The /health handler reports process liveness only; it does not verify database or Redis readiness.
