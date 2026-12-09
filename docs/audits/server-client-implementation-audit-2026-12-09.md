@@ -44,9 +44,9 @@ The strongest connected paths are the authentication happy path and the first-ti
 | Avatar first upload | Signed Cloudinary upload parameters; URL ownership/host validation; avatar command/event/view | Gallery/camera → crop → Cloudinary upload → API save is wired | Image asset in Cloudinary; URL and crop metadata in event/view | **Integrated happy path; partial lifecycle** |
 | Avatar read/restore | Persisted URL/crop are in the view, but main has no profile read API | No reload/hydration on main | Data is persisted but not fetched by the active client | **Not integrated on main** |
 | Avatar re-crop/remove/retry | No delete-avatar command/API; update API saves URL and crop metadata | Re-cropping a saved avatar changes local preview/coordinates only; remove is local; retry-save helper is not exposed through the active view | Existing stored asset/metadata remain unchanged for those local-only actions | **Partial; visible actions can imply a save that does not happen** |
-| Haircut catalog | Public `GET /api/v1/style-photos` returns static backend catalog | Active style screen contains its own hardcoded catalog and does not call the endpoint | Catalog is static source data, not user data | **Not integrated; duplicated source of truth** |
-| Haircut preference save | Protected `PUT /api/v1/me/style-preferences` resolves photo IDs to semantic tags and appends an event | Active style screen only updates Pinia state; it does not call GET or PUT | If called, semantic tags are persisted in events/view; original photo IDs are discarded | **Backend write path exists; active client not integrated** |
-| Haircut preference restore | View stores semantic tags only; exact photo IDs cannot be reconstructed | Active UI expects selected photo IDs | Tags persisted only if API called; photo IDs are not persisted | **Partial data contract; cannot restore exact card selection** |
+| Haircut catalog | GET /api/v1/style-photos is a demo/mock catalog hardcoded in Rust constants; it is not database-backed | Active style screen has a second hardcoded catalog and does not call the route; the all IDs differ | Catalog data is not persisted; preference writes resolve only against static constants | **Mockup on both sides; not a production catalog** |
+| Haircut preference save | Protected PUT route validates against the hardcoded mock catalog, resolves IDs to semantic tags, and appends a CQRS event | Active style screen only updates Pinia state; it does not call GET or PUT | If called, semantic tags are persisted in events/view; original photo IDs are discarded. Catalog records themselves are not stored in PostgreSQL | **Partial backend prototype; active client not integrated** |
+| Haircut preference restore | View stores semantic tags only; exact photo IDs cannot be reconstructed | Active UI expects selected photo IDs | Tags are persisted only if the prototype API is called; photo IDs and catalog records are not persisted | **Incomplete persistence contract** |
 | Location permission/GPS | Native geolocation plugin is configured; no client-profile location write API | Active discovery screen can request coordinates and manually enter city | Coordinates/city/radius remain in Pinia memory; PostGIS schema is not wired to these actions | **Partial local capability; not persisted** |
 | Barber discovery | No registered barber search/list API; no functional Barber aggregate/profile creation path | Active discovery screen filters four static demo profiles | Demo data and filters are local only | **Mocked** |
 | Follow/unfollow | Follow application method/command exists, but no route is registered; no unfollow command | UI toggles demo barber IDs in Pinia | Local state only in the active flow; no reachable backend persistence | **Mocked / not integrated** |
@@ -86,9 +86,10 @@ Pinia state is in-memory here; it does not survive a process restart. The presen
 
 - The SQL `refresh_tokens` table is not the store used by `session_management.rs`.
 - `user_shop_memberships` and `resolve_tenant_role` are not connected to a tenant-aware auth/authorization workflow.
+- The haircut catalog exists only as hardcoded Rust/TypeScript mock data; there is no catalog schema or repository.
 - Barber location/PostGIS tables and indexes are not connected to a location write/search API.
 - Several indexes anticipate city, radius, and barber discovery data that the current application does not populate.
-- Nominatim is included in infrastructure setup, but the API does not call it.
+- The only Nominatim-related repository artifact is server/src/infrastructure/nominatim/.env.example, which describes a possible self-hosted Algeria OSM import. No deployment manifest, provider adapter, API endpoint, or application call was found.
 - Shop, appointment, booking, membership saga, barber schedule, queue matrix, and shop-view source files are mostly empty placeholders. They are not implemented product capabilities.
 
 ## 5. Server-side findings
@@ -280,53 +281,54 @@ The work below is deliberately ordered to close gaps in functionality already pr
 
 **Exit:** a client can add, view after restart, replace/re-crop, and remove an avatar without local-only false success.
 
-### G4 — Connect haircut preferences end to end
+### G4 — Replace the haircut catalog mockup with persisted catalog data and finish the preference flow
 
-Before changing code, decide these contract points:
-- Persist exact selected photo IDs as well as derived semantic tags, or explicitly change the UI to a tag-based model.
-- Whether editing replaces the complete selection or appends to it.
-- The minimum/maximum selection rule and whether an empty selection is allowed.
+The existing Rust StylePhotoCatalogService constants and Vue stylePhotos object are mock data, not a database-backed catalog. This work completes the existing haircut-preference concept; it is not a new discovery feature.
+
+**Schema proposal to review before migration:**
+- haircut_style_photos: stable text key (preserve approved existing IDs), image asset reference/URL, localized alt text, active flag, sort order, timestamps.
+- haircut_style_collections: stable collection key, localized display name, active flag, sort order. Keep gents, ladies, and all as data-driven collections until the owner decides whether all should instead be a computed unfiltered view.
+- haircut_style_photo_collections: many-to-many membership and per-collection ordering, so a photo can appear in more than one collection without duplicating its identity.
+- haircut_style_tags and haircut_style_photo_tags: normalized semantic tags used by the existing resolution/recommendation intent.
+- Seed the initial verified catalog separately from schema creation. Do not treat current Unsplash/demo entries as approved production assets without an asset/license decision.
+
+**User preference persistence proposal:**
+- Keep CQRS as the source of truth for client preference changes; do not add an unrelated direct-write table alongside the event store.
+- Add exact selected photo keys to a versioned replacement event, alongside the derived semantic tag set.
+- Project both selected photo keys and derived tags into user_views, with backward-compatible defaults for old event/view payloads.
+- Do not infer historical photo IDs from legacy semantic tags; the relationship is many-to-many and cannot be reversed reliably.
+- Replace hardcoded backend constants with a catalog repository over normalized tables. The active client must fetch the catalog and save/restore selections through typed API contracts.
+
+Before implementation, confirm whether all is a curated collection or a computed view, the minimum/maximum selection rule, and replace-vs-append behavior. A replacement command/event is the recommended design, but remains proposed rather than confirmed.
 
 Then:
-- Make the backend catalog the client source of truth, remove duplicate IDs/data, and align the category catalogs.
-- Connect GET catalog → selection → save endpoint → profile read/restore.
-- Fix projection duplicate handling and add tests for repeated events/selection changes.
-- Ensure removing a selection actually removes its persisted representation.
+- Align API DTOs and client contracts.
+- Load the catalog through the API; remove duplicate local data and mismatched IDs.
+- Persist and restore exact photo IDs plus derived tags.
+- Fix projection duplicate handling and add persistence/replay tests.
+- Add loading, empty, error, retry, and selection-removal states.
 
-**Exit:** selected preferences survive logout/app restart and restore the actual selected cards/tags without guessing.
+**Exit:** catalog content is database-backed; client selections persist through the CQRS model and restore exact selected cards after logout/app restart.
 
-### G5 — Close the onboarding and home loop
+## 10. First feature after the cleanup roadmap — Nominatim position resolution
 
-- Decide which currently shown steps are mandatory for V1. Do not assume location/discovery is required simply because it appears in the current UI.
-- Correct route transitions, skip behavior, partial onboarding resume, and authenticated landing behavior.
-- Add a durable onboarding-completion command/event only after its completion rules are approved.
-- Replace the `Worked` placeholder with the minimal V1 client landing experience needed after onboarding.
-- Remove/defer the mock discovery step from the V1 journey unless the owner explicitly approves it as scope.
+After the cleanup/closure roadmap is completed and reviewed, the first new feature should be position resolution (reverse geocoding) using Nominatim.
 
-**Exit:** a new user and returning user can enter, pause, resume, complete, and reopen the V1 flow without dead ends.
+Current baseline: the client already obtains device coordinates using the Tauri geolocation plugin. The missing step is resolving those coordinates to a human-readable locality/administrative area. The repository contains only a Nominatim environment example describing a possible self-hosted Algeria OSM import; it does not contain an active Nominatim adapter or app integration.
 
-### G6 — Verify native integrations and release configuration
+Proposed vertical slice:
+1. User explicitly chooses “Use my location”; the client obtains latitude/longitude with the existing native flow.
+2. The client sends coordinates to a Barberaus API endpoint. The backend calls a configurable Nominatim base URL; do not call the public provider directly from the mobile client.
+3. Use the reverse endpoint with a structured output such as geocodejson; map the result to a small Barberaus DTO (locality/city, district/suburb where available, state/wilaya, country, country code, display label, and source identifier where useful).
+4. Show the resolved area to the user and allow correction/confirmation. Reverse geocoding returns the nearest suitable indexed OSM object, not a guaranteed exact address for the coordinate.
+5. Only after explicit confirmation decide and implement what profile data is persisted. Keep precise GPS coordinates out of logs; location retention and coordinate precision require a product/privacy decision.
+6. Cache normalized reverse lookups and make the provider replaceable through server configuration.
 
-- Set the real app identifier and production API base URL.
-- Allow only the intended production API host in Tauri HTTP capabilities.
-- Verify the camera/gallery plugin versions, permissions, file access, upload path, and iOS/Android settings behavior.
-- Align iOS Location Settings behavior/copy and permission-denial recovery.
-- Run Android and iOS builds plus device tests for startup, auth cookies, session refresh, camera, gallery, crop, upload, app background/resume, and network failures.
-- Define production API, HTTPS, CORS, database migration, backup, monitoring/readiness, privacy, and account-deletion handling.
+**Provider constraints:** the public nominatim.openstreetmap.org service has a maximum of one request per second for the whole application, requires an identifying User-Agent or Referer and visible attribution, recommends proxying/caching, and prohibits client-side autocomplete. Commercial applications should not assume the public donated service is a production SLA. The repository's existing self-hosting example suggests the preferred route may be the self-hosted Algeria instance, but deployment and runtime configuration must be confirmed before implementation. See the official [usage policy](https://operations.osmfoundation.org/policies/nominatim/) and [reverse API documentation](https://nominatim.org/release-docs/latest/api/Reverse/).
 
-**Exit:** both V1 target platforms pass the agreed device checklist and release configuration is no longer placeholder/development-only.
+This first feature is position-to-place resolution only. It does not automatically authorize barber search, discovery, autocomplete, maps, or booking.
 
-### G7 — Remove or clearly quarantine obsolete scaffolding
-
-Only after G0–G6 have stabilized the active flow:
-- Confirm import references and delete or move duplicate legacy onboarding/camera files.
-- Remove unused WebSocket client code if the feature is not part of an approved milestone.
-- Remove unused dependencies and schema artifacts only after proving they have no intended consumers.
-- Keep future shop/appointment/discovery concepts documented as deferred scaffolding rather than describing them as implemented.
-
-**Exit:** active V1 code is easy to identify; dormant future work is explicit; no unreviewed deletion of potentially useful domain concepts.
-
-## 10. Working rule until closure
+## 11. Working rule until closure
 
 Do not add new product features. Work only on the gaps above, one focused vertical slice at a time. Every slice must identify:
 - the user-visible behavior being completed;
