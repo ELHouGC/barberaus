@@ -1,6 +1,6 @@
 # Next Task — V1.0: Restore the Client Profile
 
-**Status:** Planned; begin after review/merge of the documentation-foundation PR.  
+**Status:** Implemented in PR #2; awaiting local verification and review.  
 **Release:** V1 — Client onboarding and profile management  
 **Task type:** Focused backend/frontend vertical slice
 
@@ -8,7 +8,9 @@
 
 Allow an authenticated client to retrieve their persisted profile and restore relevant client state after the app restarts or refreshes its session.
 
-The current server has client-profile creation and avatar-update behavior, but the inspected API router does not register a profile retrieval endpoint. The client README also states that saved profile data/avatar are not loaded after login.
+The server now exposes an authenticated `GET /api/v1/me/profile` read path in PR #2. The client profile store invokes it after startup session refresh, login, and email verification, then restores the saved avatar without overwriting an unsaved local avatar draft.
+
+The response contains only `is_initialized`, optional avatar URL/crop coordinates, and semantic `selected_styles` tags. It does not include city, search radius, onboarding completion, or identity fields.
 
 ## Required discovery before implementation
 
@@ -16,19 +18,19 @@ The current server has client-profile creation and avatar-update behavior, but t
 2. Inspect the current repository/view query abstraction and schema.
 3. Confirm exactly which profile fields are currently persisted and can be safely returned.
 4. Inspect the client authentication bootstrap and onboarding store lifecycle.
-5. Reproduce the README-reported projection test failure before deciding whether it blocks or overlaps this work.
+5. The README-reported projection test was not executed in the assistant environment. Source inspection shows the projection appends event styles while the existing test expects duplicate suppression; the product owner must run the local server suite and report the result. PR #2 does not change that projection behavior.
 6. Identify authorization, missing-profile, and partially initialized-profile behavior from the existing model.
 
 Do not assume additional profile fields or change the account registration contract as part of this task.
 
 ## Scope
 
-- Define a read response from already-persisted client-profile data.
-- Add an authenticated read path through the existing transport/application/persistence boundaries.
-- Add a typed client API wrapper using the existing transport conventions.
-- Restore profile state after session restoration without introducing duplicate requests or overwriting unsaved onboarding drafts.
+- [x] Define a read response from already-persisted client-profile data.
+- [x] Add an authenticated read path through the existing transport/application/persistence boundaries.
+- [x] Add a typed client API wrapper using the existing transport conventions.
+- [x] Restore profile state after session restoration/login/verification while coalescing duplicate requests and preserving an unsaved avatar draft.
 - Handle missing or not-yet-initialized profiles explicitly.
-- Add backend tests for authorized and unauthorized access and relevant missing-data cases.
+- Add backend coverage for unauthenticated route rejection, missing/uninitialized profile mapping, and response-field mapping. An authenticated database-backed integration test remains dependent on the local test environment.
 - Add client tests only if a test framework is deliberately introduced in a separately scoped task; do not introduce an unrequested test stack here.
 
 ## Out of scope
@@ -43,19 +45,19 @@ Do not assume additional profile fields or change the account registration contr
 
 ## Acceptance criteria
 
-- [ ] The response contains only fields supported by the current persisted model and approved for the client.
-- [ ] A client can retrieve only their own profile.
-- [ ] Unauthenticated requests are rejected.
-- [ ] Missing/incomplete profile state is represented deliberately, not as an unexplained server error.
-- [ ] Client profile state is restored after a successful session refresh.
-- [ ] Existing local onboarding drafts are not silently lost.
-- [ ] Regression tests cover the read path and authorization boundaries.
-- [ ] Relevant backend tests and the client build pass, or any unrelated existing failure is identified with evidence.
-- [ ] API and architecture documentation are updated to match the implementation.
-- [ ] A focused PR is opened; do not merge without explicit product-owner approval.
+- [x] The response contains only the verified persisted client-profile fields.
+- [x] A client can retrieve only their own profile; the user ID is taken from authenticated context.
+- [x] Unauthenticated requests are rejected by the existing route auth middleware (regression test added).
+- [x] Missing/uninitialized profile state maps to the existing `CLIENT_PROFILE_NOT_INITIALIZED` conflict.
+- [x] Client profile state is restored after successful startup session refresh, login, and email verification.
+- [x] An unsaved local avatar draft is not overwritten during hydration.
+- [x] Regression tests cover response mapping, missing/incomplete state mapping, and unauthenticated route rejection.
+- [ ] Product owner runs `cd server && cargo test` and `cd client && npm run build` locally and reports exact results. The README-reported duplicate-style projection failure remains unverified in this session.
+- [x] API and architecture documentation are updated in PR #2.
+- [x] A focused PR is opened; do not merge without explicit product-owner approval.
 
 ## Delivery notes
 
-Before coding, report the verified fields and proposed response shape. If the current event/projection model cannot safely support the read path, stop and present the smallest necessary design decision instead of bypassing the established architecture.
+Design limitation recorded: the projection stores semantic style tags, not original style-photo IDs, so the UI cannot reliably restore the exact selected inspiration cards. PR #2 preserves the tags separately and does not guess a reverse mapping. Persisting photo IDs would require a separate event-contract decision and is not included.
 
 After completion, update [project-status.md](project-status.md) and replace this file with the next single actionable task.

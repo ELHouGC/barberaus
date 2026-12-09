@@ -15,7 +15,9 @@ use crate::{
         errors::ClientDomainError,
         user::{client_profile_aggregate::ClientProfileCommand, value_objects::AvatarUpload},
     },
-    transport::dto::client_profile::{SignatureResponse, StylePreferencesResponse},
+    transport::dto::client_profile::{
+            ClientProfileResponse, SignatureResponse, StylePreferencesResponse,
+        },
 };
 
 pub struct ClientProfileApp {
@@ -43,6 +45,19 @@ impl ClientProfileApp {
     ) -> Result<SignatureResponse, AppError> {
         let folder = crate::transport::dto::avatar_url::avatar_folder(user_id);
         self.cloudinary.generate_upload_signature(&folder)
+    }
+
+    pub async fn get_profile(&self, user_id: Uuid) -> Result<ClientProfileResponse, AppError> {
+        let aggregate_id = user_id.to_string();
+
+        let view = self
+            .view_repo
+            .load(&aggregate_id)
+            .await
+            .map_err(AppError::internal)?
+            .ok_or(AppError::NotFound(Resource::User))?;
+
+        map_client_profile(view.client_profile)
     }
 
     pub async fn update_avatar(&self, input: AvatarUpload) -> Result<(), AppError> {
@@ -118,5 +133,51 @@ impl ClientProfileApp {
         self.cqrs.execute(&aggregate_id, command).await?;
 
         Ok(())
+    }
+}
+
+fn map_client_profile(
+    client_profile: Option<crate::domain::views::unified_user_view::ClientProfileViewSection>,
+) -> Result<ClientProfileResponse, AppError> {
+    let profile = client_profile.ok_or(AppError::ClientProfile(
+        ClientDomainError::ProfileNotInitialized,
+    ))?;
+
+    if !profile.is_initialized {
+        return Err(AppError::ClientProfile(
+            ClientDomainError::ProfileNotInitialized,
+        ));
+    }
+
+    Ok(ClientProfileResponse::from(profile))
+}
+
+#[cfg(test)]
+mod profile_read_tests {
+    use super::map_client_profile;
+    use crate::{
+        application::error::AppError,
+        domain::errors::ClientDomainError,
+        domain::views::unified_user_view::ClientProfileViewSection,
+    };
+
+    #[test]
+    fn missing_profile_is_reported_as_not_initialized() {
+        assert!(matches!(
+            map_client_profile(None),
+            Err(AppError::ClientProfile(
+                ClientDomainError::ProfileNotInitialized
+            ))
+        ));
+    }
+
+    #[test]
+    fn incomplete_profile_is_reported_as_not_initialized() {
+        assert!(matches!(
+            map_client_profile(Some(ClientProfileViewSection::default())),
+            Err(AppError::ClientProfile(
+                ClientDomainError::ProfileNotInitialized
+            ))
+        ));
     }
 }

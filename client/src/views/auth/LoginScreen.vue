@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useClientProfileStore } from '@/stores/client-profile.store'
 import { useApiError } from '@/composables/useApiError'
 
 import AuthLayout from '@/components/layout/AuthLayout.vue'
@@ -40,6 +41,7 @@ const handleLogin = async () => {
   })
  
   if (result.success) {
+    await useClientProfileStore().restoreForCurrentSession(true)
     router.push('/clientfeed')
     return
   }

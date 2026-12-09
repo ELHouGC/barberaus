@@ -3,8 +3,8 @@ use crate::{
     application::error::AppError,
     transport::{
         dto::client_profile::{
-            FollowBarberRequest, SignatureResponse, StylePreferencesResponse, UpdateAvatarRequest,
-            UpdateStylePreferencesRequest,
+            ClientProfileResponse, FollowBarberRequest, SignatureResponse,
+            StylePreferencesResponse, UpdateAvatarRequest, UpdateStylePreferencesRequest,
         },
         response::ApiResponse,
     },
@@ -15,6 +15,18 @@ use axum::{
 };
 
 use crate::transport::http::extractors::auth_context::AuthContext;
+
+pub async fn handle_get_client_profile(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<ClientProfileResponse>>, AppError> {
+    let profile = state
+        .client_profile_app
+        .get_profile(auth.user_id())
+        .await?;
+
+    Ok(Json(ApiResponse::success(profile)))
+}
 
 pub async fn handle_update_avatar_command(
     State(state): State<AppState>,

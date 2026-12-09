@@ -1,0 +1,101 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+
+import { profileApi } from '@/transport/profile.api'
+import type { ClientProfileResponse } from '@/transport/profile.contracts'
+import { useAuthStore } from '@/stores/auth'
+import { useOnboardingStore } from '@/stores/onboarding.store'
+
+export type ClientProfileLoadStatus =
+  | 'idle'
+  | 'loading'
+  | 'ready'
+  | 'not-initialized'
+  | 'error'
+
+export const useClientProfileStore = defineStore('client-profile', () => {
+  const profile = ref<ClientProfileResponse | null>(null)
+  const status = ref<ClientProfileLoadStatus>('idle')
+  const errorCode = ref<string | null>(null)
+  const loadedForUserId = ref<string | null>(null)
+
+  let inFlight: Promise<void> | null = null
+  let inFlightUserId: string | null = null
+
+  async function restoreForCurrentSession(force = false): Promise<void> {
+    const authStore = useAuthStore()
+    const userId = authStore.user?.user_id
+
+    if (!authStore.isAuthenticated || !userId) return
+
+    if (
+      !force &&
+      loadedForUserId.value === userId &&
+      (status.value === 'ready' || status.value === 'not-initialized')
+    ) {
+      return
+    }
+
+    if (inFlight && inFlightUserId === userId) {
+      return inFlight
+    }
+
+    const request = (async () => {
+      status.value = 'loading'
+      errorCode.value = null
+
+      try {
+        const response = await profileApi.getProfile()
+
+        // Ignore a response that completed after the active account changed.
+        if (!authStore.isAuthenticated || authStore.user?.user_id !== userId) {
+          return
+        }
+
+        if (response.success) {
+          profile.value = response.data
+          useOnboardingStore().restorePersistedProfile(response.data)
+          status.value = 'ready'
+          loadedForUserId.value = userId
+          return
+        }
+
+        if (response.error.code === 'CLIENT_PROFILE_NOT_INITIALIZED') {
+          profile.value = null
+          status.value = 'not-initialized'
+          loadedForUserId.value = userId
+          errorCode.value = response.error.code
+          return
+        }
+
+        profile.value = null
+        status.value = 'error'
+        errorCode.value = response.error.code
+      } catch {
+        profile.value = null
+        status.value = 'error'
+        errorCode.value = 'PROFILE_RESTORE_FAILED'
+      }
+    })()
+
+    inFlight = request
+    inFlightUserId = userId
+
+    try {
+      await request
+    } finally {
+      if (inFlight === request) {
+        inFlight = null
+        inFlightUserId = null
+      }
+    }
+  }
+
+  return {
+    profile,
+    status,
+    errorCode,
+    loadedForUserId,
+    restoreForCurrentSession,
+  }
+})

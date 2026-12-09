@@ -1,8 +1,16 @@
 import { api } from './http'
 import type { ApiResponse } from './envelopes' 
-import type { AvatarSignatureResponse, UpdateAvatarRequest } from './profile.contracts'
+import type {
+  AvatarSignatureResponse,
+  ClientProfileResponse,
+  UpdateAvatarRequest,
+} from './profile.contracts'
 
 export const profileApi = {
+  async getProfile(): Promise<ApiResponse<ClientProfileResponse>> {
+    return api.get<ClientProfileResponse>('/me/profile')
+  },
+
   async getSignature(): Promise<ApiResponse<AvatarSignatureResponse>> {
     return api.get<AvatarSignatureResponse>('/client/avatar/signature')
   },
