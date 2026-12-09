@@ -1,0 +1,29 @@
+# Client Instructions
+
+Applies to client/.
+
+## Product/platform boundary
+
+- The V1 client application targets **Android and iOS**.
+- Do not treat web or desktop distribution as a V1 acceptance requirement.
+- The future barber/shop management system is intended for desktop and mobile. Its app boundaries, shared UI strategy, and native-shell strategy remain undecided.
+- Keep platform-specific behavior isolated behind the existing Tauri plugins/composables where practical.
+
+## Existing client conventions
+
+- Vue 3 Composition API and TypeScript.
+- Pinia for application state.
+- Vue Router for navigation.
+- Existing client/src/transport/ wrappers and contracts for API communication.
+- vee-validate/Yup for the current form-validation approach.
+- Vue I18n currently provides English and French messages.
+
+## Change rules
+
+- Inspect existing components, stores, transport wrappers, and route guards before adding alternatives.
+- Do not put secrets or provider credentials in Vite environment variables. Only public client configuration belongs in VITE_* variables.
+- Do not assume browser APIs behave identically inside Android/iOS Tauri shells.
+- Check permissions, cancellation, unavailable hardware, and permission-denied states for camera, gallery, and location flows.
+- Keep API contracts aligned with server DTOs and documented response envelopes.
+- Add loading, empty, success, and error states for user-facing asynchronous workflows.
+- Run npm run build from client/ when frontend code changes. Do not claim device verification unless an Android/iOS build and device or emulator flow actually ran.

@@ -1,0 +1,80 @@
+# Barberaus Documentation
+
+This directory is the maintained project knowledge base. It supplements, rather than replaces, the root, client, and server setup and implementation guides.
+
+## Start here
+
+| Need | Canonical document |
+|---|---|
+| Understand current progress | [Project status](delivery/project-status.md) |
+| Continue development | [Next task](delivery/next-task.md) |
+| Understand the release sequence | [Roadmap](delivery/roadmap.md) |
+| Check V1 completion conditions | [V1 release checklist](delivery/release-v1-checklist.md) |
+| Understand product intent | [Product vision](product/vision.md) |
+| Know what is in/out of V1 | [Product scope](product/scope.md) |
+| Understand system boundaries | [System overview](architecture/system-overview.md) |
+| Work on backend or frontend | [Backend](architecture/backend.md) / [Frontend](architecture/frontend.md) |
+| Work on data or events | [Database](architecture/database.md) / [CQRS and event sourcing](architecture/cqrs-event-sourcing.md) |
+| Follow setup and verification | [Development setup](engineering/development-setup.md) / [Testing](engineering/testing.md) |
+| Resume after handoff | [Handoff conventions](handoffs/README.md) |
+
+## Product
+
+- [Vision](product/vision.md)
+- [Scope and release boundaries](product/scope.md)
+- [Primary user journeys](product/user-journeys.md)
+- Specifications:
+  - [V1 client onboarding](product/specs/v1-client-onboarding.md)
+  - [Authentication](product/specs/authentication.md)
+  - [Client profile](product/specs/client-profile.md)
+  - [Haircut preferences](product/specs/haircut-preferences.md)
+  - [Future features](product/specs/future-features.md)
+
+## Architecture
+
+- [System overview](architecture/system-overview.md)
+- [Backend architecture](architecture/backend.md)
+- [Frontend architecture](architecture/frontend.md)
+- [Database design and migrations](architecture/database.md)
+- [Authentication and sessions](architecture/authentication-and-sessions.md)
+- [CQRS and event sourcing](architecture/cqrs-event-sourcing.md)
+- [External integrations and native capabilities](architecture/external-integrations.md)
+- [Architecture decision records](delivery/decisions/README.md)
+
+## Delivery and handoffs
+
+- [Project status](delivery/project-status.md) — current, evidence-based snapshot.
+- [Next task](delivery/next-task.md) — exactly one actionable task.
+- [Roadmap](delivery/roadmap.md) — planned milestones and scope.
+- [V1 release checklist](delivery/release-v1-checklist.md).
+- [Handoff conventions](handoffs/README.md).
+
+## Engineering
+
+- [Development setup](engineering/development-setup.md)
+- [Testing strategy](engineering/testing.md)
+- [Database migrations](engineering/database-migrations.md)
+- [Security notes](engineering/security.md)
+- [Deployment readiness](engineering/deployment.md)
+
+## Codex / agent workflow
+
+- Root operating rules: [AGENTS.md](../AGENTS.md)
+- Client-specific rules: [client/AGENTS.md](../client/AGENTS.md)
+- Server-specific rules: [server/AGENTS.md](../server/AGENTS.md)
+- Repository-local skills: [.agents/skills/](../.agents/skills/)
+
+Skills provide reusable procedures. Product requirements and architecture decisions remain in docs; do not duplicate the full documentation inside skills.
+
+## Document status conventions
+
+Use these labels consistently:
+
+- **Confirmed** — explicitly decided by the product owner.
+- **Proposed** — a recommendation awaiting approval.
+- **Pending** — not yet decided or verified.
+- **Implemented** — present in the repository.
+- **Verified** — checked by an actual test, build, device run, or other named evidence.
+- **Deprecated** — superseded; retain only when useful for historical traceability.
+
+A source-code observation is not automatically a product requirement. A planned feature is not implemented merely because it appears on the roadmap.
