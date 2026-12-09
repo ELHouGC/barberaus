@@ -30,6 +30,10 @@
 6. Record platform/device checks only when actually performed.
 7. Include the tested commit SHA and commands in the PR description or handoff.
 
-## CI gap
+## Local verification policy
 
-No GitHub Actions workflow was present in the inspected baseline. Introducing CI is a planned engineering task; command selection should be validated against the current toolchain and lockfiles before adding a workflow.
+The product owner has explicitly chosen not to use GitHub Actions CI in order to conserve Actions minutes. Developers run the required checks locally and provide the exact commands and outcomes for review/handoff.
+
+- Do not create or enable GitHub Actions workflows unless the product owner explicitly changes this decision.
+- When Codex cannot run a check locally, leave it unverified and request the owner's local result.
+- Record the tested commit SHA, exact command, outcome, and any relevant environment limitation.
