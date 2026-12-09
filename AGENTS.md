@@ -25,6 +25,13 @@ Barberaus is a grooming product. The current release focuses on the client mobil
 - Distinguish confirmed decisions, proposed designs, pending product decisions, implemented behavior, and verified behavior.
 - Update the relevant specification when approved behavior changes. Update architecture documentation when a material boundary or design changes. Record significant approved architecture decisions as ADRs.
 
+## Local verification policy
+
+- Do not add GitHub Actions workflows or other CI automation by default. The product owner has explicitly chosen local verification to avoid consuming GitHub Actions minutes.
+- The product owner runs the required checks locally. Ask for the exact commands and outcomes when the results are needed for a review or handoff.
+- Do not report local checks as passed unless the product owner supplies the results or the checks were actually run in an available local environment.
+- Revisit CI only if the product owner explicitly changes this decision.
+
 ## Engineering workflow
 
 1. Establish the task objective, scope, non-goals, and acceptance criteria.
