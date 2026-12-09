@@ -1,61 +1,35 @@
-# Next Task — V1.0: Restore the Client Profile
+# Next Task — Review Pre-M0 Cleanup Roadmap
 
-**Status:** Planned; begin after review/merge of the documentation-foundation PR.  
-**Release:** V1 — Client onboarding and profile management  
-**Task type:** Focused backend/frontend vertical slice
+**Status:** Awaiting product-owner review of the audit and proposed sequence.  
+**Task type:** Scope/baseline alignment; no new feature implementation yet.
 
 ## Objective
 
-Allow an authenticated client to retrieve their persisted profile and restore relevant client state after the app restarts or refreshes its session.
+Agree on the order for closing existing gaps before M0 feature work. The immediate task is not profile restoration or Nominatim implementation: it is to confirm the repository audit and cleanup sequence.
 
-The current server has client-profile creation and avatar-update behavior, but the inspected API router does not register a profile retrieval endpoint. The client README also states that saved profile data/avatar are not loaded after login.
+## Source of truth
 
-## Required discovery before implementation
+- [Server-to-client implementation audit](../audits/server-client-implementation-audit-2026-12-09.md)
+- [Pre-M0 cleanup roadmap](roadmap.md)
+- [Haircut catalog and preferences schema proposal](../product/specs/haircut-preferences.md)
 
-1. Inspect the current user/client-profile aggregate, events, and JSONB projection.
-2. Inspect the current repository/view query abstraction and schema.
-3. Confirm exactly which profile fields are currently persisted and can be safely returned.
-4. Inspect the client authentication bootstrap and onboarding store lifecycle.
-5. Reproduce the README-reported projection test failure before deciding whether it blocks or overlaps this work.
-6. Identify authorization, missing-profile, and partially initialized-profile behavior from the existing model.
+## Proposed next engineering action after review
 
-Do not assume additional profile fields or change the account registration contract as part of this task.
+A0 — establish a verified baseline:
+1. Reconcile PR #3's segas → sagas rename and every module reference.
+2. Keep PR #2 separate; review its profile contract against the later exact-photo-ID preference requirement.
+3. Reproduce the known duplicate-style projection failure.
+4. Run cd server && cargo test and cd client && npm run build locally; capture exact summaries.
+5. Record any existing failures without silently mixing them with fixes.
 
-## Scope
+## Important scope correction
 
-- Define a read response from already-persisted client-profile data.
-- Add an authenticated read path through the existing transport/application/persistence boundaries.
-- Add a typed client API wrapper using the existing transport conventions.
-- Restore profile state after session restoration without introducing duplicate requests or overwriting unsaved onboarding drafts.
-- Handle missing or not-yet-initialized profiles explicitly.
-- Add backend tests for authorized and unauthorized access and relevant missing-data cases.
-- Add client tests only if a test framework is deliberately introduced in a separately scoped task; do not introduce an unrequested test stack here.
+The current server and client haircut catalogs are hardcoded mockups, not a persisted catalog. Before implementing this flow, review and approve the proposed catalog tables, CQRS preference event/view changes, collection semantics, asset source, selection constraints, and replace-vs-append behavior.
 
-## Out of scope
+## First feature after cleanup
 
-- Barber discovery and search.
-- Location persistence/geocoding.
-- Barber/shop accounts or management.
-- Appointment booking.
-- New profile fields or profile-deletion policy.
-- Broad authentication refactoring.
-- Desktop or web release work.
+After all pre-M0 cleanup phases are closed and verified, the first new feature is Nominatim position resolution (reverse geocoding), not barber discovery. See the roadmap for proposed boundaries and public-provider restrictions.
 
-## Acceptance criteria
+## Verification policy
 
-- [ ] The response contains only fields supported by the current persisted model and approved for the client.
-- [ ] A client can retrieve only their own profile.
-- [ ] Unauthenticated requests are rejected.
-- [ ] Missing/incomplete profile state is represented deliberately, not as an unexplained server error.
-- [ ] Client profile state is restored after a successful session refresh.
-- [ ] Existing local onboarding drafts are not silently lost.
-- [ ] Regression tests cover the read path and authorization boundaries.
-- [ ] Relevant backend tests and the client build pass, or any unrelated existing failure is identified with evidence.
-- [ ] API and architecture documentation are updated to match the implementation.
-- [ ] A focused PR is opened; do not merge without explicit product-owner approval.
-
-## Delivery notes
-
-Before coding, report the verified fields and proposed response shape. If the current event/projection model cannot safely support the read path, stop and present the smallest necessary design decision instead of bypassing the established architecture.
-
-After completion, update [project-status.md](project-status.md) and replace this file with the next single actionable task.
+No checks are claimed as passed until the product owner supplies exact local results or the checks are run in a suitable environment. Do not add CI workflows. Do not merge without explicit product-owner approval.
