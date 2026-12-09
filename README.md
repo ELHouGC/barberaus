@@ -360,5 +360,7 @@ The backend contains some profile and membership concepts, but they do not amoun
 
 - [Frontend and Tauri client guide](client/README.md)
 
+- [Project documentation and Codex operating guide](docs/README.md)
+
 
 - API collection: `postman/`
