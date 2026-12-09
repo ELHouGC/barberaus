@@ -47,7 +47,7 @@
 
 - [ ] Server test suite passes or all remaining failures are explicitly accepted with rationale.
 - [ ] Client production build passes.
-- [ ] CI checks the supported server/client verification commands.
+- [ ] The product owner has run the supported server/client verification commands locally and recorded the exact commands and results for the release evidence.
 - [ ] No secrets or production credentials are committed.
 - [ ] Cookie, CORS, token, and upload ownership behavior has been reviewed.
 - [ ] Error responses do not expose secrets or internal implementation details.
