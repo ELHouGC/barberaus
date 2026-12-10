@@ -27,6 +27,14 @@ The client README documents:
 - Single-flight refresh for concurrent unauthorized requests, with a single retry.
 - Local session state cleared on logout.
 
+## Verification resend semantics
+
+- Signup preparation is idempotent: an existing, unexpired pending code is left unchanged and is not emailed again automatically.
+- An explicit resend request is a distinct action: it must rotate the pending code and send the new code to the email address stored for that account. It must not report success without a provider send.
+- Verification must atomically consume the exact code hash that was checked. If a concurrent resend rotates the hash first, the older code must fail.
+- Resend cooldown/rate-limit policy is still pending product/security definition; do not infer a request quota from the code expiry.
+- Durable provider delivery (transactional outbox/retry) is separate follow-up work. A provider failure after token rotation can leave the newly persisted code unsent until the user retries.
+
 ## Requirements for V1
 
 - Server owns credential validation, account state, token creation, refresh rotation, and logout.
