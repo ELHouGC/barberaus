@@ -23,7 +23,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Capability | Observed state | Persistence/integration notes |
 |---|---|---|
 | Signup and login | Real connected happy paths | Credentials and account state persist across PostgreSQL and CQRS, but failure recovery is incomplete. |
-| Email verification | Connected; A1 hardening in progress | Codes are hashed and stored in PostgreSQL; verification activation is transactional within that database, then the user-account CQRS event and client-profile initialization follow. Branch `fix/a1-resend-verification` fixes explicit resend and adds compare-and-swap rotation, conditional creation, a partial unique index enforcing one pending code per user, and consistent account-row locking. Latest-head local tests and migration verification are pending. Client resend UX, resend abuse controls, durable email delivery/outbox, and cross-store reconciliation remain unfinished. |
+| Email verification | Connected; A1 hardening in progress | Codes are hashed and stored in PostgreSQL; verification activation is transactional within that database, then the user-account CQRS event and client-profile initialization follow. Branch `fix/a1-resend-verification` fixes explicit resend and adds compare-and-swap rotation, conditional creation, a partial unique index enforcing one pending code per user, and consistent account-row locking. Latest-head `cargo test` passed: 46 passed, 0 failed. Migration application/index verification is still pending. Client resend UX, resend abuse controls, durable email delivery/outbox, and cross-store reconciliation remain unfinished. |
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
 | Profile read/restore | Backend API verified; startup/login hydration path source-checked | The email-verification saga issues `InitializeProfile`, so `is_initialized=true` is established before onboarding starts. Authenticated GET returned this initialized profile, persisted Cloudinary avatar/crop metadata, and an empty semantic-tag list for the test account. `main.ts` refreshes the session and restores the profile store before mount; login/verification also invoke restoration. The current home is a placeholder and does not provide a separate avatar surface for visual confirmation. |
@@ -53,6 +53,14 @@ Command: `cd server && cargo test`
 - On the PR #6 working branch, the user reran `cargo test`: **41 passed, 0 failed**.
 
 The compiler also reported seven dead-code warnings (including the unused registered-at helper and currently unmounted follow-barber types/handler/application method and unused access/barber error variants) and one unused `validator` dependency warning. These are observations for later reference/cleanup, not additional work included in PR #6.
+
+### A1 resend verification — latest user run
+
+- On the latest pushed resend branch, `cargo test` completed with **46 passed, 0 failed**.
+- All five email-verification service tests passed, including stale concurrent rotation and competing pending-row creation.
+- The compiler still reports the existing seven dead-code warnings and unused `validator` dependency warning.
+- Formatting is intentionally deferred to a later repository-wide pass; the current rustfmt differences are not a blocker for this PR.
+- The new one-pending-code migration still needs to be applied and its partial unique index verified locally.
 
 ### Client
 
