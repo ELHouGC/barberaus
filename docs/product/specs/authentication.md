@@ -35,6 +35,7 @@ The client README documents:
 - A resend rotation is compare-and-swap against the token hash observed by that request. Concurrent requests based on the same old hash cannot both rotate and send separate codes; the losing request must not report success.
 - A conditional insert and a partial unique index enforce at most one pending verification per user. When migrating existing data, retain the newest pending row and invalidate older duplicate pending codes.
 - Verification, resend rotation, and pending-code creation lock the account row first so verification cannot activate an account while a resend creates or rotates a code.
+- The verification screen exposes an explicit resend action for both signup and unverified-login entry paths. It calls the existing resend endpoint with the user ID, disables both auth actions while the request is in flight, clears any previously entered code after a successful resend, and shows success/error feedback.
 - Resend cooldown/rate-limit policy is still pending product/security definition; this concurrency protection is not a substitute for abuse controls.
 - Durable provider delivery (transactional outbox/retry) is separate follow-up work. A provider failure after token rotation can leave the newly persisted code unsent until the user retries.
 
