@@ -236,7 +236,7 @@ At the original audit baseline (`ddbe618d06f7d5037f3df4261537a6a803318e9e`), PRs
 
 - **PR #3 — Normalize repository module structure:** merged as `a5337d5c0099c7f599b9064132f910018e11210b`. Review found a stale `application::segas` import in `server/src/cqrs.rs`; the branch was corrected to import `application::sagas::email_verification::EmailVerificationSaga` before merge. The rename and removal of the two zero-byte client stores are now in main. Runtime compilation remains unverified.
 - **PR #2 — Restore persisted client profile:** merged as `eb8099e7692f328d002b37ae44fcf59c85b42a67`. It adds authenticated `GET /api/v1/me/profile`, typed client transport/store integration and hydration after startup session restoration, login and email verification. The durable haircut preference remains semantic tags only; exact illustrative photo IDs are not stored or reverse-mapped. Runtime compilation and authenticated database-backed integration remain unverified.
-- **PR #4 — Audit and onboarding roadmap:** documentation-only work; its current branch is being rebased/resolved on top of the merged #2/#3 baseline.
+- **PR #4 — Audit and onboarding roadmap:** documentation-only; merged as `cf095c315230fbbb468b4ecb9aeeab40a47acbda` after resolving it on top of the merged #2/#3 baseline.
 
 Merging #2 and #3 does not mean their test/build acceptance criteria have passed. Those checks are part of A0.
 
