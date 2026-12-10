@@ -259,6 +259,7 @@ mod tests {
     #[derive(Default)]
     struct InMemoryVerificationRepo {
         pending: Mutex<Option<EmailVerification>>,
+        reject_replacement: bool,
     }
 
     #[async_trait]
@@ -325,6 +326,10 @@ mod tests {
             verification_id: Uuid,
             token_hash: &str,
         ) -> Result<bool, RepoError> {
+            if self.reject_replacement {
+                return Ok(false);
+            }
+
             let mut pending = self.pending.lock().unwrap();
             let Some(record) = pending.as_mut() else {
                 return Ok(false);
@@ -366,6 +371,7 @@ mod tests {
     ) {
         let repo = Arc::new(InMemoryVerificationRepo {
             pending: Mutex::new(pending),
+            reject_replacement: false,
         });
         let sender = Arc::new(RecordingEmailSender::default());
         let service = EmailVerificationService::new(
@@ -433,6 +439,39 @@ mod tests {
         assert_eq!(created.user_id, user_id);
         assert!(created.expires_at > Utc::now());
         assert_email_matches_stored_code(&sender, &created, "client@example.com");
+    }
+
+
+    #[tokio::test]
+    async fn explicit_resend_does_not_report_success_when_pending_code_was_consumed() {
+        let user_id = Uuid::new_v4();
+        let existing = EmailVerification::new(
+            user_id,
+            EmailVerificationService::hash_token("previous-code"),
+            Utc::now() + Duration::hours(8),
+        );
+        let repo = Arc::new(InMemoryVerificationRepo {
+            pending: Mutex::new(Some(existing)),
+            reject_replacement: true,
+        });
+        let sender = Arc::new(RecordingEmailSender::default());
+        let service = EmailVerificationService::new(
+            repo,
+            sender.clone(),
+            "noreply@example.com".to_string(),
+        );
+
+        let result = service
+            .resend_for_verification(user_id, "client@example.com")
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(AppError::Verification(
+                crate::application::error::VerificationError::InvalidToken
+            ))
+        ));
+        assert!(sender.messages.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
