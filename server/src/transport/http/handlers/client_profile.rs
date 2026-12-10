@@ -20,7 +20,10 @@ pub async fn handle_get_client_profile(
     State(state): State<AppState>,
     auth: AuthContext,
 ) -> Result<Json<ApiResponse<ClientProfileResponse>>, AppError> {
-    let profile = state.client_profile_app.get_profile(auth.user_id()).await?;
+    let profile = state
+        .client_profile_app
+        .get_profile(auth.user_id())
+        .await?;
 
     Ok(Json(ApiResponse::success(profile)))
 }
