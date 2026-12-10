@@ -5,7 +5,7 @@
 **Current release focus:** V1 — Client onboarding and profile management  
 **Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
-> This status combines source inspection with the local results recorded below. The server test suite and client production build have passed on the PR #6 working branch. No authenticated end-to-end profile restore test, PostgreSQL migration test, Android/iOS build, or physical-device test is claimed.
+> This status combines source inspection with the local results recorded below. The server test suite and client production build have passed on the PR #6 working branch. The authenticated profile-read endpoint has also been exercised against local services. Vue UI hydration, profile-restore lifecycle edge cases, Android/iOS builds, and physical-device behavior are not yet claimed.
 
 ## Product/platform decisions
 
@@ -26,7 +26,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Email verification | Connected but incomplete | Code/hash state is in PostgreSQL; event-store activation and profile initialization can get out of sync; client resend UX is absent. |
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
-| Profile read/restore | Implemented in merged PR #2; runtime verification pending | Authenticated profile endpoint and client hydration after startup refresh/login/verification; semantic style tags and saved avatar are restored. |
+| Profile read/restore | Backend API verified; client UI hydration pending | Authenticated GET returned an initialized profile, persisted Cloudinary avatar/crop metadata, and an empty semantic-tag list for the test account. Client store hydration is wired after startup refresh/login/verification in source; visible avatar restoration after UI login/fresh launch still needs manual confirmation. |
 | Avatar first upload | Connected write path | Signed Cloudinary upload plus URL/crop metadata in CQRS/view; no complete read/replace/remove/retry lifecycle on main. |
 | Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; catalog schema is accepted but not implemented. |
 | Haircut preference save | Backend prototype only | API resolves illustrative photo IDs to semantic tags; active client does not call it. Existing CQRS event persists semantic tags only and must remain unchanged. |
@@ -62,6 +62,14 @@ Command: `cd client && npm run build`
 - The user reports that running `npm install` repaired the local package linking.
 - The subsequent `npm run build` passed: local plugin Rollup build completed, `vue-tsc -b` returned successfully, and Vite 8.3.5 transformed 142 modules and produced the production build.
 - After that successful run, the plugin tsconfig change was reverted from PR #6 because the user identified `npm install` as the fix for the local package-linking issue. The latest PR head restores the original `noEmit: true` configuration; rerun the build after syncing that latest head before treating the final PR state as fully verified.
+
+### Authenticated profile read
+
+- The user authenticated against the local API and called `GET /api/v1/me/profile`.
+- Response: `success=true`, `is_initialized=true`.
+- Persisted avatar returned: Cloudinary URL plus crop coordinates `{x: 0, y: 128, width: 765, height: 765}`.
+- `selected_styles` returned an empty array for this account. This is a valid empty preference state, not a retrieval failure.
+- The backend read path and actual projection record are therefore verified. The UI hydration path, fresh-launch refresh and account-switch behavior still require manual runtime validation.
 
 ### Nominatim and Docker
 
@@ -136,7 +144,7 @@ PR #6 contains the semantic-style projection deduplication fix plus this A0 evid
 
 - Server `cargo test`: 41 passed, 0 failed on the PR #6 working branch.
 - Client `npm run build`: passed after `npm install` repaired local package linking; rerun on the latest PR head because the plugin tsconfig was subsequently restored to its main-branch contents.
-- Exercise the authenticated profile-restore path against local PostgreSQL and Redis.
+- Backend `GET /api/v1/me/profile` is verified against local PostgreSQL/CQRS; complete client hydration, fresh-launch refresh and account-switch behavior.
 - Native Android/iOS build and device tests are separate required evidence.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
 - Do not merge a PR without explicit product-owner approval.
