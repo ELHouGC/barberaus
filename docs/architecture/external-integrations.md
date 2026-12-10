@@ -15,36 +15,49 @@ Do not expose Cloudinary API secrets to the client.
 
 The server uses a console sender in development and Resend in production for email verification. Production sender configuration and domain readiness are deployment concerns.
 
-## Nominatim
+## Nominatim — self-hosted local service
 
-### Current repository state
+### Existing infrastructure
 
-The repository contains only server/src/infrastructure/nominatim/.env.example. It describes a possible self-hosted Nominatim deployment using an Algeria OpenStreetMap PBF extract, address import style, and replication settings. The source tree does not contain an active provider adapter, configured Nominatim base URL, application API route, or client call. The sample file is not evidence that an instance is deployed or running.
+The repository already defines a local Nominatim service in server/docker-compose.yml:
 
-The client already obtains device coordinates using the Tauri geolocation plugin. The missing integration is reverse geocoding those coordinates into a locality/administrative area.
+| Setting | Current Compose configuration |
+|---|---|
+| Image | mediagis/nominatim:5.3 |
+| Container API port | 8080 |
+| Host binding | 127.0.0.1:8081:8080 |
+| Health check | GET http://localhost:8080/status inside the container |
+| Persistent data | Named volume nominatim_data mounted at /var/lib/postgresql/16/main |
+| Runtime env file | server/src/infrastructure/nominatim/.env |
+| Example dataset | Algeria Geofabrik PBF |
+| Example import style | address |
+| Example import threads | 2 |
+| Example update mode | none |
 
-### Planned integration boundary
+The committed .env.example documents the expected runtime environment. It uses an Algeria PBF URL, address import style, two threads and disabled replication updates by default. The actual runtime .env is not committed and must remain secret/local configuration.
 
-- Keep the provider behind a backend infrastructure adapter and configurable base URL.
-- Do not call Nominatim directly from the mobile client.
-- Use reverse geocoding for explicit user-triggered coordinate resolution; do not implement public-Nominatim client-side autocomplete.
-- Return a small application DTO rather than exposing the provider's full response shape.
-- Present the resolved place as a candidate; do not assume the nearest indexed OSM object is the exact address for the supplied coordinate.
-- Ask the user to confirm/correct the result before deciding which profile location data is persisted.
-- Cache lookups, throttle requests and keep provider switching possible without a mobile app release.
-- Avoid logging precise coordinates or other unnecessary location data.
-- Display OpenStreetMap/Nominatim attribution in the client when the provider's data is displayed.
+When the Barberaus API runs directly on the host, its Nominatim base URL will normally be http://127.0.0.1:8081. If the API later runs as a service on the same Compose network, use http://nominatim:8080. Make the base URL configurable; do not bake either topology into code. The current Compose file does not include the Barberaus API service itself.
 
-### Public service policy
+This repository configuration establishes the intended local service. Container health and actual imported-data coverage must still be verified in the target development environment before calling the integration complete.
 
-The public nominatim.openstreetmap.org service permits at most one request per second for the whole application, requires an identifying User-Agent or Referer and visible attribution, recommends a proxy and caching, and prohibits autocomplete. It is a donated public service, not a commercial production SLA. The public policy may change, and commercial applications should have a provider-switching plan. Prefer the self-hosted instance described in the repo sample if it is deployed and can meet operational needs; otherwise evaluate an appropriate hosted provider.
+### Planned application integration
 
-References:
-- [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/)
-- [Reverse API documentation](https://nominatim.org/release-docs/latest/api/Reverse/)
-- [Search API documentation](https://nominatim.org/release-docs/latest/api/Search/)
+- The mobile client gets coordinates only after an explicit user action using the native geolocation plugin.
+- The client sends coordinates to Barberaus; the backend calls the self-hosted Nominatim instance. The mobile client must not call the provider directly.
+- Use the reverse endpoint and request a structured output such as format=geocodejson.
+- Map the response into a small Barberaus DTO (locality/city, district/suburb where available, state/wilaya, country, country code and display label). Do not expose the raw provider response as the product contract.
+- Present the locality as a candidate and let the user confirm or correct it. A reverse lookup returns the nearest suitable indexed object; it is not guaranteed to be the exact address of the supplied coordinate.
+- Persist only the confirmed client search location and the agreed location precision through the client-profile domain.
+- Add timeouts, input/range validation, bounded retries, sensible caching and observability without logging precise coordinates.
+- Display OpenStreetMap attribution where the data is shown.
+- Keep the provider boundary configurable so the app is not tied to a particular service deployment.
 
-This planned feature is position-to-place resolution only. It does not automatically include barber search, discovery, autocomplete, maps or booking.
+This onboarding work is reverse geocoding, not autocomplete or a general-purpose geocoding product. Manual city input remains a user fallback; do not silently convert free text into coordinates.
+
+### References
+
+- [Nominatim reverse API documentation](https://nominatim.org/release-docs/latest/api/Reverse/)
+- [Nominatim administration and replication](https://nominatim.org/release-docs/latest/admin/Replication/)
 
 ## Tauri native capabilities
 
