@@ -14,7 +14,7 @@
 
 ### Transport — server/src/transport/
 
-Owns routers, HTTP handlers, middleware, extractors, DTOs, cookies, and response/error mapping.
+Owns routers, HTTP handlers, middleware, extractors, DTOs, cookies, and response/error mapping. The authenticated `GET /api/v1/me/profile` endpoint reads the current user's client-profile view; ownership comes from `AuthContext`, never a request-supplied user ID.
 
 ### Application — server/src/application/
 

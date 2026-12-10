@@ -17,3 +17,19 @@ export interface UpdateAvatarRequest {
   avatar_url: string
   crop_coordinates: CropCoordinates
 }
+
+
+export interface PersistedClientAvatar {
+  avatar_url: string
+  crop_coordinates: CropCoordinates
+}
+
+/**
+ * Fields currently returned from the persisted client-profile projection.
+ * selected_styles are semantic tags, not reversible style-photo IDs.
+ */
+export interface ClientProfileResponse {
+  is_initialized: boolean
+  avatar: PersistedClientAvatar | null
+  selected_styles: string[]
+}

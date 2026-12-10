@@ -7,8 +7,8 @@ use crate::{
     state::AppState,
     transport::{
         http::handlers::client_profile::{
-            handle_append_style_preferences, handle_get_upload_signature,
-            handle_update_avatar_command,
+            handle_append_style_preferences, handle_get_client_profile,
+            handle_get_upload_signature, handle_update_avatar_command,
         },
         middlewares::auth::require_auth,
     },
@@ -25,6 +25,7 @@ pub fn create_router(app_state: AppState) -> Router {
             "/api/v1/me/style-preferences",
             put(handle_append_style_preferences),
         )
+        .route("/api/v1/me/profile", get(handle_get_client_profile))
         .route_layer(middleware::from_fn_with_state(
             app_state.clone(),
             require_auth,
@@ -113,6 +114,26 @@ mod tests {
                 environment: crate::config::AppEnvironment::Development,
             },
         }
+    }
+
+    #[tokio::test]
+    async fn profile_route_rejects_unauthenticated_requests() {
+        let response = create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v1/me/profile")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
     }
 
     #[tokio::test]

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useClientProfileStore } from '@/stores/client-profile.store'
 import { useApiError } from '@/composables/useApiError'
 import AuthLayout from '@/components/layout/AuthLayout.vue'
 import AuthButton from '@/components/auth/AuthButton.vue'
@@ -84,6 +85,7 @@ const handleVerify = async () => {
   const result = await authStore.verifyEmail({ user_id: userId, code })
 
   if (result.success) {
+    await useClientProfileStore().restoreForCurrentSession(true)
     router.push('/onboarding')
   } else {
     errorKey.value = result.error.i18n_key

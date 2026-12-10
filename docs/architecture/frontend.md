@@ -15,7 +15,7 @@
 
 - client/src/views/ — route-level screens.
 - client/src/components/ — reusable UI.
-- client/src/stores/ — authentication and onboarding state.
+- client/src/stores/ — authentication, onboarding, and client-profile state.
 - client/src/composables/ — reusable stateful/platform behavior.
 - client/src/transport/ — HTTP client, API wrappers, contracts, and upload transport.
 - client/src/router/ — navigation and route guards.
@@ -35,6 +35,8 @@ The project currently contains desktop URL/configuration and a Tauri desktop dev
 - Keep secrets on the server; client environment variables are public build-time configuration.
 - Keep access tokens in the existing auth state model.
 - Avoid duplicating API calls in views when a store/composable/API wrapper already owns that responsibility.
+- The client-profile store hydrates persisted profile data after session refresh, login, and email verification. It coalesces concurrent requests for the same user.
+- Hydration restores the persisted avatar while preserving an unsaved local avatar draft. Semantic style tags are retained separately; do not convert them back into guessed style-photo IDs.
 - Handle native permissions, user denial, disabled services, and platform limitations explicitly.
 - Do not mistake local onboarding state or demo cards for persisted server data.
 

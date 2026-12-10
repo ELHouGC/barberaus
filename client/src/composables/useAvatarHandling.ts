@@ -1,16 +1,22 @@
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useAvatarUpload } from '@/composables/useAvatarUpload'
 import type { CropCoordinates } from '@/transport/profile.contracts'
+import { useOnboardingStore } from '@/stores/onboarding.store'
 
 export function useAvatarHandling() {
-  const displayPreviewUrl = ref<string | null>(null)
+  const onboardingStore = useOnboardingStore()
+  const displayPreviewUrl = ref<string | null>(onboardingStore.avatar.previewUrl)
   const sourceSheetOpen = ref(false)
   const cropSource = ref<string | null>(null)
   const validationErrorKey = ref<string | null>(null)
   const avatarDebugMessage = ref<string | null>(null)
 
   const pendingRawFile = ref<File | null>(null)
-  const pendingCropData = ref<CropCoordinates | null>(null)
+  const pendingCropData = ref<CropCoordinates | null>(
+    onboardingStore.avatar.cropCoordinates
+      ? { ...onboardingStore.avatar.cropCoordinates }
+      : null,
+  )
   const cropCandidateFile = ref<File | null>(null)
 
   const cropSourceObjectUrl = ref<string | null>(null)

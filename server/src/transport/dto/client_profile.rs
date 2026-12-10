@@ -6,6 +6,8 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::domain::views::unified_user_view::ClientProfileViewSection;
+
 #[derive(Debug, Deserialize)]
 pub struct UpdateAvatarRequest {
     pub avatar_url: String,
@@ -31,6 +33,41 @@ impl UpdateStylePreferencesRequest {
 #[derive(Debug, Serialize)]
 pub struct StylePreferencesResponse {
     pub selected_styles: Vec<String>,
+}
+
+/// Persisted fields the client can safely restore from its client-profile view.
+///
+/// The profile currently stores semantic style tags, not the original style-photo
+/// identifiers. Keep them as tags; they cannot be losslessly converted back to
+/// the exact photo cards selected by the user.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ClientProfileResponse {
+    pub is_initialized: bool,
+    pub avatar: Option<ClientProfileAvatarResponse>,
+    pub selected_styles: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ClientProfileAvatarResponse {
+    pub avatar_url: String,
+    pub crop_coordinates: CropCoordinates,
+}
+
+impl From<ClientProfileViewSection> for ClientProfileResponse {
+    fn from(profile: ClientProfileViewSection) -> Self {
+        let avatar = profile.avatar.and_then(|avatar| {
+            Some(ClientProfileAvatarResponse {
+                avatar_url: avatar.avatar_url?,
+                crop_coordinates: avatar.crop_cordinate,
+            })
+        });
+
+        Self {
+            is_initialized: profile.is_initialized,
+            avatar,
+            selected_styles: profile.selected_styles,
+        }
+    }
 }
 
 impl UpdateAvatarRequest {
@@ -92,9 +129,50 @@ pub struct FollowBarberRequest {
 
 #[cfg(test)]
 mod style_preference_tests {
-    use super::{StylePreferencesResponse, UpdateStylePreferencesRequest};
+    use super::{
+        ClientProfileResponse, StylePreferencesResponse, UpdateStylePreferencesRequest,
+    };
+    use crate::domain::{
+        user::value_objects::CropCoordinates,
+        views::unified_user_view::{ClientProfileAvatar, ClientProfileViewSection},
+    };
     use crate::application::error::AppError;
     use crate::transport::response::ApiResponse;
+
+    #[test]
+    fn profile_response_contains_only_persisted_client_fields() {
+        let response = ClientProfileResponse::from(ClientProfileViewSection {
+            is_initialized: true,
+            avatar: Some(ClientProfileAvatar {
+                avatar_url: Some("https://res.cloudinary.com/example/image/upload/avatar.jpg".to_string()),
+                crop_cordinate: CropCoordinates {
+                    x: 10,
+                    y: 20,
+                    width: 120,
+                    height: 120,
+                },
+            }),
+            selected_styles: vec!["fade".to_string(), "textured".to_string()],
+            ..Default::default()
+        });
+
+        let value = serde_json::to_value(response).unwrap();
+        let data = value.as_object().unwrap();
+
+        assert_eq!(data.len(), 3);
+        assert_eq!(value["is_initialized"], true);
+        assert_eq!(
+            value["avatar"]["crop_coordinates"],
+            serde_json::json!({"x": 10, "y": 20, "width": 120, "height": 120})
+        );
+        assert_eq!(
+            value["selected_styles"],
+            serde_json::json!(["fade", "textured"])
+        );
+        assert!(value.get("city").is_none());
+        assert!(value.get("search_radius_km").is_none());
+        assert!(value.get("onboarding_completed").is_none());
+    }
 
     #[test]
     fn missing_photo_ids_use_the_standard_validation_error() {

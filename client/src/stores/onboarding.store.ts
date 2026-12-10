@@ -2,7 +2,10 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import type { CropCoordinates } from '@/transport/profile.contracts'
+import type {
+  ClientProfileResponse,
+  CropCoordinates,
+} from '@/transport/profile.contracts'
 
 export type StyleCategory = 'gents' | 'ladies' | 'all'
 
@@ -24,8 +27,10 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     status: 'empty',
   })
 
-  // Style DNA preferences
+  // Style DNA preferences. The IDs remain local because the current backend
+  // projection stores only semantic tags, which cannot be reversed to card IDs.
   const selectedStyleCategory = ref<StyleCategory>('gents')
+  const persistedStyleTags = ref<string[]>([])
   const selectedStylePhotoIds = ref<string[]>([])
 
   // Location preferences
@@ -57,6 +62,29 @@ export const useOnboardingStore = defineStore('onboarding', () => {
       cropCoordinates,
       status: previewUrl ? 'draft' : 'empty',
     }
+  }
+
+  function restorePersistedProfile(profile: ClientProfileResponse) {
+    if (!profile.is_initialized) return
+
+    // A local draft wins over the server snapshot while the user is editing.
+    if (avatar.value.status !== 'draft') {
+      avatar.value = profile.avatar
+        ? {
+            previewUrl: profile.avatar.avatar_url,
+            cropCoordinates: { ...profile.avatar.crop_coordinates },
+            status: 'saved',
+          }
+        : {
+            previewUrl: null,
+            cropCoordinates: null,
+            status: 'empty',
+          }
+    }
+
+    // Keep semantic tags separate; do not guess which inspiration cards they
+    // came from and overwrite the user's local selectedStylePhotoIds.
+    persistedStyleTags.value = [...profile.selected_styles]
   }
 
   function markAvatarSaved() {
@@ -126,6 +154,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     searchRadiusKm.value = 5
 
     followedBarberIds.value = []
+    persistedStyleTags.value = []
     isComplete.value = false
   }
 
@@ -133,6 +162,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     avatar,
     selectedStyleCategory,
     selectedStylePhotoIds,
+    persistedStyleTags,
     city,
     latitude,
     longitude,
@@ -142,6 +172,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     canContinueWithStyles,
     canContinueWithLocation,
     setAvatarDraft,
+    restorePersistedProfile,
     markAvatarSaved,
     clearAvatar,
     setStyleCategory,
