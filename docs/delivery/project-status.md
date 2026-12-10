@@ -61,7 +61,7 @@ Command: `cd client && npm run build`
 - The initial `npm run build` failed with TS2307 resolving `tauri-plugin-location-settings-api` from `OnboardingDiscoverView.vue`.
 - The user reports that running `npm install` repaired the local package linking.
 - The subsequent `npm run build` passed: local plugin Rollup build completed, `vue-tsc -b` returned successfully, and Vite 8.3.5 transformed 142 modules and produced the production build.
-- The local plugin tsconfig has been restored unchanged in PR #6; no speculative plugin config workaround remains.
+- After that successful run, the plugin tsconfig change was reverted from PR #6 because the user identified `npm install` as the fix for the local package-linking issue. The latest PR head restores the original `noEmit: true` configuration; rerun the build after syncing that latest head before treating the final PR state as fully verified.
 
 ### Nominatim and Docker
 
@@ -135,7 +135,7 @@ PR #6 contains the semantic-style projection deduplication fix plus this A0 evid
 ## Verification and working rules
 
 - Server `cargo test`: 41 passed, 0 failed on the PR #6 working branch.
-- Client `npm run build`: passed after `npm install` repaired local package linking.
+- Client `npm run build`: passed after `npm install` repaired local package linking; rerun on the latest PR head because the plugin tsconfig was subsequently restored to its main-branch contents.
 - Exercise the authenticated profile-restore path against local PostgreSQL and Redis.
 - Native Android/iOS build and device tests are separate required evidence.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
