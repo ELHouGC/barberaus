@@ -43,7 +43,7 @@
 
 ## Remaining A1 sequence
 
-Continue one bounded task at a time, starting with resend verification verification from the user's local test run. Next inspect signup's PostgreSQL/CQRS/email failure matrix and design recoverable compensation/outbox semantics before changing the cross-store workflow.
+Continue one bounded task at a time, starting with the user's local verification of the resend fix. Next inspect signup's PostgreSQL/CQRS/email failure matrix and design recoverable compensation/outbox semantics before changing the cross-store workflow.
 
 ## Working rules
 
