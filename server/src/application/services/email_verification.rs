@@ -110,6 +110,30 @@ impl EmailVerificationService {
         }
     }
 
+    /// Explicit resend endpoint. Unlike signup preparation, a resend must
+    /// rotate and deliver a fresh code even when the current code is still valid.
+    #[tracing::instrument(skip_all, fields(user_id = %user_id))]
+    pub async fn resend_for_verification(
+        &self,
+        user_id: Uuid,
+        user_email: &str,
+    ) -> Result<(), AppError> {
+        match self.repo.find_pending_by_user(user_id).await? {
+            Some(verification) => {
+                self.regenerate_and_send_code(verification.id, user_email).await
+            }
+            None => {
+                let raw_token = Self::generate_token();
+                let token_hash = Self::hash_token(&raw_token);
+                let expires_at = Utc::now() + Duration::hours(24);
+                let verification = EmailVerification::new(user_id, token_hash, expires_at);
+
+                self.repo.create(verification).await?;
+                self.send_code(user_email, &raw_token).await
+            }
+        }
+    }
+
     /// Dedicated entry point for Login guard when `!is_account_active`.
     #[tracing::instrument(skip_all, fields(user_id = %user_id))]
     pub async fn handle_unverified_login_attempt(
@@ -201,9 +225,14 @@ impl EmailVerificationService {
         let raw_token = Self::generate_token();
         let token_hash = Self::hash_token(&raw_token);
 
-        self.repo
-            .replace_expired_verification(verification_id, &token_hash)
+        let replaced = self
+            .repo
+            .replace_pending_verification(verification_id, &token_hash)
             .await?;
+
+        if !replaced {
+            return Err(AppError::Verification(VerificationError::InvalidToken));
+        }
 
         self.send_code(user_email, &raw_token).await
     }
