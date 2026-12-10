@@ -1,11 +1,11 @@
 # Barberaus — Project Status
 
 **Snapshot date:** 2026-12-10  
-**Inspected application baseline:** main at eb8099e7692f328d002b37ae44fcf59c85b42a67 (PR #2 and #3 merged); documentation reconciliation merged at cf095c315230fbbb468b4ecb9aeeab40a47acbda  
+**Inspected application baseline:** main at 44eae2f6e18d048c6db9d5d68b010257f6491145  
 **Current release focus:** V1 — Client onboarding and profile management  
 **Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
-> This status is based on source inspection, not runtime verification. No Cargo tests, npm build, PostgreSQL migration, Redis integration test, Android build, iOS build, or physical-device test was run as part of this audit.
+> This status combines source inspection with the local results recorded below. The server test suite and client production build have passed on the PR #6 working branch. The authenticated profile-read endpoint has also been exercised against local services. Vue UI hydration, profile-restore lifecycle edge cases, Android/iOS builds, and physical-device behavior are not yet claimed.
 
 ## Product/platform decisions
 
@@ -26,18 +26,56 @@ The table distinguishes source code presence, active client integration, and dur
 | Email verification | Connected but incomplete | Code/hash state is in PostgreSQL; event-store activation and profile initialization can get out of sync; client resend UX is absent. |
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
-| Profile read/restore | Implemented in merged PR #2; runtime verification pending | Authenticated profile endpoint and client hydration after startup refresh/login/verification; semantic style tags and saved avatar are restored. |
+| Profile read/restore | Backend API verified; startup/login hydration path source-checked | The email-verification saga issues `InitializeProfile`, so `is_initialized=true` is established before onboarding starts. Authenticated GET returned this initialized profile, persisted Cloudinary avatar/crop metadata, and an empty semantic-tag list for the test account. `main.ts` refreshes the session and restores the profile store before mount; login/verification also invoke restoration. The current home is a placeholder and does not provide a separate avatar surface for visual confirmation. |
 | Avatar first upload | Connected write path | Signed Cloudinary upload plus URL/crop metadata in CQRS/view; no complete read/replace/remove/retry lifecycle on main. |
 | Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; catalog schema is accepted but not implemented. |
 | Haircut preference save | Backend prototype only | API resolves illustrative photo IDs to semantic tags; active client does not call it. Existing CQRS event persists semantic tags only and must remain unchanged. |
 | Haircut preference restore | Partial | Semantic tags are the durable preference; exact selected illustration IDs are intentionally not restored. Client hydration remains to be connected. |
-| Location permission/GPS | Native code present; app-level flow partial | Client obtains coordinates but holds them in in-memory state; no reverse-geocoding or durable profile write. |
-| Nominatim | Local service configured; app integration missing | server/docker-compose.yml defines mediagis/nominatim:5.3, host binding 127.0.0.1:8081, persistent data volume and /status health check. No Barberaus adapter, API route or client integration yet. |
-| Barber suggestions | Demo UI only today; real profiles are in agreed onboarding scope | Four static demo records currently drive the screen. Initial real profiles will be manually provisioned in the canonical model; no barber self-onboarding now. |
+| Location permission/GPS | Native code present; app-level flow partial | Client obtains coordinates but holds them in in-memory state; no Barberaus reverse-geocoding API or durable confirmed search-location write yet. |
+| Nominatim | Local runtime healthy; Barberaus integration missing | `server-nominatim-1` is healthy. `/status` returned HTTP 200 `OK`; a `geocodejson` reverse lookup returned an Algeria Feature for the supplied Algiers test coordinate, including locality/district/state/country fields and `country_code=dz`. No Barberaus adapter, API route or client integration yet. |
+| Barber suggestions | Demo UI only today; real profiles are in agreed onboarding scope | Four static demo records currently drive the screen. Initial real profiles will be manually provisioned in the canonical profile/location model; no barber self-onboarding now. |
 | Follow persistence | Missing from active workflow | Local demo IDs only; server command exists but no registered HTTP route or functioning barber-profile initialization path. |
-| Onboarding completion | Broken | Active route progression contains an unregistered destination and no durable completion command/event. |
+| Onboarding completion | Flow wiring incomplete; one-time, non-resumable behavior is the product rule | Client profile initialization already happens during email verification, before onboarding. Completion, skipping or closing/reopening does not need to initialize the profile again. The separate `onboarding_completed` field defaults to false and currently has no command/event that updates it. The first-run flow is one-time: after skip/exit or closing the app, the next launch goes to home rather than reopening onboarding. Route progression still contains an unregistered destination, and the home screen remains a placeholder. |
 | Client landing/home | Placeholder | ClientFeed.vue contains placeholder content, no persisted profile/feed integration. |
 | Native Android/iOS | Integration code present | Camera, gallery, location and settings plugin behavior has not been verified on target devices. |
+
+## Local verification evidence — 2026-12-10
+
+### Server
+
+Command: `cd server && cargo test`
+
+- 41 tests ran.
+- 40 passed.
+- 1 failed: `domain::views::unified_user_view::tests::style_preference_projection_appends_event_styles_without_duplicates`.
+- Actual projection output repeated `curly` and `fade`; the expected output contained each semantic tag once.
+- The projection fix on PR #6 now deduplicates tags in first-seen order. It does not change the existing `StylePreferencesUpdated` CQRS event or aggregate append behavior.
+- On the PR #6 working branch, the user reran `cargo test`: **41 passed, 0 failed**.
+
+The compiler also reported seven dead-code warnings (including the unused registered-at helper and currently unmounted follow-barber types/handler/application method and unused access/barber error variants) and one unused `validator` dependency warning. These are observations for later reference/cleanup, not additional work included in PR #6.
+
+### Client
+
+Command: `cd client && npm run build`
+
+- The initial `npm run build` failed with TS2307 resolving `tauri-plugin-location-settings-api` from `OnboardingDiscoverView.vue`.
+- The user reports that running `npm install` repaired local package linking.
+- After the plugin tsconfig was restored to its original `noEmit: true` setting, the user reran `npm run build` on the latest PR #6 head. The plugin Rollup build succeeded; Vite 8.3.5 transformed 142 modules and completed the production build.
+
+### Authenticated profile read
+
+- The user authenticated against the local API and called `GET /api/v1/me/profile`.
+- Response: `success=true`, `is_initialized=true`.
+- Persisted avatar returned: Cloudinary URL plus crop coordinates `{x: 0, y: 128, width: 765, height: 765}`.
+- `selected_styles` returned an empty array for this account. This is a valid empty preference state, not a retrieval failure.
+- The backend read path and projection record are verified. Source inspection confirms the email-verification saga initializes the client profile before onboarding, then the client restores profile data after startup session refresh and after login/verification. A later launch goes to home instead of resuming onboarding. The current home is a placeholder and has no separate avatar surface for visual confirmation. The separate `onboarding_completed` field remains false by default and is not changed by the current command/event set.
+
+### Nominatim and Docker
+
+- `docker compose ps` reported the Nominatim, application PostgreSQL and Redis containers healthy after the failed PBF download was replaced with a fresh download.
+- `curl.exe -i http://127.0.0.1:8081/status` returned HTTP 200 with body `OK`.
+- A reverse request to `/reverse?format=geocodejson&lat=36.7589&lon=3.0101` returned a FeatureCollection containing an Algeria result and `country_code=dz`. This verifies data coverage for the supplied test coordinate, not all of Algeria.
+- The current local Docker inventory contains only `server-nominatim-1`, `server-postgres-1` and `server-redis-1`, with named volumes `server_nominatim_data`, `server_postgres_data` and `server_redis_data`.
 
 ## Actual persistence inventory
 
@@ -77,7 +115,7 @@ The immediate plan is to close the gaps in existing implementation before starti
 4. Replace the duplicate haircut mockups with the accepted PostgreSQL catalog and connect semantic-tag save/restore without changing the existing CQRS event.
 5. Complete location resolution through the existing local Nominatim service and persist the confirmed client search area.
 6. Replace demo barber cards with suggestions backed by real, manually provisioned barber profiles and stored locations.
-7. Close onboarding navigation/resume/completion and the minimal client landing path.
+7. Close one-time onboarding progression/skip/exit/completion and the minimal client landing path.
 8. Verify native Android/iOS integrations and release configuration.
 9. Remove or quarantine duplicate/unused scaffolding only after reference checks.
 
@@ -85,7 +123,7 @@ No phase is considered complete based solely on code presence.
 
 ## Onboarding completion objective
 
-The current repository already defines a self-hosted Nominatim service in server/docker-compose.yml. The container uses mediagis/nominatim:5.3, exposes host port 127.0.0.1:8081, persists its data in nominatim_data and includes a /status health check. The committed environment example describes an Algeria Geofabrik address import. The application does not yet call this service.
+The current repository defines a self-hosted Nominatim service in `server/docker-compose.yml`. It uses `mediagis/nominatim:5.3`, exposes host port `127.0.0.1:8081`, and persists its PostgreSQL data in the Compose volume `server_nominatim_data`. The local service has now passed its health endpoint and a representative Algeria reverse lookup. The application does not yet call this service.
 
 The agreed completion roadmap includes reverse-resolving device coordinates through this local service, user confirmation/correction, persistence of the confirmed search location/radius, and real barber suggestions. Initial barber profiles will be provisioned manually in the canonical profile/location model so later barber onboarding can populate the same structures. No barber self-onboarding or shop-management UI is included now.
 
@@ -99,12 +137,13 @@ All open pull requests present during the 2026-12-10 review were merged:
 - [PR #2 — Restore persisted client profile](https://github.com/ELHouGC/barberaus/pull/2): merged as eb8099e7692f328d002b37ae44fcf59c85b42a67.
 - [PR #4 — Implementation audit and onboarding roadmap](https://github.com/ELHouGC/barberaus/pull/4): documentation-only, merged as cf095c315230fbbb468b4ecb9aeeab40a47acbda.
 
-No open PRs remained at the end of this review. Runtime verification is still outstanding and is the remaining A0 work.
+PR #6 contains the semantic-style projection deduplication fix plus this A0 evidence update; it remains open pending product-owner review and explicit merge approval. The client build issue was resolved locally by `npm install`, so no plugin config change is included. No CI workflow has been added.
 
 ## Verification and working rules
 
-- Reproduce the README-reported duplicate projection failure and record the full cargo test summary.
-- Run cd server && cargo test and cd client && npm run build locally; exact outcomes must be recorded.
+- Server `cargo test`: 41 passed, 0 failed on the PR #6 working branch.
+- Client `npm run build`: passed on the latest PR #6 head after `npm install` repaired local package linking and the plugin tsconfig was restored unchanged.
+- Backend `GET /api/v1/me/profile` is verified against local PostgreSQL/CQRS; startup/login profile hydration is wired and source-checked. Profile initialization occurs during email verification, before onboarding, so account-switch isolation and an uninitialized-profile response are not outstanding A0 acceptance checks. Do not reopen onboarding after a fresh launch: it is one-time and non-resumable.
 - Native Android/iOS build and device tests are separate required evidence.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
 - Do not merge a PR without explicit product-owner approval.
