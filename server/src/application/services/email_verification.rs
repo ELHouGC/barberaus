@@ -292,6 +292,12 @@ mod tests {
             verification: EmailVerification,
         ) -> Result<bool, RepoError> {
             if self.reject_creation {
+                let mut pending = self.pending.lock().unwrap();
+                *pending = Some(EmailVerification::new(
+                    verification.user_id,
+                    EmailVerificationService::hash_token("concurrent-code"),
+                    Utc::now() + Duration::hours(24),
+                ));
                 return Ok(false);
             }
 
@@ -500,8 +506,11 @@ mod tests {
             reject_creation: false,
         });
         let sender = Arc::new(RecordingEmailSender::default());
-        let service =
-            EmailVerificationService::new(repo.clone(), sender.clone(), "noreply@example.com".to_string());
+        let service = EmailVerificationService::new(
+            repo.clone(),
+            sender.clone(),
+            "noreply@example.com".to_string(),
+        );
 
         let result = service
             .resend_for_verification(user_id, "client@example.com")
@@ -544,6 +553,10 @@ mod tests {
             ))
         ));
         assert!(sender.messages.lock().unwrap().is_empty());
+        assert_eq!(
+            repo_pending_hash(&repo),
+            EmailVerificationService::hash_token("concurrent-code")
+        );
     }
 
     fn repo_pending_hash(repo: &InMemoryVerificationRepo) -> String {
