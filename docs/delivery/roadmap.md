@@ -35,11 +35,12 @@ These phases close existing user journeys and the missing pieces required to mak
 
 ### A0 — Baseline rules
 
-- The audited main baseline is ddbe618d06f7d5037f3df4261537a6a803318e9e.
-- PR #2 (profile restore), PR #3 (module structure), and PR #4 (audit/roadmap documentation) remain separate from main until explicitly merged.
-- PR #3's segas → sagas rename must update every reference, including server/src/cqrs.rs, before it is safe.
+- The source audit snapshot was main at ddbe618d06f7d5037f3df4261537a6a803318e9e. The current main now includes PR #3 (module structure, merged as a5337d5c0099c7f599b9064132f910018e11210b) and PR #2 (profile read/restore, merged as eb8099e7692f328d002b37ae44fcf59c85b42a67).
+- PR #3's segas → sagas rename and the cqrs.rs import correction are now in main. Recheck the complete module references against the merged source.
+- PR #4 contains this audit/roadmap and is being updated on top of the newly reconciled main; it is documentation-only.
 - Reproduce the README-reported duplicate-style projection failure; record the complete current test result rather than relying on a historical README note.
 - Run cd server && cargo test and cd client && npm run build in the developer environment and capture exact summaries. No result is assumed by this roadmap.
+- Verify the existing Nominatim Compose service health and that the imported Algeria dataset responds to a representative reverse lookup.
 
 ### A3 — Accepted haircut catalog design and preference semantics
 
