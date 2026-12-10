@@ -175,7 +175,7 @@ Gaps:
 4. The backend accepts photo IDs, resolves them to normalized semantic tags, and discards the original IDs.
 5. The backend operation is append-style, not replacement-style; the user cannot reliably remove previous tags or clear preferences.
 6. The UI requires at least three cards, while the backend accepts an empty array and does not enforce the same minimum.
-7. Because semantic tags are many-to-many, they cannot be reverse-mapped to the exact selected photo cards.
+7. Because semantic tags are many-to-many, they cannot be reverse-mapped to exact selected photo cards. This is intentional: the cards are illustrative prompts, while the semantic tags are the durable preference.
 
 ### 6.4 Location and discovery
 
@@ -230,7 +230,7 @@ Required local evidence before calling the baseline clean:
 
 ## 8. Pull request status is not part of the main baseline
 
-- **PR #2 — Restore persisted client profile:** open and unmerged at audit time. It proposes the profile read endpoint and client hydration. It is not part of the audited `main` behavior and has not been locally verified. It restores only semantic style tags, not exact selected photo IDs.
+- **PR #2 — Restore persisted client profile:** open and unmerged at audit time. It proposes the profile read endpoint and client hydration. It is not part of the audited `main` behavior and has not been locally verified. It restores semantic style tags only; exact selected photo IDs are intentionally not part of the preference contract because the photos are illustrative.
 - **PR #3 — Normalize repository module structure:** open and unmerged at audit time. It renames `application/segas` to `application/sagas`, but the unchanged `server/src/cqrs.rs` still imports `crate::application::segas::email_verification::EmailVerificationSaga`. The branch therefore has a stale module path and must not be merged as-is. The filename casing correction is useful for case-sensitive filesystems, but this PR must be amended to update all references and rechecked locally.
 - Neither PR is treated as merged or verified in this report.
 
