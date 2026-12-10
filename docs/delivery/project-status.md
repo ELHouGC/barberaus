@@ -1,7 +1,7 @@
 # Barberaus — Project Status
 
 **Snapshot date:** 2026-12-10  
-**Inspected source baseline:** main at ddbe618d06f7d5037f3df4261537a6a803318e9e  
+**Inspected source baseline:** main at eb8099e7692f328d002b37ae44fcf59c85b42a67 (includes merged PR #3 and PR #2)  
 **Current release focus:** V1 — Client onboarding and profile management  
 **Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
@@ -26,7 +26,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Email verification | Connected but incomplete | Code/hash state is in PostgreSQL; event-store activation and profile initialization can get out of sync; client resend UX is absent. |
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
-| Profile read/restore | Missing on audited main | PR #2 proposes a profile read path and client hydration but is open/unmerged and not locally verified. |
+| Profile read/restore | Implemented in merged PR #2; runtime verification pending | Authenticated profile endpoint and client hydration after startup refresh/login/verification; semantic style tags and saved avatar are restored. |
 | Avatar first upload | Connected write path | Signed Cloudinary upload plus URL/crop metadata in CQRS/view; no complete read/replace/remove/retry lifecycle on main. |
 | Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; catalog schema is accepted but not implemented. |
 | Haircut preference save | Backend prototype only | API resolves illustrative photo IDs to semantic tags; active client does not call it. Existing CQRS event persists semantic tags only and must remain unchanged. |
@@ -91,13 +91,13 @@ The agreed completion roadmap includes reverse-resolving device coordinates thro
 
 See [Complete client onboarding roadmap](roadmap.md) for the A0–A6 sequence and [the implementation audit](../audits/server-client-implementation-audit-2026-12-09.md) for source findings.
 
-## Open pull requests (separate from audited main)
+## Open pull requests
 
-- [PR #2 — Restore persisted client profile](https://github.com/ELHouGC/barberaus/pull/2): open/unmerged at this snapshot. Its profile contract returns semantic tags only; exact selected photo IDs are intentionally not part of the user preference contract.
-- [PR #3 — Normalize repository module structure](https://github.com/ELHouGC/barberaus/pull/3): open/unmerged at this snapshot. Its rename from segas to sagas leaves a stale import in server/src/cqrs.rs and needs correction before it is safe.
-- [PR #4 — Server-to-client implementation audit and pre-M0 plan](https://github.com/ELHouGC/barberaus/pull/4): documentation-only review PR; open/unmerged at this snapshot.
+- [PR #4 — Server-to-client implementation audit and onboarding roadmap](https://github.com/ELHouGC/barberaus/pull/4): documentation-only PR; being rebased/resolved on top of the merged #2/#3 baseline.
+- PR #2 (profile restore) is merged at eb8099e7692f328d002b37ae44fcf59c85b42a67.
+- PR #3 (module structure) is merged at a5337d5c0099c7f599b9064132f910018e11210b.
 
-No PR has been merged as part of this audit or roadmap update.
+PR #2 and PR #3 are now part of main. Runtime tests/builds remain unverified in this environment.
 
 ## Verification and working rules
 
