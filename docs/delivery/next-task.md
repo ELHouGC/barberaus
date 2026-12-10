@@ -1,7 +1,7 @@
 # Next Task — A1 Explicit Email Verification Resend
 
 **Current branch:** `fix/a1-resend-verification`  
-**Status:** PR #6 was squash-merged into `main` as `122988ea370754db1031c7735a05744b4a7f3d73`. A0 is closed. The first A1 implementation slice fixes the explicit resend path and adds focused service tests; the developer's local `cargo test` result is still required before merge.
+**Status:** PR #6 was squash-merged into `main` as `122988ea370754db1031c7735a05744b4a7f3d73`. A0 is closed. The A1 resend implementation now includes conditional token-hash rotation, guarded pending-row creation, a one-pending-code database invariant, and aligned account-row locking. User-run tests and migration verification on the latest head are still required before merge.
 
 ## A0 closure
 
@@ -22,15 +22,17 @@
 
 - Add a dedicated `resend_for_verification` service operation. It rotates and sends a new code when a pending record exists, even if the previous code has not expired. If no pending record exists, it creates one and sends its code.
 - Route the explicit resend endpoint through the new operation and continue to use the email address read from the stored account record.
-- Rename the repository operation to `replace_pending_verification`, return whether a still-pending row was actually updated, and never clear `verified_at` on an already consumed record.
-- Bind verification consumption to the exact stored token hash in the SQL transaction. This prevents a code rotated by a concurrent resend from being accepted by a verification request that had looked up the previous hash.
-- Add service tests for rotating and sending a valid existing code, creating/sending when no pending row exists, and preserving signup preparation's no-resend behavior.
+- Make `replace_pending_verification` compare-and-swap against the exact token hash observed by the caller. Concurrent resends based on the same stale hash cannot both rotate and send.
+- Make pending-code creation conditional on an inactive account and the absence of another pending row. Signup preparation remains idempotent if another request creates the row first.
+- Add a partial unique index enforcing one pending verification per user. The migration keeps the newest pending row if older data contains duplicates.
+- Serialize verification, resend rotation, pending-code creation, and unverified-account cleanup with the account row locked first. Verification still consumes only the exact hash checked by the service.
+- Add service tests for regular rotation, absent-row creation, a stale concurrent rotation, a competing pending-row creation, and signup preparation's no-resend behavior.
 
 ### Verification still required
 
-1. Run `cd server && cargo fmt --check` (or `cargo fmt`) and `cargo test`.
-2. Confirm all `EmailVerificationRepo` implementations/call sites compile against the changed port.
-3. Inspect the final diff and update this record with the exact local test result.
+1. Apply the new migration `20261210193000_one_pending_email_verification_per_user.sql` to the local database; verify the partial unique index is present.
+2. Run `cd server && cargo fmt --check` and `cargo test` on the latest pushed head.
+3. Confirm all `EmailVerificationRepo` implementations/call sites compile against the changed port and inspect the final diff.
 4. Review the PR. Do not merge without explicit approval.
 
 ### Deliberately excluded from this slice
