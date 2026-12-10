@@ -148,8 +148,8 @@ impl AuthApp {
         })
     }
 
-    // SECURITY TODO (separate commit, see the guide): `payload.email` is attacker-controlled.
-    // The code must be sent to the email STORED for `user_id`, never to one from the request.
+    // Resolve the destination address from the stored account record; the
+    // resend request supplies only the account identifier.
     #[tracing::instrument(skip_all, fields(user_id = %payload.user_id))]
     pub async fn resend_verification(
         &self,
@@ -164,7 +164,7 @@ impl AuthApp {
             return Err(AppError::Conflict(ConflictKind::AccountAlreadyVerified));
         }
         self.email_verification_service
-            .prepare_for_verification(user.user_id, &user.email) // stored email
+            .resend_for_verification(user.user_id, &user.email)
             .await?;
 
         Ok(MessageResponse {
