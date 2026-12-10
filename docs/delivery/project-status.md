@@ -26,7 +26,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Email verification | Connected but incomplete | Code/hash state is in PostgreSQL; event-store activation and profile initialization can get out of sync; client resend UX is absent. |
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
-| Profile read/restore | Backend API verified; client UI hydration pending | Authenticated GET returned an initialized profile, persisted Cloudinary avatar/crop metadata, and an empty semantic-tag list for the test account. Client store hydration is wired after startup refresh/login/verification in source; visible avatar restoration after UI login/fresh launch still needs manual confirmation. |
+| Profile read/restore | Backend API verified; startup/login hydration path source-checked | Authenticated GET returned an initialized profile, persisted Cloudinary avatar/crop metadata, and an empty semantic-tag list for the test account. `main.ts` refreshes the session and restores the profile store before mount; login/verification also invoke restoration. The current home is a placeholder and does not provide a separate avatar surface for visual confirmation. |
 | Avatar first upload | Connected write path | Signed Cloudinary upload plus URL/crop metadata in CQRS/view; no complete read/replace/remove/retry lifecycle on main. |
 | Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; catalog schema is accepted but not implemented. |
 | Haircut preference save | Backend prototype only | API resolves illustrative photo IDs to semantic tags; active client does not call it. Existing CQRS event persists semantic tags only and must remain unchanged. |
@@ -35,7 +35,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Nominatim | Local runtime healthy; Barberaus integration missing | `server-nominatim-1` is healthy. `/status` returned HTTP 200 `OK`; a `geocodejson` reverse lookup returned an Algeria Feature for the supplied Algiers test coordinate, including locality/district/state/country fields and `country_code=dz`. No Barberaus adapter, API route or client integration yet. |
 | Barber suggestions | Demo UI only today; real profiles are in agreed onboarding scope | Four static demo records currently drive the screen. Initial real profiles will be manually provisioned in the canonical profile/location model; no barber self-onboarding now. |
 | Follow persistence | Missing from active workflow | Local demo IDs only; server command exists but no registered HTTP route or functioning barber-profile initialization path. |
-| Onboarding completion | Broken | Active route progression contains an unregistered destination and no durable completion command/event. |
+| Onboarding completion | Flow wiring incomplete; one-time, non-resumable behavior is the product rule | The first-run flow is entered after verification. Skipping or closing it means the next app launch goes directly to home; do not resume or reopen onboarding. Route progression still contains an unregistered destination, and the home screen remains a placeholder. |
 | Client landing/home | Placeholder | ClientFeed.vue contains placeholder content, no persisted profile/feed integration. |
 | Native Android/iOS | Integration code present | Camera, gallery, location and settings plugin behavior has not been verified on target devices. |
 
@@ -59,9 +59,8 @@ The compiler also reported seven dead-code warnings (including the unused regist
 Command: `cd client && npm run build`
 
 - The initial `npm run build` failed with TS2307 resolving `tauri-plugin-location-settings-api` from `OnboardingDiscoverView.vue`.
-- The user reports that running `npm install` repaired the local package linking.
-- The subsequent `npm run build` passed: local plugin Rollup build completed, `vue-tsc -b` returned successfully, and Vite 8.3.5 transformed 142 modules and produced the production build.
-- After that successful run, the plugin tsconfig change was reverted from PR #6 because the user identified `npm install` as the fix for the local package-linking issue. The latest PR head restores the original `noEmit: true` configuration; rerun the build after syncing that latest head before treating the final PR state as fully verified.
+- The user reports that running `npm install` repaired local package linking.
+- After the plugin tsconfig was restored to its original `noEmit: true` setting, the user reran `npm run build` on the latest PR #6 head. The plugin Rollup build succeeded; Vite 8.3.5 transformed 142 modules and completed the production build.
 
 ### Authenticated profile read
 
@@ -69,7 +68,7 @@ Command: `cd client && npm run build`
 - Response: `success=true`, `is_initialized=true`.
 - Persisted avatar returned: Cloudinary URL plus crop coordinates `{x: 0, y: 128, width: 765, height: 765}`.
 - `selected_styles` returned an empty array for this account. This is a valid empty preference state, not a retrieval failure.
-- The backend read path and actual projection record are therefore verified. The UI hydration path, fresh-launch refresh and account-switch behavior still require manual runtime validation.
+- The backend read path and projection record are verified. Source inspection confirms startup session refresh followed by profile-store restoration before app mount, with the same restoration invoked after login/verification. The one-time onboarding is intentionally non-resumable: closing/skipping it leads to home on the next launch, so a fresh launch must not be tested by forcing `/onboarding` again. The current home is a placeholder and has no separate avatar surface for visual confirmation. Account-switch isolation and the not-initialized response remain unverified.
 
 ### Nominatim and Docker
 
@@ -116,7 +115,7 @@ The immediate plan is to close the gaps in existing implementation before starti
 4. Replace the duplicate haircut mockups with the accepted PostgreSQL catalog and connect semantic-tag save/restore without changing the existing CQRS event.
 5. Complete location resolution through the existing local Nominatim service and persist the confirmed client search area.
 6. Replace demo barber cards with suggestions backed by real, manually provisioned barber profiles and stored locations.
-7. Close onboarding navigation/resume/completion and the minimal client landing path.
+7. Close one-time onboarding progression/skip/exit/completion and the minimal client landing path.
 8. Verify native Android/iOS integrations and release configuration.
 9. Remove or quarantine duplicate/unused scaffolding only after reference checks.
 
@@ -143,8 +142,8 @@ PR #6 contains the semantic-style projection deduplication fix plus this A0 evid
 ## Verification and working rules
 
 - Server `cargo test`: 41 passed, 0 failed on the PR #6 working branch.
-- Client `npm run build`: passed after `npm install` repaired local package linking; rerun on the latest PR head because the plugin tsconfig was subsequently restored to its main-branch contents.
-- Backend `GET /api/v1/me/profile` is verified against local PostgreSQL/CQRS; complete client hydration, fresh-launch refresh and account-switch behavior.
+- Client `npm run build`: passed on the latest PR #6 head after `npm install` repaired local package linking and the plugin tsconfig was restored unchanged.
+- Backend `GET /api/v1/me/profile` is verified against local PostgreSQL/CQRS; startup/login profile hydration is wired and source-checked. Account-switch isolation and the not-initialized profile response remain unverified. Do not reopen onboarding after a fresh launch: it is one-time and non-resumable.
 - Native Android/iOS build and device tests are separate required evidence.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
 - Do not merge a PR without explicit product-owner approval.
