@@ -1,10 +1,10 @@
 # Next Task — A0 Repository Truth and Baseline Verification
 
-**Status:** PR #2 (profile restore) and PR #3 (module cleanup) are merged into main. PR #4 carries the audit and agreed A0–A6 roadmap and is being finalized on top of that baseline. Runtime verification remains outstanding.
+**Status:** All open PRs (#2, #3 and #4) have been reviewed and merged. Static source verification of their merged changes is complete. Runtime verification remains outstanding.
 
 ## Objective
 
-Establish a truthful, reproducible baseline on the current main after the PR reconciliation. Do not start A1 implementation until the local server/client checks and Nominatim environment baseline are recorded.
+Close A0 by obtaining reproducible server/client test and build results, verifying the existing profile-restore path against local services, and characterizing the existing Nominatim deployment. Do not begin A1 until these results and any discovered failures are recorded.
 
 ## Source of truth
 
@@ -15,12 +15,17 @@ Establish a truthful, reproducible baseline on the current main after the PR rec
 
 ## A0 work sequence
 
-1. Confirm main includes the corrected application/sagas module and cqrs.rs import from merged PR #3.
-2. Reproduce the README-reported duplicate-style projection failure and capture the complete current server test summary.
-3. Run cd server && cargo test and cd client && npm run build. Record exact command output and separate pre-existing failures from regressions.
-4. Exercise the authenticated GET /api/v1/me/profile path and client restore after startup refresh, login, email verification, and account switching.
-5. Check the existing Nominatim service with Docker Compose, verify /status, and confirm that representative coordinates resolve against the imported Algeria data. Record the actual API topology/base URL used by the developer environment.
-6. Record the exact main baseline and verification results in project-status.md before proceeding to A1.
+1. **Module baseline — source-checked:** main contains the renamed `application/sagas` module and `cqrs.rs` imports `EmailVerificationSaga` from it. The stale `segas` reference is no longer found in the repository code search.
+2. **Projection failure — statically confirmed, not reproduced:** `UnifiedUserView::update` currently appends every style string, while its unit test expects duplicate values to be suppressed. Run the test suite to confirm the actual failure and capture the complete summary.
+3. **Server tests:** run `cd server && cargo test`. Record the exact output, test counts and any failures.
+4. **Client build:** run `cd client && npm run build`. Record the exact output.
+5. **Profile restore:** exercise authenticated `GET /api/v1/me/profile` against local PostgreSQL, and verify restoration after startup refresh, login, email verification and account switching.
+6. **Nominatim:** use Docker Compose to verify service health at `/status`, then issue a representative reverse lookup and confirm the imported Algeria data covers the test location. Record the actual API topology and configured base URL.
+7. Update [project status](project-status.md) with exact main commit, commands, results and remaining platform/device verification before proceeding to A1.
+
+## Environment limitation in this review
+
+The assistant runtime does not have the Rust toolchain or Docker CLI, and its shell cannot resolve GitHub to materialize the repository for an npm build. Therefore no Cargo tests, client build, container health check or Nominatim data-coverage result is claimed here. GitHub has no check-runs for these PR commits because no CI workflow is configured.
 
 ## Product decisions already reflected in the roadmap
 
