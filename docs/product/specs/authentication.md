@@ -37,6 +37,7 @@ The client README documents:
 - Verification, resend rotation, and pending-code creation lock the account row first so verification cannot activate an account while a resend creates or rotates a code.
 - The verification screen exposes an explicit resend action for both signup and unverified-login entry paths. It calls the existing resend endpoint with the user ID, disables both auth actions while the request is in flight, clears any previously entered code after a successful resend, and shows success/error feedback.
 - Resend cooldown/rate-limit policy is still pending product/security definition; this concurrency protection is not a substitute for abuse controls.
+- The production Resend adapter maps connectivity/timeouts and provider HTTP 408/429/5xx responses to the email-provider unavailable contract (HTTP 503). Permanent 4xx and unexpected/parse failures remain internal errors (HTTP 500); provider details are not exposed to clients.
 - Durable provider delivery (transactional outbox/retry) is separate follow-up work. A provider failure after token rotation can leave the newly persisted code unsent until the user retries.
 
 ## Requirements for V1
