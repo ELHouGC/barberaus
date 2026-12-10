@@ -1,10 +1,10 @@
 # Next Task — A0 Repository Truth and Baseline Verification
 
-**Status:** All open PRs (#2, #3 and #4) have been reviewed and merged. Static source verification of their merged changes is complete. Runtime verification remains outstanding.
+**Status:** PRs #2, #3 and #4 are merged. Local baseline results have now been captured. Nominatim runtime health and an Algeria reverse lookup are verified. PR #6 contains targeted fixes for the reproduced server projection failure and client plugin declaration issue; it remains open and unmerged pending local verification.
 
 ## Objective
 
-Close A0 by obtaining reproducible server/client test and build results, verifying the existing profile-restore path against local services, and characterizing the existing Nominatim deployment. Do not begin A1 until these results and any discovered failures are recorded.
+Close A0 with passing server tests and client build, plus runtime verification of the merged profile-restore path. Do not begin A1 until those checks and any remaining failures are recorded.
 
 ## Source of truth
 
@@ -15,17 +15,18 @@ Close A0 by obtaining reproducible server/client test and build results, verifyi
 
 ## A0 work sequence
 
-1. **Module baseline — source-checked:** main contains the renamed `application/sagas` module and `cqrs.rs` imports `EmailVerificationSaga` from it. The stale `segas` reference is no longer found in the repository code search.
-2. **Projection failure — statically confirmed, not reproduced:** `UnifiedUserView::update` currently appends every style string, while its unit test expects duplicate values to be suppressed. Run the test suite to confirm the actual failure and capture the complete summary.
-3. **Server tests:** run `cd server && cargo test`. Record the exact output, test counts and any failures.
-4. **Client build:** run `cd client && npm run build`. Record the exact output.
-5. **Profile restore:** exercise authenticated `GET /api/v1/me/profile` against local PostgreSQL, and verify restoration after startup refresh, login, email verification and account switching.
-6. **Nominatim:** use Docker Compose to verify service health at `/status`, then issue a representative reverse lookup and confirm the imported Algeria data covers the test location. Record the actual API topology and configured base URL.
-7. Update [project status](project-status.md) with exact main commit, commands, results and remaining platform/device verification before proceeding to A1.
+1. **Module baseline — source-checked:** main contains the renamed `application/sagas` module and `cqrs.rs` imports `EmailVerificationSaga` from it.
+2. **Server test baseline — reproduced:** on the pre-fix main baseline, `cargo test` ran 41 tests: 40 passed and `domain::views::unified_user_view::tests::style_preference_projection_appends_event_styles_without_duplicates` failed because the projection appended duplicate semantic tags. PR #6 changes only the read projection's duplicate handling; the existing CQRS event and aggregate append semantics remain unchanged. Re-run the complete suite on PR #6.
+3. **Client build baseline — reproduced:** `npm run build` failed with TS2307 for `tauri-plugin-location-settings-api`. The local plugin's package metadata and Rollup config expect `dist-js/index.d.ts`, while its tsconfig set `noEmit: true`. PR #6 removes that contradictory setting so the configured declaration output can be generated. Re-run the complete build and confirm the declaration file exists.
+4. **Nominatim — locally verified:** Docker reports `server-nominatim-1` healthy. `curl.exe -i http://127.0.0.1:8081/status` returned HTTP 200 and `OK`. A reverse lookup using `format=geocodejson` at the supplied Algiers test coordinate returned a Feature with Algeria address fields and `country_code=dz`. This verifies the local service and data coverage for that test coordinate; Barberaus application integration is still not implemented.
+5. **Profile restore:** exercise authenticated `GET /api/v1/me/profile` against local PostgreSQL, then verify hydration after startup refresh, login, email verification and account switching.
+6. **Record and close:** update [project status](project-status.md) with the post-fix test/build outcomes and profile-restore evidence. Keep native Android/iOS device verification in its later roadmap phase.
 
-## Environment limitation in this review
+## Current A0 blockers
 
-The assistant runtime does not have the Rust toolchain or Docker CLI, and its shell cannot resolve GitHub to materialize the repository for an npm build. Therefore no Cargo tests, client build, container health check or Nominatim data-coverage result is claimed here. GitHub has no check-runs for these PR commits because no CI workflow is configured.
+- PR #6 must be reviewed and locally verified before merge.
+- The full profile-restore path has not yet been exercised against the user's local PostgreSQL/Redis environment.
+- No Android/iOS device or release-build verification is claimed.
 
 ## Product decisions already reflected in the roadmap
 
@@ -37,4 +38,4 @@ The assistant runtime does not have the Rust toolchain or Docker CLI, and its sh
 
 ## Verification and delivery policy
 
-No checks are claimed as passed until their exact results are recorded. Do not add CI workflows. Do not merge a PR without explicit product-owner approval.
+No checks are claimed as passed unless their exact results are recorded. Do not add CI workflows. Do not merge a PR without explicit product-owner approval.
