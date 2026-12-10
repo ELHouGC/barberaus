@@ -201,7 +201,7 @@ impl EmailVerificationService {
         // compiler tells us where we forgot it.
         match self
             .repo
-            .verify_and_activate_user(verification.id, user_id)
+            .verify_and_activate_user(verification.id, user_id, &verification.token_hash)
             .await?
         {
             ActivationOutcome::Activated => {
@@ -315,6 +315,7 @@ mod tests {
             &self,
             _id: Uuid,
             _user_id: Uuid,
+            _token_hash: &str,
         ) -> Result<ActivationOutcome, RepoError> {
             Ok(ActivationOutcome::VerificationAlreadyUsed)
         }
