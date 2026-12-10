@@ -77,11 +77,14 @@ pub trait EmailVerificationRepo: Send + Sync {
         user_id: Uuid,
     ) -> Result<ActivationOutcome, RepoError>;
 
-    async fn replace_expired_verification(
+    /// Rotate the credential for a still-pending verification, whether or not
+    /// the previous code has expired. `false` means it was consumed or removed
+    /// after the caller's initial lookup.
+    async fn replace_pending_verification(
         &self,
         verification_id: Uuid,
         token_hash: &str,
-    ) -> Result<(), RepoError>;
+    ) -> Result<bool, RepoError>;
 
     async fn delete_unverified_user(&self, user_id: Uuid) -> Result<(), RepoError>;
 }
