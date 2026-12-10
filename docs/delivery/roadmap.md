@@ -87,7 +87,7 @@ Manual city entry remains a fallback in the onboarding UI. Its exact resolution 
 - Inspect and reuse the existing PostGIS locations and barber_location_assignments structures where appropriate; extend them only where the actual public barber-card/profile fields require it.
 - Add an appropriately scoped API query for real barber suggestions using the confirmed client location and search radius. Use real persisted location data for distance filtering. Semantic client tags may be used as a matching signal only where corresponding barber specialty/tag data is actually stored.
 - Display only facts present in the barber records. Do not invent ratings, reviews, services, prices, opening hours or live availability. A missing fact should be omitted or shown as unavailable, not fabricated.
-- If the existing follow affordance remains in the onboarding UI, connect it to real barber identities and the existing follow command/event. Do not report a local-only toggle as a persisted follow. Any unfollow behavior must have explicit domain semantics; the current backend has a follow event but no corresponding unfollow event.
+- Complete the follow interaction shown by the current barber cards: connect follow to real barber identities and the existing follow command/event, restore followed state from the profile, and add explicit unfollow command/event semantics so the current toggle is genuinely reversible. Do not report a local-only toggle as a persisted follow.
 
 #### Onboarding lifecycle and completion
 
