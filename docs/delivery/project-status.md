@@ -1,11 +1,11 @@
 # Barberaus — Project Status
 
 **Snapshot date:** 2026-12-10  
-**Inspected application baseline:** main at eb8099e7692f328d002b37ae44fcf59c85b42a67 (PR #2 and #3 merged); documentation reconciliation merged at cf095c315230fbbb468b4ecb9aeeab40a47acbda  
+**Inspected application baseline:** main at 44eae2f6e18d048c6db9d5d68b010257f6491145  
 **Current release focus:** V1 — Client onboarding and profile management  
 **Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
-> This status is based on source inspection, not runtime verification. No Cargo tests, npm build, PostgreSQL migration, Redis integration test, Android build, iOS build, or physical-device test was run as part of this audit.
+> This status combines source inspection with the explicitly recorded local results below. The PR #6 fixes have not yet been run locally. No authenticated end-to-end profile restore test, PostgreSQL migration test, Android/iOS build, or physical-device test is claimed.
 
 ## Product/platform decisions
 
@@ -31,13 +31,43 @@ The table distinguishes source code presence, active client integration, and dur
 | Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; catalog schema is accepted but not implemented. |
 | Haircut preference save | Backend prototype only | API resolves illustrative photo IDs to semantic tags; active client does not call it. Existing CQRS event persists semantic tags only and must remain unchanged. |
 | Haircut preference restore | Partial | Semantic tags are the durable preference; exact selected illustration IDs are intentionally not restored. Client hydration remains to be connected. |
-| Location permission/GPS | Native code present; app-level flow partial | Client obtains coordinates but holds them in in-memory state; no reverse-geocoding or durable profile write. |
-| Nominatim | Local service configured; app integration missing | server/docker-compose.yml defines mediagis/nominatim:5.3, host binding 127.0.0.1:8081, persistent data volume and /status health check. No Barberaus adapter, API route or client integration yet. |
-| Barber suggestions | Demo UI only today; real profiles are in agreed onboarding scope | Four static demo records currently drive the screen. Initial real profiles will be manually provisioned in the canonical model; no barber self-onboarding now. |
+| Location permission/GPS | Native code present; app-level flow partial | Client obtains coordinates but holds them in in-memory state; no Barberaus reverse-geocoding API or durable confirmed search-location write yet. |
+| Nominatim | Local runtime healthy; Barberaus integration missing | `server-nominatim-1` is healthy. `/status` returned HTTP 200 `OK`; a `geocodejson` reverse lookup returned an Algeria Feature for the supplied Algiers test coordinate, including locality/district/state/country fields and `country_code=dz`. No Barberaus adapter, API route or client integration yet. |
+| Barber suggestions | Demo UI only today; real profiles are in agreed onboarding scope | Four static demo records currently drive the screen. Initial real profiles will be manually provisioned in the canonical profile/location model; no barber self-onboarding now. |
 | Follow persistence | Missing from active workflow | Local demo IDs only; server command exists but no registered HTTP route or functioning barber-profile initialization path. |
 | Onboarding completion | Broken | Active route progression contains an unregistered destination and no durable completion command/event. |
 | Client landing/home | Placeholder | ClientFeed.vue contains placeholder content, no persisted profile/feed integration. |
 | Native Android/iOS | Integration code present | Camera, gallery, location and settings plugin behavior has not been verified on target devices. |
+
+## Local verification evidence — 2026-12-10
+
+### Server
+
+Command: `cd server && cargo test`
+
+- 41 tests ran.
+- 40 passed.
+- 1 failed: `domain::views::unified_user_view::tests::style_preference_projection_appends_event_styles_without_duplicates`.
+- Actual projection output repeated `curly` and `fade`; the expected output contained each semantic tag once.
+- PR #6 addresses the projection only. It does not change the existing `StylePreferencesUpdated` CQRS event or aggregate append behavior. Post-fix test results are pending.
+
+The compiler also reported existing dead-code warnings for unused helpers/follow-barber transport/application pieces and an unused `validator` dependency. These are observations, not part of the two targeted PR #6 fixes.
+
+### Client
+
+Command: `cd client && npm run build`
+
+- The local location-settings plugin Rollup build completed and reported `dist-js/index.js` and `dist-js/index.cjs`.
+- `vue-tsc -b` failed with TS2307 resolving `tauri-plugin-location-settings-api` from `OnboardingDiscoverView.vue`.
+- Source inspection found `noEmit: true` in the plugin tsconfig, while Rollup enables declaration generation into `dist-js` and package metadata points to `dist-js/index.d.ts`.
+- PR #6 removes the contradictory `noEmit` option. A subsequent local build must confirm that `dist-js/index.d.ts` is generated and the app type-check/build succeeds.
+
+### Nominatim and Docker
+
+- `docker compose ps` reported the Nominatim, application PostgreSQL and Redis containers healthy after the failed PBF download was replaced with a fresh download.
+- `curl.exe -i http://127.0.0.1:8081/status` returned HTTP 200 with body `OK`.
+- A reverse request to `/reverse?format=geocodejson&lat=36.7589&lon=3.0101` returned a FeatureCollection containing an Algeria result and `country_code=dz`. This verifies data coverage for the supplied test coordinate, not all of Algeria.
+- The current local Docker inventory contains only `server-nominatim-1`, `server-postgres-1` and `server-redis-1`, with named volumes `server_nominatim_data`, `server_postgres_data` and `server_redis_data`.
 
 ## Actual persistence inventory
 
@@ -85,7 +115,7 @@ No phase is considered complete based solely on code presence.
 
 ## Onboarding completion objective
 
-The current repository already defines a self-hosted Nominatim service in server/docker-compose.yml. The container uses mediagis/nominatim:5.3, exposes host port 127.0.0.1:8081, persists its data in nominatim_data and includes a /status health check. The committed environment example describes an Algeria Geofabrik address import. The application does not yet call this service.
+The current repository defines a self-hosted Nominatim service in `server/docker-compose.yml`. It uses `mediagis/nominatim:5.3`, exposes host port `127.0.0.1:8081`, and persists its PostgreSQL data in the Compose volume `server_nominatim_data`. The local service has now passed its health endpoint and a representative Algeria reverse lookup. The application does not yet call this service.
 
 The agreed completion roadmap includes reverse-resolving device coordinates through this local service, user confirmation/correction, persistence of the confirmed search location/radius, and real barber suggestions. Initial barber profiles will be provisioned manually in the canonical profile/location model so later barber onboarding can populate the same structures. No barber self-onboarding or shop-management UI is included now.
 
@@ -99,12 +129,12 @@ All open pull requests present during the 2026-12-10 review were merged:
 - [PR #2 — Restore persisted client profile](https://github.com/ELHouGC/barberaus/pull/2): merged as eb8099e7692f328d002b37ae44fcf59c85b42a67.
 - [PR #4 — Implementation audit and onboarding roadmap](https://github.com/ELHouGC/barberaus/pull/4): documentation-only, merged as cf095c315230fbbb468b4ecb9aeeab40a47acbda.
 
-No open PRs remained at the end of this review. Runtime verification is still outstanding and is the remaining A0 work.
+PR #6 contains the two targeted A0 fixes and remains open pending local verification and product-owner review. No CI workflow has been added.
 
 ## Verification and working rules
 
-- Reproduce the README-reported duplicate projection failure and record the full cargo test summary.
-- Run cd server && cargo test and cd client && npm run build locally; exact outcomes must be recorded.
+- Re-run `cd server && cargo test` and `cd client && npm run build` on PR #6; record exact outcomes.
+- Exercise the authenticated profile-restore path against local PostgreSQL and Redis.
 - Native Android/iOS build and device tests are separate required evidence.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
 - Do not merge a PR without explicit product-owner approval.
