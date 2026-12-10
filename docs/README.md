@@ -10,6 +10,7 @@ This directory is the maintained project knowledge base. It supplements, rather 
 | Continue development | [Next task](delivery/next-task.md) |
 | Understand the release sequence | [Roadmap](delivery/roadmap.md) |
 | Check V1 completion conditions | [V1 release checklist](delivery/release-v1-checklist.md) |
+| Review the server-to-client implementation and persistence gaps | [Implementation audit](audits/server-client-implementation-audit-2026-12-09.md) |
 | Understand product intent | [Product vision](product/vision.md) |
 | Know what is in/out of V1 | [Product scope](product/scope.md) |
 | Understand system boundaries | [System overview](architecture/system-overview.md) |
@@ -40,6 +41,10 @@ This directory is the maintained project knowledge base. It supplements, rather 
 - [CQRS and event sourcing](architecture/cqrs-event-sourcing.md)
 - [External integrations and native capabilities](architecture/external-integrations.md)
 - [Architecture decision records](delivery/decisions/README.md)
+
+## Audit
+
+- [Server-to-client implementation audit (2026-12-09)](audits/server-client-implementation-audit-2026-12-09.md) — current implementation, API integration, mocked screens, persistence, verification gaps, and ordered closure plan.
 
 ## Delivery and handoffs
 

@@ -1,51 +1,125 @@
-# Barberaus Roadmap
+# Barberaus Roadmap — Complete the Client Onboarding Journey
 
-This roadmap separates the confirmed V1 product from later product directions. It is not blanket authorization to implement every listed feature.
+**Status:** Product-owner-aligned roadmap. These phases are the agreed order of work; implementation and verification remain separate from this documentation update.
 
-## Platform strategy
+## Objective
+
+Finish the V1 client onboarding experience end to end — not merely the current screens.
+
+A client must be able to create and verify an account, restore their profile, set up an optional avatar, express haircut preferences through semantic tags, resolve and confirm their location, receive suggestions from **real barber profiles**, and reach a durable completed state. The first barber records will be populated manually through controlled data operations. This prepares the canonical data model for later barber self-onboarding without building those future workflows now.
+
+“100% onboarding” does **not** mean building the future barber/shop management system, booking, payments, live availability, or a full social feed.
+
+## Platform and delivery rules
 
 - **V1 client application:** Android and iOS.
-- **Future barber/shop management system:** desktop and mobile.
-- The future management system's user roles, app boundaries, deployment model, shared UI strategy, and precise desktop/mobile capabilities remain pending.
-- The backend should remain independent of a particular client platform where practical.
+- **Future barber/shop management system:** desktop and mobile; detailed boundaries and workflows remain future design work.
+- Keep the backend independent of the mobile client where practical.
+- No GitHub Actions CI workflow by default; local checks are preferred to conserve Actions minutes.
+- No PR is merged without explicit product-owner approval.
+- Inspect the real repository and current contracts before each implementation task. Report implementation separately from verified behavior.
 
-## Milestones
+## Phase A — Onboarding completion roadmap
 
-| Milestone | Outcome | Scope/status |
+These phases close existing user journeys and the missing pieces required to make onboarding real. A4 includes the two integrations needed to complete the actual onboarding experience: local Nominatim reverse lookup and suggestions backed by real, manually populated barber profiles.
+
+| Order | Workstream | What must be closed | Exit evidence |
+|---|---|---|---|
+| A0 | Repository truth and baseline | Review this audit and open PRs separately from main; reconcile PR #3 module rename and all imports; reproduce the known projection failure; capture current Cargo tests and client build | Known baseline, coherent module tree, exact local check results, no inaccurate completion claims |
+| A1 | Authentication lifecycle | Make signup/verification recoverable across PostgreSQL and event-store writes; correct email-send/resend behavior; add abuse protection; align client/server validation; make cleanup/reconciliation consistent | Signup → verification → login works with recoverable failures and consistent account state |
+| A2 | Profile restore and avatar lifecycle | Review/adapt PR #2; restore profile after startup/login/account switch; finish avatar read, re-crop, removal and retry behavior; preserve honest save/error states | Profile and avatar survive restart; no local-only action is presented as persisted |
+| A3 | Haircut catalog and semantic preferences | Replace duplicate hardcoded mock catalogs with the accepted PostgreSQL catalog schema; associate illustrative photos with normalized semantic tags; connect catalog loading and preference save/restore; keep the current CQRS preference event unchanged | Catalog is database-backed; chosen examples resolve to semantic tags; the existing event persists tags only; tags restore after restart |
+| A4 | Location, real barber suggestions and onboarding completion | Integrate the already self-hosted Nominatim reverse lookup; let users confirm/correct their resolved place; persist the chosen client search location/radius; provide suggestions from genuine barber profiles populated manually for now; connect onboarding progression, resume and durable completion; replace the post-onboarding placeholder with the minimal V1 client landing destination | A client completes the entire journey and, based on a confirmed location, sees genuine nearby barber profiles rather than demo cards; progress and completion survive restart |
+| A5 | Native and release configuration | Verify Android/iOS camera, gallery, permissions, session and location behavior; fix placeholder API/app identifiers and capability allowlists; review HTTPS, CORS, cookie policy, privacy and backup configuration | Both target platforms have build/device evidence and release configuration is not development-only |
+| A6 | Obsolete-code quarantine and cleanup | Search imports/references before removing duplicate legacy onboarding/camera components, unused WebSocket code, empty stores and dormant scaffolding | Active V1 paths are clear; dormant/future code is labelled; no required behavior is removed accidentally |
+
+### A0 — Baseline rules
+
+- The source audit snapshot was main at ddbe618d06f7d5037f3df4261537a6a803318e9e. The current main now includes PR #3 (module structure, merged as a5337d5c0099c7f599b9064132f910018e11210b) and PR #2 (profile read/restore, merged as eb8099e7692f328d002b37ae44fcf59c85b42a67).
+- PR #3's segas → sagas rename and the cqrs.rs import correction are now in main. Recheck the complete module references against the merged source.
+- PR #4 contains this audit/roadmap and is being updated on top of the newly reconciled main; it is documentation-only.
+- Reproduce the README-reported duplicate-style projection failure; record the complete current test result rather than relying on a historical README note.
+- Run cd server && cargo test and cd client && npm run build in the developer environment and capture exact summaries. No result is assumed by this roadmap.
+- Verify the existing Nominatim Compose service health and that the imported Algeria dataset responds to a representative reverse lookup.
+
+### A3 — Accepted haircut catalog design and preference semantics
+
+The backend and frontend catalogs are currently separate hardcoded mockups. The accepted database design is:
+
+1. haircut_style_photos — stable photo key, image URL/reference, localized alt text, active state, default order and timestamps.
+2. haircut_style_collections — stable collection key, localized title, active state and order. Keep the current Gents, Ladies and All collections as catalog data until the meaning of All is deliberately refined.
+3. haircut_style_photo_collections — many-to-many collection membership with per-collection ordering.
+4. haircut_style_tags and haircut_style_photo_tags — normalized semantic tags and the many-to-many mapping from each illustrative photo to its meaning.
+
+**The photos are illustrative examples, not the user's durable preference. The semantic tags are what matter.**
+
+When the user selects example photos, the client submits their catalog keys to the API. The backend resolves those keys through the database catalog, unions/deduplicates their semantic tags, and executes the existing CQRS preference command. Keep the current StylePreferencesUpdated event payload and behavior unchanged: it persists semantic selected_styles, not selected photo IDs. Do not add a replacement event, selected-photo-ID field to the aggregate/projection, or a second relational user-preference write table as part of A3.
+
+The client may keep selected photo keys in transient onboarding state before saving. On restore, load the durable semantic tags. Do not reverse-map tags to arbitrary photos or pretend the exact previously tapped illustrations can be restored. Editing/removing already-persisted tags is a separate domain decision; do not silently change the existing append-event semantics.
+
+Catalog seed data is separate, reviewable data. Demo image URLs are not automatically approved as production assets.
+
+Detailed contract: [Haircut catalog and semantic preferences](../product/specs/haircut-preferences.md).
+
+### A4 — Location and barber suggestions
+
+#### Nominatim reverse lookup
+
+A self-hosted Nominatim service is already defined in server/docker-compose.yml:
+
+- Image: mediagis/nominatim:5.3.
+- Container port: 8080, bound on the host as 127.0.0.1:8081.
+- Health check: GET /status.
+- Persistent data volume: nominatim_data.
+- Runtime environment file: server/src/infrastructure/nominatim/.env (the committed .env.example documents the import configuration).
+- The example imports the Algeria Geofabrik PBF with IMPORT_STYLE=address, two import threads and UPDATE_MODE=none.
+
+The application has not yet integrated this service. Before implementation, verify the local container's health and choose the correct configured backend URL for the process topology: http://127.0.0.1:8081 when the API runs on the host, or http://nominatim:8080 when the API runs in the same Compose network. Do not hardcode either value in application code.
+
+The client obtains coordinates only after the user explicitly requests device location. The backend calls the local Nominatim reverse endpoint and maps its response into a small Barberaus location DTO. Show the resolved locality/administrative area to the user for confirmation or correction. Persist the confirmed client search location and radius through an explicit profile write path; avoid logging precise coordinates. Show OpenStreetMap attribution. No public Nominatim dependency or client-side autocomplete is required.
+
+Manual city entry remains a fallback in the onboarding UI. Its exact resolution behavior must be kept explicit; do not silently treat a text label as geographic coordinates.
+
+#### Real barber profile suggestions
+
+- Replace demoBarbers and all fabricated distances, ratings, services and availability with records backed by the canonical database/profile model.
+- For the initial release, barber records are provisioned manually through controlled seeds or data operations. Do not build barber self-registration, a barber management UI, or shop onboarding now.
+- Manual records must use the same canonical identity, profile and location structures that the later barber onboarding workflow will populate. Avoid a temporary demo-only data model.
+- Inspect and reuse the existing PostGIS locations and barber_location_assignments structures where appropriate; extend them only where the actual public barber-card/profile fields require it.
+- Add an appropriately scoped API query for real barber suggestions using the confirmed client location and search radius. Use real persisted location data for distance filtering. Semantic client tags may be used as a matching signal only where corresponding barber specialty/tag data is actually stored.
+- Display only facts present in the barber records. Do not invent ratings, reviews, services, prices, opening hours or live availability. A missing fact should be omitted or shown as unavailable, not fabricated.
+- Complete the follow interaction shown by the current barber cards: connect follow to real barber identities and the existing follow command/event, restore followed state from the profile, and add explicit unfollow command/event semantics so the current toggle is genuinely reversible. Do not report a local-only toggle as a persisted follow.
+
+#### Onboarding lifecycle and completion
+
+- Make every step's Next/Skip action and route destination valid; no onboarding-barbers placeholder route.
+- Keep optional steps skippable according to documented product rules, while required data has explicit validation and recovery.
+- Persist the confirmed client location/search radius and onboarding completion through the profile domain; do not rely on Pinia-only state for durable progress.
+- Restore an incomplete user's profile and resume at a valid step after restart/account switch. A completed user must not be sent through onboarding again unless they intentionally edit profile settings.
+- Replace the placeholder client landing screen with the minimal agreed V1 destination after completion. This is not authorization to build a complete content feed.
+- Provide a useful empty state when no manually provisioned barbers match the confirmed area; allow location/radius correction instead of showing fake results.
+
+### A4 completion acceptance
+
+- GPS permission and retrieval work on target devices; the backend successfully resolves coordinates through the local Nominatim service.
+- The user can confirm or correct the resolved locality, and the resulting search location/radius are persisted and restored.
+- The suggestions API returns only real manually provisioned barber profiles whose stored locations satisfy the search criteria.
+- No demo barber data, fake ratings/distances/availability or local-only follow success remains in the onboarding path.
+- A new and returning user can enter, pause, resume, skip optional steps, complete and reopen the client app without dead ends or losing durable state.
+- Completion leads to the V1 client landing destination.
+
+## Later scope — after onboarding is complete
+
+These are future capabilities, not part of this onboarding-completion roadmap:
+
+| Future workstream | Outcome | Boundary |
 |---|---|---|
-| M0 — V1 foundation | Secure account access, complete client onboarding, persistent client profile, avatar and haircut preferences | Current priority |
-| M1 — Client discovery | Real barber search, location-aware results, filters, barber profiles, persistent follows | Future; detailed specification required |
-| M2 — Barber/shop operations | Barber and shop profiles, services, pricing, working hours, availability, management workflows | Future management-system scope; desktop + mobile target |
-| M3 — Booking | Availability calculation, booking lifecycle, cancellation/rescheduling, client and barber views | Future; concurrency and business rules require specification |
-| M4 — Engagement and administration | Notifications, reminders, moderation/approval, support and operational administration | Future; details pending |
-| M5 — Production hardening | Platform release, monitoring, backups, security review, support and operational readiness | Applies to each release; V1 requirements still to be finalized |
+| Barber onboarding | Barber account/profile self-registration, verification, review and publication | Must populate the same canonical profile/location model created for manual records |
+| Shop management | Services, pricing, working hours, staff and multiple locations | Future barber/shop management system; desktop + mobile |
+| Booking | Availability, booking, cancellation, rescheduling and concurrency | Separate domain specification |
+| Engagement | Notifications, moderation, support and administration | Separate scope |
+| Client feed expansion | Rich content and social/discovery feed | Not required to close onboarding |
 
-## M0 — V1 foundation
+## Progression and review rules
 
-The current V1 objective is a coherent client onboarding/profile experience on Android and iOS:
-
-- Account signup, email verification, login, refresh, and logout.
-- Client profile initialization, retrieval, and restoration.
-- Avatar upload and retrieval.
-- Haircut style catalog and persistent preferences.
-- Complete onboarding progression and useful error/retry states.
-- Native permission and media behavior on both target platforms.
-- Release-level security, test, and device verification.
-
-The exact mandatory registration/profile fields, minimum haircut selection count, location persistence requirement, account deletion behavior, and offline expectations require product-owner confirmation. Existing code behavior is not automatically final product policy.
-
-## Explicitly deferred
-
-Unless the product owner creates a new approved task, M0 does not include:
-
-- Real barber discovery/search.
-- Barber or shop management.
-- Appointment/booking engine.
-- Payments, subscriptions, commissions, or refunds.
-- Push notifications and reminders.
-- Desktop/web distribution of the client application.
-- The future desktop/mobile management system.
-
-## Release progression rule
-
-A milestone advances only when its acceptance criteria are approved and supported by implementation and verification evidence. Roadmap placement alone does not authorize implementation.
+Work one phase/task at a time. Inspect the actual code and contracts first, implement the smallest complete vertical slice, add production-path tests, and record exact local verification results. Do not mark a phase complete based only on source code being present. Do not add CI workflows or merge a PR without explicit product-owner approval.

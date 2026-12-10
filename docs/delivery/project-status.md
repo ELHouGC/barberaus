@@ -1,78 +1,108 @@
 # Barberaus — Project Status
 
-**Snapshot date:** 2026-12-09  
-**Repository:** ELHouGC/barberaus  
-**Inspected baseline:** main at ddbe618d06f7d5037f3df4261537a6a803318e9e  
+**Snapshot date:** 2026-12-10  
+**Inspected source baseline:** main at eb8099e7692f328d002b37ae44fcf59c85b42a67 (includes merged PR #3 and PR #2)  
 **Current release focus:** V1 — Client onboarding and profile management  
-**Overall status:** Early-stage; V1 foundation work remains.
+**Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
-> This snapshot includes the documentation foundation merged in PR #1 and the profile-restore implementation proposed in PR #2. Local Cargo/npm and native-platform checks have not been run by the assistant; the product owner performs local verification.
+> This status is based on source inspection, not runtime verification. No Cargo tests, npm build, PostgreSQL migration, Redis integration test, Android build, iOS build, or physical-device test was run as part of this audit.
 
 ## Product/platform decisions
 
-- **Confirmed:** V1 is the client application for **Android and iOS only**.
-- **Confirmed:** A future barber/shop management system is intended to support **desktop and mobile**.
+- **Confirmed:** V1 is the client application for Android and iOS only.
+- **Confirmed:** A future barber/shop management system is intended to support desktop and mobile.
 - **Not decided:** The future management system's exact app boundaries, user roles, shared UI strategy, and desktop/native implementation.
 - **Not a V1 requirement:** Web or desktop distribution of the client application.
-- **Not a V1 requirement:** Live barber discovery, shop management, booking, notifications, or payments unless separately approved.
+- **Confirmed onboarding scope:** Real barber profile suggestions are part of V1 client onboarding. Initial barber profiles will be populated manually through controlled data operations.
+- **Not in this onboarding scope:** Barber self-onboarding, shop management, booking, notifications, or payments.
 
 ## Current implementation snapshot
 
-The following reflects the inspected public main source and its README documentation. “Implemented” means code/routes/UI are present; it does not imply production readiness or independent test verification.
+The table distinguishes source code presence, active client integration, and durable storage. A route/component is not considered a completed workflow merely because it exists.
 
-| Capability | Observed state | Notes |
+| Capability | Observed state | Persistence/integration notes |
 |---|---|---|
-| Signup and login | Implemented | Rust API and Vue screens are connected. |
-| Email verification | Implemented | Server supports verification and resend endpoint; client has no resend control. |
-| Session refresh/logout | Implemented, review needed | Redis-backed refresh sessions and client refresh handling exist. Cookie parity/security needs attention. |
-| Client profile creation | Partial | Email-verification saga initializes a client profile; avatar update path exists. |
-| Profile read/restore | Implemented in PR #2; local verification pending | Authenticated profile endpoint and client hydration path; saved avatar restored after session refresh/login/verification. |
-| Avatar upload | Write and read paths implemented in PR #2; local verification pending | Signed Cloudinary upload, server-side URL/folder validation, and persisted avatar retrieval. |
-| Haircut style catalog | Implemented on backend | Public catalog endpoint exists. |
-| Haircut preferences | Partial | Backend save endpoint exists; client UI still uses local state and does not call catalog/save endpoints. |
-| Location | Partial | Client reads device coordinates and accepts local city input; coordinates/city are not persisted or used for search. |
-| Barber discovery | Demo UI only | Cards, filters, ratings, distances, availability, and follows use local demo data. |
-| Follow persistence | Missing | Follow logic is not exposed as a registered API route. |
-| Barber/shop management | Deferred | Domain scaffolding exists, but no complete user workflow. |
-| Booking/appointments | Deferred | No connected booking workflow or registered booking API. |
-| Nominatim | Infrastructure present, app integration absent | Compose setup imports an Algeria OSM dataset; current API does not call Nominatim. |
+| Signup and login | Real connected happy paths | Credentials and account state persist across PostgreSQL and CQRS, but failure recovery is incomplete. |
+| Email verification | Connected but incomplete | Code/hash state is in PostgreSQL; event-store activation and profile initialization can get out of sync; client resend UX is absent. |
+| Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
+| Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
+| Profile read/restore | Implemented in merged PR #2; runtime verification pending | Authenticated profile endpoint and client hydration after startup refresh/login/verification; semantic style tags and saved avatar are restored. |
+| Avatar first upload | Connected write path | Signed Cloudinary upload plus URL/crop metadata in CQRS/view; no complete read/replace/remove/retry lifecycle on main. |
+| Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; catalog schema is accepted but not implemented. |
+| Haircut preference save | Backend prototype only | API resolves illustrative photo IDs to semantic tags; active client does not call it. Existing CQRS event persists semantic tags only and must remain unchanged. |
+| Haircut preference restore | Partial | Semantic tags are the durable preference; exact selected illustration IDs are intentionally not restored. Client hydration remains to be connected. |
+| Location permission/GPS | Native code present; app-level flow partial | Client obtains coordinates but holds them in in-memory state; no reverse-geocoding or durable profile write. |
+| Nominatim | Local service configured; app integration missing | server/docker-compose.yml defines mediagis/nominatim:5.3, host binding 127.0.0.1:8081, persistent data volume and /status health check. No Barberaus adapter, API route or client integration yet. |
+| Barber suggestions | Demo UI only today; real profiles are in agreed onboarding scope | Four static demo records currently drive the screen. Initial real profiles will be manually provisioned in the canonical model; no barber self-onboarding now. |
+| Follow persistence | Missing from active workflow | Local demo IDs only; server command exists but no registered HTTP route or functioning barber-profile initialization path. |
+| Onboarding completion | Broken | Active route progression contains an unregistered destination and no durable completion command/event. |
+| Client landing/home | Placeholder | ClientFeed.vue contains placeholder content, no persisted profile/feed integration. |
+| Native Android/iOS | Integration code present | Camera, gallery, location and settings plugin behavior has not been verified on target devices. |
 
-## Existing implementation strengths
+## Actual persistence inventory
 
-- Rust 2024, Axum, Tokio, SQLx, PostgreSQL, Redis.
-- Existing separation between transport, application, domain, infrastructure, and projections.
-- CQRS/event-sourcing foundations for account and client-profile behavior.
-- Argon2 password hashing and JWT-based access tokens.
-- Redis-backed refresh-session management.
-- Email verification adapter: console in development and Resend in production.
-- Signed direct Cloudinary upload flow.
-- Vue 3, TypeScript, Pinia, Vue Router, and Vue I18n.
-- Tauri 2 shell and native camera, gallery, geolocation, and location-settings integrations.
+### Persisted through currently existing paths
 
-## Known issues and verification gaps
+- Email, password hash, full name and account flags: PostgreSQL user_credentials.
+- Account identity, verification and profile-enabled facts: user-account CQRS events and user_views JSONB projection.
+- Verification hashes, expiry and use state: PostgreSQL email_verifications.
+- Refresh sessions: Redis, with seven-day TTL.
+- Uploaded avatar bytes: Cloudinary.
+- Avatar URL/crop metadata: client-profile events and user_views projection.
+- Semantic haircut tags: client-profile events and user_views only when the prototype preference endpoint is called.
 
-1. The root README reports **one failing projection test** involving duplicate style values in the projected view, with 36 other server tests passing at the time that README was written. This was not rerun during the documentation-only audit.
-2. server/src/transport/http/auth_cookies.rs has a create/clear cookie mismatch: creation uses SameSite=Strict, clearing uses SameSite=Lax; the creation cookie does not include the Secure attribute despite nearby comments describing it. Treat this as a security/integration follow-up; do not silently change cookie policy without testing development and production behavior.
-3. Database migrations are applied manually in filename order; there is no migration runner in the current server setup.
-4. The client package defines a build command but no test, lint, or standalone type-check script. The build includes vue-tsc -b.
-5. **Automation policy:** No GitHub Actions workflows were present in the inspected tree. This is intentional: the product owner prefers local verification to conserve GitHub Actions minutes. Do not add CI workflows unless this decision is explicitly changed.
-6. Android/iOS native builds and device flows are not established by the repository documentation. Both platforms require real build and permission-flow verification before V1 release.
-7. CORS currently lists local development origins. Production origin and cookie configuration require an intentional deployment configuration.
-8. The /health handler reports process liveness only; it does not verify database or Redis readiness.
+### Not durably persisted by the active client
 
-## Current documentation/delivery state
+- Catalog entries or their collection membership/order.
+- Selected illustration cards are transient UI state; semantic tags are the durable preference.
+- Current location coordinates, resolved locality/city, and search radius.
+- Followed demo barbers and discovery filters.
+- Current onboarding step and completion state.
+- Avatar removal and re-crop edits made to an already-saved image.
 
-- Documentation foundation merged in PR #1.
-- Profile read/restore implementation is proposed in PR #2; local backend/frontend verification is pending.
-- No database migration, dependency, or CI workflow change is part of PR #2.
-- The remaining task and local verification notes are in [next-task.md](next-task.md).
-- The release sequence is in [roadmap.md](roadmap.md).
+### Important schema/source distinctions
 
-## Evidence discipline
+- SQL refresh_tokens exists but the current session flow uses Redis.
+- The PostGIS locations/barber_location_assignments tables are designed for barber/business locations; they are not populated by the client's current location UI.
+- The client profile aggregate has some location and completion fields, but the current command/event set does not fully write them.
+- Barber location indexes, shop/booking scaffolding and empty projection files are not proof of working product workflows.
 
-When updating this file:
-- Record the inspected commit SHA.
-- Separate source observations from successful verification.
-- Include exact test/build commands and outcomes.
-- Link relevant PRs/issues when they exist.
-- Do not mark a feature complete solely because code was added.
+## Pre-M0 cleanup
+
+The immediate plan is to close the gaps in existing implementation before starting new feature development. See [Pre-M0 cleanup roadmap](roadmap.md).
+
+1. Establish a truthful local test/build baseline and reconcile the open structural PR.
+2. Make signup, verification, session and profile initialization recoverable.
+3. Complete profile restoration and the avatar lifecycle.
+4. Replace the duplicate haircut mockups with the accepted PostgreSQL catalog and connect semantic-tag save/restore without changing the existing CQRS event.
+5. Complete location resolution through the existing local Nominatim service and persist the confirmed client search area.
+6. Replace demo barber cards with suggestions backed by real, manually provisioned barber profiles and stored locations.
+7. Close onboarding navigation/resume/completion and the minimal client landing path.
+8. Verify native Android/iOS integrations and release configuration.
+9. Remove or quarantine duplicate/unused scaffolding only after reference checks.
+
+No phase is considered complete based solely on code presence.
+
+## Onboarding completion objective
+
+The current repository already defines a self-hosted Nominatim service in server/docker-compose.yml. The container uses mediagis/nominatim:5.3, exposes host port 127.0.0.1:8081, persists its data in nominatim_data and includes a /status health check. The committed environment example describes an Algeria Geofabrik address import. The application does not yet call this service.
+
+The agreed completion roadmap includes reverse-resolving device coordinates through this local service, user confirmation/correction, persistence of the confirmed search location/radius, and real barber suggestions. Initial barber profiles will be provisioned manually in the canonical profile/location model so later barber onboarding can populate the same structures. No barber self-onboarding or shop-management UI is included now.
+
+See [Complete client onboarding roadmap](roadmap.md) for the A0–A6 sequence and [the implementation audit](../audits/server-client-implementation-audit-2026-12-09.md) for source findings.
+
+## Open pull requests
+
+- [PR #4 — Server-to-client implementation audit and onboarding roadmap](https://github.com/ELHouGC/barberaus/pull/4): documentation-only PR; being rebased/resolved on top of the merged #2/#3 baseline.
+- PR #2 (profile restore) is merged at eb8099e7692f328d002b37ae44fcf59c85b42a67.
+- PR #3 (module structure) is merged at a5337d5c0099c7f599b9064132f910018e11210b.
+
+PR #2 and PR #3 are now part of main. Runtime tests/builds remain unverified in this environment.
+
+## Verification and working rules
+
+- Reproduce the README-reported duplicate projection failure and record the full cargo test summary.
+- Run cd server && cargo test and cd client && npm run build locally; exact outcomes must be recorded.
+- Native Android/iOS build and device tests are separate required evidence.
+- No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
+- Do not merge a PR without explicit product-owner approval.
