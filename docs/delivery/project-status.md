@@ -23,7 +23,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Capability | Observed state | Persistence/integration notes |
 |---|---|---|
 | Signup and login | Real connected happy paths | Credentials and account state persist across PostgreSQL and CQRS, but failure recovery is incomplete. |
-| Email verification | Connected; A1 hardening in progress | Codes are hashed and stored in PostgreSQL; verification activation is transactional within that database, then the user-account CQRS event and client-profile initialization follow. Branch `fix/a1-resend-verification` fixes explicit resend and adds compare-and-swap rotation, conditional creation, a partial unique index enforcing one pending code per user, and consistent account-row locking. Latest-head `cargo test` passed: 46 passed, 0 failed. Migration application/index verification is still pending. Client resend UX, resend abuse controls, durable email delivery/outbox, and cross-store reconciliation remain unfinished. |
+| Email verification | Backend resend and verification-screen action implemented on PR #7; E2E deferred | Codes are hashed and stored in PostgreSQL; verification activation is transactional within that database, then the user-account CQRS event and client-profile initialization follow. Branch `fix/a1-resend-verification` fixes explicit resend with compare-and-swap rotation, conditional creation, a partial unique index enforcing one pending code per user, and consistent account-row locking. Latest-head server tests: 46 passed, 0 failed (user-run); the user has applied the new migration locally. The verification screen now exposes resend for signup and unverified-login paths, with loading, success and error states. Client build and E2E verification of this UI change remain outstanding. Resend abuse controls, durable email delivery/outbox, and cross-store reconciliation remain unfinished. |
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
 | Profile read/restore | Backend API verified; startup/login hydration path source-checked | The email-verification saga issues `InitializeProfile`, so `is_initialized=true` is established before onboarding starts. Authenticated GET returned this initialized profile, persisted Cloudinary avatar/crop metadata, and an empty semantic-tag list for the test account. `main.ts` refreshes the session and restores the profile store before mount; login/verification also invoke restoration. The current home is a placeholder and does not provide a separate avatar surface for visual confirmation. |
@@ -60,11 +60,14 @@ The compiler also reported seven dead-code warnings (including the unused regist
 - All five email-verification service tests passed, including stale concurrent rotation and competing pending-row creation.
 - The compiler still reports the existing seven dead-code warnings and unused `validator` dependency warning.
 - Formatting is intentionally deferred to a later repository-wide pass; the current rustfmt differences are not a blocker for this PR.
-- The new one-pending-code migration still needs to be applied and its partial unique index verified locally.
+- The user confirmed that the new one-pending-code migration has been applied locally.
 
 ### Client
 
 Command: `cd client && npm run build`
+
+- The previously reported successful build was run before the current resend-screen UI changes. Rerun this command on the latest PR #7 head; no build result for the new resend UI is claimed yet.
+- The verification screen now includes a resend action using the existing typed transport endpoint. The action shows loading and success/error feedback, disables competing auth actions while sending, and clears an already-entered code when a new code is successfully requested.
 
 - The initial `npm run build` failed with TS2307 resolving `tauri-plugin-location-settings-api` from `OnboardingDiscoverView.vue`.
 - The user reports that running `npm install` repaired local package linking.
@@ -154,6 +157,6 @@ No CI workflow has been added.
 - Client `npm run build`: passed on the latest PR #6 head after `npm install` repaired local package linking and the plugin tsconfig was restored unchanged.
 - Backend `GET /api/v1/me/profile` is verified against local PostgreSQL/CQRS; startup/login profile hydration is wired and source-checked. Profile initialization occurs during email verification, before onboarding, so account-switch isolation and an uninitialized-profile response are not outstanding A0 acceptance checks. Do not reopen onboarding after a fresh launch: it is one-time and non-resumable.
 - Native Android/iOS build and device tests are separate required evidence.
-- PR #6 merge is verified on `main` at 122988ea370754db1031c7735a05744b4a7f3d73. The A1 resend implementation is in its own branch and awaits local test evidence/review.
+- PR #6 merge is verified on `main` at 122988ea370754db1031c7735a05744b4a7f3d73. PR #7 contains the A1 backend resend fix and verification-screen resend action. The user reported 46/46 server tests and confirmed the migration was applied. The frontend build and E2E resend flow remain unverified; PR #7 is still open and unmerged.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
 - Do not merge a PR without explicit product-owner approval.
