@@ -1,10 +1,10 @@
-# Next Task — A0 Repository Truth and Baseline
+# Next Task — A0 Repository Truth and Baseline Verification
 
-**Status:** The A0–A6 onboarding-completion roadmap and haircut catalog schema are aligned with the product owner. The documentation is in PR #4 for review; it has not been merged into main.
+**Status:** PR #2 (profile restore) and PR #3 (module cleanup) are merged into main. PR #4 carries the audit and agreed A0–A6 roadmap and is being finalized on top of that baseline. Runtime verification remains outstanding.
 
 ## Objective
 
-Establish a truthful, reproducible engineering baseline before changing application behavior. Do not begin A1 implementation while the open PRs and current test state are unclear.
+Establish a truthful, reproducible baseline on the current main after the PR reconciliation. Do not start A1 implementation until the local server/client checks and Nominatim environment baseline are recorded.
 
 ## Source of truth
 
@@ -15,12 +15,12 @@ Establish a truthful, reproducible engineering baseline before changing applicat
 
 ## A0 work sequence
 
-1. Reconcile PR #3's segas → sagas rename and every module reference; do not merge it as-is.
-2. Review PR #2 separately. Profile restore should return semantic style tags only; exact photo-card IDs are not part of the persisted preference contract.
-3. Reproduce the README-reported duplicate-style projection failure and capture the complete current server test summary.
-4. Run cd server && cargo test and cd client && npm run build in the developer environment. Record exact results; separate pre-existing failures from changes.
-5. Check the active Nominatim Compose service health and document the developer topology/base URL. Do not start implementing its API in A0.
-6. Record the final baseline and update project status before proceeding to A1.
+1. Confirm main includes the corrected application/sagas module and cqrs.rs import from merged PR #3.
+2. Reproduce the README-reported duplicate-style projection failure and capture the complete current server test summary.
+3. Run cd server && cargo test and cd client && npm run build. Record exact command output and separate pre-existing failures from regressions.
+4. Exercise the authenticated GET /api/v1/me/profile path and client restore after startup refresh, login, email verification, and account switching.
+5. Check the existing Nominatim service with Docker Compose, verify /status, and confirm that representative coordinates resolve against the imported Algeria data. Record the actual API topology/base URL used by the developer environment.
+6. Record the exact main baseline and verification results in project-status.md before proceeding to A1.
 
 ## Product decisions already reflected in the roadmap
 
