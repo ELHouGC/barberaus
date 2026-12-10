@@ -1,52 +1,45 @@
-# Next Task — A1 Explicit Email Verification Resend
+# Next Task — Inspect Signup Failure Recovery Boundaries
 
 **Current branch:** `fix/a1-resend-verification`  
-**Status:** PR #6 was squash-merged into `main` as `122988ea370754db1031c7735a05744b4a7f3d73`. A0 is closed. The A1 resend implementation now includes conditional token-hash rotation, guarded pending-row creation, a one-pending-code database invariant, and aligned account-row locking. User-run tests and migration verification on the latest head are still required before merge.
+**Current PR:** [PR #7 — Explicit email verification resend](https://github.com/ELHouGC/barberaus/pull/7)  
+**Status:** Backend resend is implemented; the verification screen now includes the explicit resend action. PR #7 remains open and unmerged.
 
-## A0 closure
+## Completed resend slice
 
-- PR #6 is merged; `main` contains the semantic-style projection deduplication fix and A0 verification record.
-- User-reported server tests on the PR #6 branch: 41 passed, 0 failed.
-- User-reported client production build on the latest PR #6 head: plugin Rollup passed, Vite transformed 142 modules, production build passed.
-- Local Nominatim health and a representative Algeria reverse lookup were verified by the user.
-- Authenticated `GET /api/v1/me/profile` returned an initialized profile with the persisted avatar/crop metadata.
-- Profile initialization is performed by the email-verification saga before onboarding. It is separate from the one-time onboarding exit/navigation rule.
+- Dedicated `resend_for_verification` service operation rotates an existing pending code or creates one when absent, then sends the fresh code to the email stored for the account.
+- Compare-and-swap rotation prevents concurrent requests based on the same previous hash from both sending different codes.
+- Conditional creation and the partial unique index enforce at most one pending code per user.
+- Verification, resend/create and unverified-account cleanup use the account row as the consistent serialization point.
+- The verification screen exposes **Resend verification email** after signup and after login redirects an unverified account to `/verify`.
+- The UI uses the existing typed transport method and Pinia auth store action, provides loading/success/error states, disables conflicting verification actions while sending, and clears the old digits after a successful resend.
+- English and French messages were added.
 
-## First A1 slice — make explicit resend actually send
+## Verification record
 
-### Defect found on main
+- User-run `cd server && cargo test`: **46 passed, 0 failed**.
+- The user confirmed applying migration `20261210193000_one_pending_email_verification_per_user.sql` locally.
+- End-to-end resend verification is intentionally deferred until later, as requested.
+- The latest client UI changes have not yet been verified with `cd client && npm run build`; the previously reported successful build predates these changes.
+- Repository formatting remains deferred to the planned formatting pass.
+- Do not merge PR #7 without explicit approval.
 
-`AuthApp::resend_verification` called `prepare_for_verification`. That method intentionally returns without sending when a valid pending code exists, which is correct for idempotent signup preparation but incorrect for an explicit resend request. The endpoint could therefore return “resent successfully” without sending any email.
+## Next bounded task — signup failure matrix
 
-### Changes on this branch
+Inspect the actual signup path across PostgreSQL account creation, CQRS/event-store publication or saga handling, verification-code preparation, and email delivery. Produce a failure matrix showing, for each boundary:
 
-- Add a dedicated `resend_for_verification` service operation. It rotates and sends a new code when a pending record exists, even if the previous code has not expired. If no pending record exists, it creates one and sends its code.
-- Route the explicit resend endpoint through the new operation and continue to use the email address read from the stored account record.
-- Make `replace_pending_verification` compare-and-swap against the exact token hash observed by the caller. Concurrent resends based on the same stale hash cannot both rotate and send.
-- Make pending-code creation conditional on an inactive account and the absence of another pending row. Signup preparation remains idempotent if another request creates the row first.
-- Add a partial unique index enforcing one pending verification per user. The migration keeps the newest pending row if older data contains duplicates.
-- Serialize verification, resend rotation, pending-code creation, and unverified-account cleanup with the account row locked first. Verification still consumes only the exact hash checked by the service.
-- Add service tests for regular rotation, absent-row creation, a stale concurrent rotation, a competing pending-row creation, and signup preparation's no-resend behavior.
+1. Which writes or external side effects have already happened.
+2. What state remains if the next operation fails.
+3. Whether a retry is safe or can duplicate/contradict prior state.
+4. Whether an existing recovery, compensation or reconciliation path handles it.
+5. The smallest reliable recovery contract that would prevent stranded or misleading accounts.
 
-### Verification still required
+Read the production implementations and their tests before proposing behavior. Do not assume that a transactional outbox, compensation or retry worker already exists. Keep this as an inspection/design task first; do not implement cross-store recovery until the failure modes and required guarantees are evidenced.
 
-1. **Server tests — user-verified on the latest pushed head:** `cargo test` completed with 46 passed, 0 failed, including all five email-verification service tests.
-2. Apply the new migration `20261210193000_one_pending_email_verification_per_user.sql` to the local database and verify the partial unique index is present. This migration has not yet been confirmed applied.
-3. Formatting is deferred to the planned repository-wide formatting pass; do not widen this PR with unrelated formatting-only changes.
-4. Confirm the repository port has one production implementation, inspect the final diff, and review the PR. Do not merge without explicit approval.
+## Explicit exclusions
 
-### Deliberately excluded from this slice
+- Do not add resend cooldown/rate limits until product/security policy is defined.
+- Do not add an email outbox/worker or signup compensation as part of the resend UI change.
+- Do not change existing CQRS events or aggregate semantics without an explicit design decision.
+- No GitHub Actions workflow by default.
+- No PR merge without explicit approval.
 
-- Rate limiting/cooldown: the product/security policy is not yet defined.
-- Transactional email outbox or durable delivery retries: requires a separate persistence and worker design. A provider failure after rotating the DB hash means the previous code is invalid and the user must retry resend.
-- Signup compensation across PostgreSQL and the event store: separate multi-store recovery work.
-- Unverified-account expiry/cleanup scheduling: verify whether the documented 72-hour cleanup worker exists before relying on it.
-- Refresh-token atomic rotation and cookie policy: separate session-hardening tasks.
-
-## Remaining A1 sequence
-
-Continue one bounded task at a time, starting with the user's local verification of the resend fix. Next inspect signup's PostgreSQL/CQRS/email failure matrix and design recoverable compensation/outbox semantics before changing the cross-store workflow.
-
-## Working rules
-
-Inspect real source and contracts first. Preserve current API and CQRS contracts unless a change is required and reviewed. No GitHub Actions CI by default. Keep completed implementation separate from user-run verification. Do not merge without explicit product-owner approval.
