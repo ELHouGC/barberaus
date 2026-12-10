@@ -12,8 +12,8 @@ pub struct ConsoleEmailSender;
 impl EmailSender for ConsoleEmailSender {
     async fn send(&self, message: EmailMessage) -> Result<(), AppError> {
         println!(
-            "\n================= EMAIL =================\n\\
-            From: {}\nTo: {}\nSubject: {}\n------------------------------------------\n\\
+            "\n================= EMAIL =================\n\
+            From: {}\nTo: {}\nSubject: {}\n------------------------------------------\n\
             {}\n==========================================\n",
             message.from,
             message.to.join(", "),
