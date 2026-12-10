@@ -280,7 +280,6 @@ mod tests {
     #[derive(Default)]
     struct InMemoryVerificationRepo {
         pending: Mutex<Option<EmailVerification>>,
-        reject_replacement: bool,
         rotate_before_replacement: bool,
         reject_creation: bool,
     }
@@ -377,8 +376,7 @@ mod tests {
                 record.token_hash = EmailVerificationService::hash_token("concurrent-code");
             }
 
-            if self.reject_replacement
-                || record.user_id != user_id
+            if record.user_id != user_id
                 || record.id != verification_id
                 || record.token_hash != expected_token_hash
                 || record.verified_at.is_some()
@@ -419,7 +417,6 @@ mod tests {
     ) {
         let repo = Arc::new(InMemoryVerificationRepo {
             pending: Mutex::new(pending),
-            reject_replacement: false,
             rotate_before_replacement: false,
             reject_creation: false,
         });
