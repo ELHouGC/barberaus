@@ -32,7 +32,10 @@ The client README documents:
 - Signup preparation is idempotent: an existing, unexpired pending code is left unchanged and is not emailed again automatically.
 - An explicit resend request is a distinct action: it must rotate the pending code and send the new code to the email address stored for that account. It must not report success without a provider send.
 - Verification must atomically consume the exact code hash that was checked. If a concurrent resend rotates the hash first, the older code must fail.
-- Resend cooldown/rate-limit policy is still pending product/security definition; do not infer a request quota from the code expiry.
+- A resend rotation is compare-and-swap against the token hash observed by that request. Concurrent requests based on the same old hash cannot both rotate and send separate codes; the losing request must not report success.
+- A conditional insert and a partial unique index enforce at most one pending verification per user. When migrating existing data, retain the newest pending row and invalidate older duplicate pending codes.
+- Verification, resend rotation, and pending-code creation lock the account row first so verification cannot activate an account while a resend creates or rotates a code.
+- Resend cooldown/rate-limit policy is still pending product/security definition; this concurrency protection is not a substitute for abuse controls.
 - Durable provider delivery (transactional outbox/retry) is separate follow-up work. A provider failure after token rotation can leave the newly persisted code unsent until the user retries.
 
 ## Requirements for V1
