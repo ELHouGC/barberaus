@@ -1,9 +1,9 @@
 # Barberaus — Project Status
 
-**Snapshot date:** 2026-12-09  
+**Snapshot date:** 2026-12-10  
 **Inspected source baseline:** main at ddbe618d06f7d5037f3df4261537a6a803318e9e  
 **Current release focus:** V1 — Client onboarding and profile management  
-**Overall status:** Early-stage; implementation is fragmented and needs a pre-M0 cleanup before further feature work.
+**Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
 > This status is based on source inspection, not runtime verification. No Cargo tests, npm build, PostgreSQL migration, Redis integration test, Android build, iOS build, or physical-device test was run as part of this audit.
 
@@ -13,7 +13,8 @@
 - **Confirmed:** A future barber/shop management system is intended to support desktop and mobile.
 - **Not decided:** The future management system's exact app boundaries, user roles, shared UI strategy, and desktop/native implementation.
 - **Not a V1 requirement:** Web or desktop distribution of the client application.
-- **Not a V1 requirement by default:** Live barber discovery, shop management, booking, notifications, or payments unless separately approved.
+- **Confirmed onboarding scope:** Real barber profile suggestions are part of V1 client onboarding. Initial barber profiles will be populated manually through controlled data operations.
+- **Not in this onboarding scope:** Barber self-onboarding, shop management, booking, notifications, or payments.
 
 ## Current implementation snapshot
 
@@ -27,12 +28,12 @@ The table distinguishes source code presence, active client integration, and dur
 | Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
 | Profile read/restore | Missing on audited main | PR #2 proposes a profile read path and client hydration but is open/unmerged and not locally verified. |
 | Avatar first upload | Connected write path | Signed Cloudinary upload plus URL/crop metadata in CQRS/view; no complete read/replace/remove/retry lifecycle on main. |
-| Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; no PostgreSQL catalog schema, repository, seed data, or client catalog API integration. IDs differ between the two lists. |
-| Haircut preference save | Backend prototype only | API resolves IDs through static constants and stores semantic tags; active client does not call it; original selected photo IDs are discarded. |
-| Haircut preference restore | Incomplete | Projection stores tags but not exact photo IDs, so chosen cards cannot be reconstructed reliably. |
+| Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; catalog schema is accepted but not implemented. |
+| Haircut preference save | Backend prototype only | API resolves illustrative photo IDs to semantic tags; active client does not call it. Existing CQRS event persists semantic tags only and must remain unchanged. |
+| Haircut preference restore | Partial | Semantic tags are the durable preference; exact selected illustration IDs are intentionally not restored. Client hydration remains to be connected. |
 | Location permission/GPS | Native code present; app-level flow partial | Client obtains coordinates but holds them in in-memory state; no reverse-geocoding or durable profile write. |
-| Nominatim | Infrastructure intention only | Repository has a self-hosted Algeria OSM environment example; no app adapter, API route, configured base URL, or verified running instance. |
-| Barber discovery | Demo UI only | Static profiles, ratings, distances, services, availability, and filtering. |
+| Nominatim | Local service configured; app integration missing | server/docker-compose.yml defines mediagis/nominatim:5.3, host binding 127.0.0.1:8081, persistent data volume and /status health check. No Barberaus adapter, API route or client integration yet. |
+| Barber suggestions | Demo UI only today; real profiles are in agreed onboarding scope | Four static demo records currently drive the screen. Initial real profiles will be manually provisioned in the canonical model; no barber self-onboarding now. |
 | Follow persistence | Missing from active workflow | Local demo IDs only; server command exists but no registered HTTP route or functioning barber-profile initialization path. |
 | Onboarding completion | Broken | Active route progression contains an unregistered destination and no durable completion command/event. |
 | Client landing/home | Placeholder | ClientFeed.vue contains placeholder content, no persisted profile/feed integration. |
@@ -53,7 +54,7 @@ The table distinguishes source code presence, active client integration, and dur
 ### Not durably persisted by the active client
 
 - Catalog entries or their collection membership/order.
-- Exact selected haircut photo IDs.
+- Selected illustration cards are transient UI state; semantic tags are the durable preference.
 - Current location coordinates, resolved locality/city, and search radius.
 - Followed demo barbers and discovery filters.
 - Current onboarding step and completion state.
@@ -73,20 +74,22 @@ The immediate plan is to close the gaps in existing implementation before starti
 1. Establish a truthful local test/build baseline and reconcile the open structural PR.
 2. Make signup, verification, session and profile initialization recoverable.
 3. Complete profile restoration and the avatar lifecycle.
-4. Replace the haircut catalog mockup with a database-backed catalog and complete exact preference persistence in backend and frontend.
-5. Close onboarding navigation/resume/completion and the client landing path.
-6. Verify native Android/iOS integrations and release configuration.
-7. Remove or quarantine duplicate/unused scaffolding only after reference checks.
+4. Replace the duplicate haircut mockups with the accepted PostgreSQL catalog and connect semantic-tag save/restore without changing the existing CQRS event.
+5. Complete location resolution through the existing local Nominatim service and persist the confirmed client search area.
+6. Replace demo barber cards with suggestions backed by real, manually provisioned barber profiles and stored locations.
+7. Close onboarding navigation/resume/completion and the minimal client landing path.
+8. Verify native Android/iOS integrations and release configuration.
+9. Remove or quarantine duplicate/unused scaffolding only after reference checks.
 
 No phase is considered complete based solely on code presence.
 
-## First feature after cleanup
+## Onboarding completion objective
 
-After the pre-M0 cleanup is closed, the first new feature should be **Nominatim position resolution (reverse geocoding)**. The client already obtains coordinates; the next missing behavior is resolving those coordinates into a locality/administrative area through a configurable backend integration, showing the candidate to the user, and deciding what confirmed location is persisted.
+The current repository already defines a self-hosted Nominatim service in server/docker-compose.yml. The container uses mediagis/nominatim:5.3, exposes host port 127.0.0.1:8081, persists its data in nominatim_data and includes a /status health check. The committed environment example describes an Algeria Geofabrik address import. The application does not yet call this service.
 
-The repository's Nominatim environment sample describes a possible self-hosted Algeria instance, but the app does not yet call it. The intended instance and runtime base URL must be confirmed before implementation. The public Nominatim service has strict usage conditions; see [the official policy](https://operations.osmfoundation.org/policies/nominatim/).
+The agreed completion roadmap includes reverse-resolving device coordinates through this local service, user confirmation/correction, persistence of the confirmed search location/radius, and real barber suggestions. Initial barber profiles will be provisioned manually in the canonical profile/location model so later barber onboarding can populate the same structures. No barber self-onboarding or shop-management UI is included now.
 
-This is position-to-place resolution only; it does not authorize barber search, autocomplete, maps or booking.
+See [Complete client onboarding roadmap](roadmap.md) for the A0–A6 sequence and [the implementation audit](../audits/server-client-implementation-audit-2026-12-09.md) for source findings.
 
 ## Open pull requests (separate from audited main)
 
