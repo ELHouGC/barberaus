@@ -156,7 +156,8 @@ fn map_client_profile(
 mod profile_read_tests {
     use super::map_client_profile;
     use crate::{
-        application::error::AppError, domain::errors::ClientDomainError,
+        application::error::AppError,
+        domain::errors::ClientDomainError,
         domain::views::unified_user_view::ClientProfileViewSection,
     };
 
