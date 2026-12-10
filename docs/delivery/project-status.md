@@ -1,7 +1,7 @@
 # Barberaus — Project Status
 
 **Snapshot date:** 2026-12-10  
-**Inspected application baseline:** main at 44eae2f6e18d048c6db9d5d68b010257f6491145  
+**Inspected application baseline:** main at 122988ea370754db1031c7735a05744b4a7f3d73  
 **Current release focus:** V1 — Client onboarding and profile management  
 **Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
@@ -23,7 +23,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Capability | Observed state | Persistence/integration notes |
 |---|---|---|
 | Signup and login | Real connected happy paths | Credentials and account state persist across PostgreSQL and CQRS, but failure recovery is incomplete. |
-| Email verification | Connected but incomplete | Code/hash state is in PostgreSQL; event-store activation and profile initialization can get out of sync; client resend UX is absent. |
+| Email verification | Connected; A1 hardening in progress | Codes are hashed and stored in PostgreSQL; verification activation is transactional within that database, then the user-account CQRS event and client-profile initialization follow. The explicit resend endpoint was a no-op for an unexpired code on main; branch `fix/a1-resend-verification` adds a dedicated rotate-and-send path with service tests. User-run `cargo test` is pending. Client resend UX, resend abuse controls, durable email delivery/outbox, and cross-store reconciliation remain unfinished. |
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
 | Profile read/restore | Backend API verified; startup/login hydration path source-checked | The email-verification saga issues `InitializeProfile`, so `is_initialized=true` is established before onboarding starts. Authenticated GET returned this initialized profile, persisted Cloudinary avatar/crop metadata, and an empty semantic-tag list for the test account. `main.ts` refreshes the session and restores the profile store before mount; login/verification also invoke restoration. The current home is a placeholder and does not provide a separate avatar surface for visual confirmation. |
@@ -131,13 +131,14 @@ See [Complete client onboarding roadmap](roadmap.md) for the A0–A6 sequence an
 
 ## PR reconciliation
 
-All open pull requests present during the 2026-12-10 review were merged:
+Merged changes:
 
 - [PR #3 — Normalize repository module structure](https://github.com/ELHouGC/barberaus/pull/3): merged as a5337d5c0099c7f599b9064132f910018e11210b. Its stale saga import was corrected before merge.
 - [PR #2 — Restore persisted client profile](https://github.com/ELHouGC/barberaus/pull/2): merged as eb8099e7692f328d002b37ae44fcf59c85b42a67.
 - [PR #4 — Implementation audit and onboarding roadmap](https://github.com/ELHouGC/barberaus/pull/4): documentation-only, merged as cf095c315230fbbb468b4ecb9aeeab40a47acbda.
+- [PR #6 — Deduplicate semantic styles in profile projection](https://github.com/ELHouGC/barberaus/pull/6): squash-merged as 122988ea370754db1031c7735a05744b4a7f3d73. A0 is closed. The client build issue was resolved locally by `npm install`; no plugin config change was included.
 
-PR #6 contains the semantic-style projection deduplication fix plus this A0 evidence update; it remains open pending product-owner review and explicit merge approval. The client build issue was resolved locally by `npm install`, so no plugin config change is included. No CI workflow has been added.
+No CI workflow has been added.
 
 ## Verification and working rules
 
@@ -145,5 +146,6 @@ PR #6 contains the semantic-style projection deduplication fix plus this A0 evid
 - Client `npm run build`: passed on the latest PR #6 head after `npm install` repaired local package linking and the plugin tsconfig was restored unchanged.
 - Backend `GET /api/v1/me/profile` is verified against local PostgreSQL/CQRS; startup/login profile hydration is wired and source-checked. Profile initialization occurs during email verification, before onboarding, so account-switch isolation and an uninitialized-profile response are not outstanding A0 acceptance checks. Do not reopen onboarding after a fresh launch: it is one-time and non-resumable.
 - Native Android/iOS build and device tests are separate required evidence.
+- PR #6 merge is verified on `main` at 122988ea370754db1031c7735a05744b4a7f3d73. The A1 resend implementation is in its own branch and awaits local test evidence/review.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
 - Do not merge a PR without explicit product-owner approval.
