@@ -31,7 +31,7 @@
 ### Verification still required
 
 1. Apply the new migration `20261210193000_one_pending_email_verification_per_user.sql` to the local database; verify the partial unique index is present.
-2. Run `cd server && cargo fmt --check` and `cargo test` on the latest pushed head.
+2. From `server`, run `rustfmt --check --edition 2024` against the four changed Rust files (`src/application/auth_app.rs`, `src/application/ports/email_verification_repository.rs`, `src/application/services/email_verification.rs`, and `src/infrastructure/persistence/pg_email_verification_repository.rs`), then run `cargo test`. The repository's existing full-crate `cargo fmt --check` also reports formatting drift in three unrelated profile files on `main`; keep those files out of this PR.
 3. Confirm all `EmailVerificationRepo` implementations/call sites compile against the changed port and inspect the final diff.
 4. Review the PR. Do not merge without explicit approval.
 
