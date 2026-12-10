@@ -5,7 +5,7 @@
 **Current release focus:** V1 — Client onboarding and profile management  
 **Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
-> This status combines source inspection with the explicitly recorded local results below. The PR #6 fixes have not yet been run locally. No authenticated end-to-end profile restore test, PostgreSQL migration test, Android/iOS build, or physical-device test is claimed.
+> This status combines source inspection with the local results recorded below. The server test suite and client production build have passed on the PR #6 working branch. No authenticated end-to-end profile restore test, PostgreSQL migration test, Android/iOS build, or physical-device test is claimed.
 
 ## Product/platform decisions
 
@@ -49,18 +49,19 @@ Command: `cd server && cargo test`
 - 40 passed.
 - 1 failed: `domain::views::unified_user_view::tests::style_preference_projection_appends_event_styles_without_duplicates`.
 - Actual projection output repeated `curly` and `fade`; the expected output contained each semantic tag once.
-- PR #6 addresses the projection only. It does not change the existing `StylePreferencesUpdated` CQRS event or aggregate append behavior. Post-fix test results are pending.
+- The projection fix on PR #6 now deduplicates tags in first-seen order. It does not change the existing `StylePreferencesUpdated` CQRS event or aggregate append behavior.
+- On the PR #6 working branch, the user reran `cargo test`: **41 passed, 0 failed**.
 
-The compiler also reported existing dead-code warnings for unused helpers/follow-barber transport/application pieces and an unused `validator` dependency. These are observations, not part of the two targeted PR #6 fixes.
+The compiler also reported seven dead-code warnings (including the unused registered-at helper and currently unmounted follow-barber types/handler/application method and unused access/barber error variants) and one unused `validator` dependency warning. These are observations for later reference/cleanup, not additional work included in PR #6.
 
 ### Client
 
 Command: `cd client && npm run build`
 
-- The local location-settings plugin Rollup build completed and reported `dist-js/index.js` and `dist-js/index.cjs`.
-- `vue-tsc -b` failed with TS2307 resolving `tauri-plugin-location-settings-api` from `OnboardingDiscoverView.vue`.
-- Source inspection found `noEmit: true` in the plugin tsconfig, while Rollup enables declaration generation into `dist-js` and package metadata points to `dist-js/index.d.ts`.
-- PR #6 removes the contradictory `noEmit` option. A subsequent local build must confirm that `dist-js/index.d.ts` is generated and the app type-check/build succeeds.
+- The initial `npm run build` failed with TS2307 resolving `tauri-plugin-location-settings-api` from `OnboardingDiscoverView.vue`.
+- The user reports that running `npm install` repaired the local package linking.
+- The subsequent `npm run build` passed: local plugin Rollup build completed, `vue-tsc -b` returned successfully, and Vite 8.3.5 transformed 142 modules and produced the production build.
+- The local plugin tsconfig has been restored unchanged in PR #6; no speculative plugin config workaround remains.
 
 ### Nominatim and Docker
 
@@ -129,11 +130,12 @@ All open pull requests present during the 2026-12-10 review were merged:
 - [PR #2 — Restore persisted client profile](https://github.com/ELHouGC/barberaus/pull/2): merged as eb8099e7692f328d002b37ae44fcf59c85b42a67.
 - [PR #4 — Implementation audit and onboarding roadmap](https://github.com/ELHouGC/barberaus/pull/4): documentation-only, merged as cf095c315230fbbb468b4ecb9aeeab40a47acbda.
 
-PR #6 contains the two targeted A0 fixes and remains open pending local verification and product-owner review. No CI workflow has been added.
+PR #6 contains the semantic-style projection deduplication fix plus this A0 evidence update; it remains open pending product-owner review and explicit merge approval. The client build issue was resolved locally by `npm install`, so no plugin config change is included. No CI workflow has been added.
 
 ## Verification and working rules
 
-- Re-run `cd server && cargo test` and `cd client && npm run build` on PR #6; record exact outcomes.
+- Server `cargo test`: 41 passed, 0 failed on the PR #6 working branch.
+- Client `npm run build`: passed after `npm install` repaired local package linking.
 - Exercise the authenticated profile-restore path against local PostgreSQL and Redis.
 - Native Android/iOS build and device tests are separate required evidence.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
