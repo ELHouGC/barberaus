@@ -241,12 +241,20 @@ impl EmailVerificationService {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::application::ports::{
-        email_verification_repository::{EmailVerificationRepo, EmailVerification, ActivationOutcome},
-        repo_error::RepoError,
+    use super::{EmailMessage, EmailSender, EmailVerificationService};
+    use async_trait::async_trait;
+    use chrono::{Duration, Utc};
+    use crate::application::{
+        error::AppError,
+        ports::{
+            email_verification_repository::{
+                ActivationOutcome, EmailVerification, EmailVerificationRepo,
+            },
+            repo_error::RepoError,
+        },
     };
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
+    use uuid::Uuid;
 
     #[derive(Default)]
     struct InMemoryVerificationRepo {
