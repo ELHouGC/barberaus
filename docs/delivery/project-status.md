@@ -1,7 +1,7 @@
 # Barberaus — Project Status
 
 **Snapshot date:** 2026-12-10  
-**Inspected source baseline:** main at eb8099e7692f328d002b37ae44fcf59c85b42a67 (includes merged PR #3 and PR #2)  
+**Inspected application baseline:** main at eb8099e7692f328d002b37ae44fcf59c85b42a67 (PR #2 and #3 merged); documentation reconciliation merged at cf095c315230fbbb468b4ecb9aeeab40a47acbda  
 **Current release focus:** V1 — Client onboarding and profile management  
 **Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
@@ -91,13 +91,15 @@ The agreed completion roadmap includes reverse-resolving device coordinates thro
 
 See [Complete client onboarding roadmap](roadmap.md) for the A0–A6 sequence and [the implementation audit](../audits/server-client-implementation-audit-2026-12-09.md) for source findings.
 
-## Open pull requests
+## PR reconciliation
 
-- [PR #4 — Server-to-client implementation audit and onboarding roadmap](https://github.com/ELHouGC/barberaus/pull/4): documentation-only PR; being rebased/resolved on top of the merged #2/#3 baseline.
-- PR #2 (profile restore) is merged at eb8099e7692f328d002b37ae44fcf59c85b42a67.
-- PR #3 (module structure) is merged at a5337d5c0099c7f599b9064132f910018e11210b.
+All open pull requests present during the 2026-12-10 review were merged:
 
-PR #2 and PR #3 are now part of main. Runtime tests/builds remain unverified in this environment.
+- [PR #3 — Normalize repository module structure](https://github.com/ELHouGC/barberaus/pull/3): merged as a5337d5c0099c7f599b9064132f910018e11210b. Its stale saga import was corrected before merge.
+- [PR #2 — Restore persisted client profile](https://github.com/ELHouGC/barberaus/pull/2): merged as eb8099e7692f328d002b37ae44fcf59c85b42a67.
+- [PR #4 — Implementation audit and onboarding roadmap](https://github.com/ELHouGC/barberaus/pull/4): documentation-only, merged as cf095c315230fbbb468b4ecb9aeeab40a47acbda.
+
+No open PRs remained at the end of this review. Runtime verification is still outstanding and is the remaining A0 work.
 
 ## Verification and working rules
 
