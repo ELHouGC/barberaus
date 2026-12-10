@@ -75,6 +75,7 @@ pub trait EmailVerificationRepo: Send + Sync {
         &self,
         id: Uuid,
         user_id: Uuid,
+        token_hash: &str,
     ) -> Result<ActivationOutcome, RepoError>;
 
     /// Rotate the credential for a still-pending verification, whether or not
