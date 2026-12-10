@@ -76,6 +76,7 @@ const handleResendVerification = async () => {
 
   const result = await authStore.resendVerification(userId)
   if (result.success) {
+    digits.forEach((_, index) => { digits[index] = '' })
     resendSuccess.value = true
   } else {
     errorKey.value = result.error.i18n_key
