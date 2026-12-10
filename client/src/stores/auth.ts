@@ -18,6 +18,7 @@ export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(null)
   const user = ref<UserPayload | null>(null)
   const isLoading = ref<boolean>(false)
+  const isResendingVerification = ref<boolean>(false)
 
   // 2. Getters
   const isAuthenticated = computed(() => !!accessToken.value)
@@ -57,6 +58,16 @@ export const useAuthStore = defineStore('auth', () => {
 
   const login = (credentials: LoginRequest) => authenticate(transportApi.login(credentials))
   const verifyEmail = (payload: VerifyEmailRequest) => authenticate(transportApi.verify(payload))
+
+  async function resendVerification(userId: string): Promise<AuthResult> {
+    isResendingVerification.value = true
+    try {
+      const response = await transportApi.resendVerification({ user_id: userId })
+      return response.success ? { success: true } : response
+    } finally {
+      isResendingVerification.value = false
+    }
+  }
 
   /**
    * Silent refresh. Used by the 401 interceptor (client.api.ts) and at app
@@ -102,12 +113,14 @@ export const useAuthStore = defineStore('auth', () => {
     accessToken,
     user,
     isLoading,
+    isResendingVerification,
     isAuthenticated,
     isBarberActive,
     // Actions
     setSession,
     clearSession,
     verifyEmail,
+    resendVerification,
     login,
     refreshSession,
     logout,
