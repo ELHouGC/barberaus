@@ -93,7 +93,7 @@ See [Complete client onboarding roadmap](roadmap.md) for the A0–A6 sequence an
 
 ## Open pull requests (separate from audited main)
 
-- [PR #2 — Restore persisted client profile](https://github.com/ELHouGC/barberaus/pull/2): open/unmerged at this snapshot. Its profile contract returns semantic tags but does not restore exact selected haircut photo IDs.
+- [PR #2 — Restore persisted client profile](https://github.com/ELHouGC/barberaus/pull/2): open/unmerged at this snapshot. Its profile contract returns semantic tags only; exact selected photo IDs are intentionally not part of the user preference contract.
 - [PR #3 — Normalize repository module structure](https://github.com/ELHouGC/barberaus/pull/3): open/unmerged at this snapshot. Its rename from segas to sagas leaves a stale import in server/src/cqrs.rs and needs correction before it is safe.
 - [PR #4 — Server-to-client implementation audit and pre-M0 plan](https://github.com/ELHouGC/barberaus/pull/4): documentation-only review PR; open/unmerged at this snapshot.
 
