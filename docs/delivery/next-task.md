@@ -1,10 +1,10 @@
 # Next Task — A0 Repository Truth and Baseline Verification
 
-**Status:** PRs #2, #3 and #4 are merged. Local baseline results have now been captured. Nominatim runtime health and an Algeria reverse lookup are verified. PR #6 contains targeted fixes for the reproduced server projection failure and client plugin declaration issue; it remains open and unmerged pending local verification.
+**Status:** PRs #2, #3 and #4 are merged. On the PR #6 working branch, the server suite now passes (41/41), the client production build passes after `npm install` repaired local-package linking, and Nominatim health plus an Algeria reverse lookup are verified. PR #6 retains only the semantic-style projection fix plus delivery documentation; it remains open and unmerged pending review.
 
 ## Objective
 
-Close A0 with passing server tests and client build, plus runtime verification of the merged profile-restore path. Do not begin A1 until those checks and any remaining failures are recorded.
+Close A0 by validating the merged profile-restore path against the user's local PostgreSQL/Redis services, then review and merge PR #6 with explicit approval. Do not begin A1 until the restore path and branch reconciliation are recorded.
 
 ## Source of truth
 
@@ -16,16 +16,16 @@ Close A0 with passing server tests and client build, plus runtime verification o
 ## A0 work sequence
 
 1. **Module baseline — source-checked:** main contains the renamed `application/sagas` module and `cqrs.rs` imports `EmailVerificationSaga` from it.
-2. **Server test baseline — reproduced:** on the pre-fix main baseline, `cargo test` ran 41 tests: 40 passed and `domain::views::unified_user_view::tests::style_preference_projection_appends_event_styles_without_duplicates` failed because the projection appended duplicate semantic tags. PR #6 changes only the read projection's duplicate handling; the existing CQRS event and aggregate append semantics remain unchanged. Re-run the complete suite on PR #6.
-3. **Client build baseline — reproduced:** `npm run build` failed with TS2307 for `tauri-plugin-location-settings-api`. The local plugin's package metadata and Rollup config expect `dist-js/index.d.ts`, while its tsconfig set `noEmit: true`. PR #6 removes that contradictory setting so the configured declaration output can be generated. Re-run the complete build and confirm the declaration file exists.
+2. **Server tests — pass on PR #6 branch:** the pre-fix baseline had 40 passed and 1 failed because the unified profile projection duplicated semantic tags. After the projection fix, the user's `cargo test` run completed with 41 passed, 0 failed. The existing CQRS event and aggregate append semantics remain unchanged. Seven dead-code warnings and one unused-dependency warning remain for later cleanup/review.
+3. **Client build — pass locally:** the initial `npm run build` failed with TS2307 resolving `tauri-plugin-location-settings-api`. The user reports that running `npm install` repaired the local package linking; the subsequent `npm run build` completed successfully (plugin Rollup build, `vue-tsc -b`, and Vite production build; 142 modules transformed). No source or tsconfig workaround is retained in PR #6 because the issue was resolved by reinstalling/linking dependencies.
 4. **Nominatim — locally verified:** Docker reports `server-nominatim-1` healthy. `curl.exe -i http://127.0.0.1:8081/status` returned HTTP 200 and `OK`. A reverse lookup using `format=geocodejson` at the supplied Algiers test coordinate returned a Feature with Algeria address fields and `country_code=dz`. This verifies the local service and data coverage for that test coordinate; Barberaus application integration is still not implemented.
-5. **Profile restore:** exercise authenticated `GET /api/v1/me/profile` against local PostgreSQL, then verify hydration after startup refresh, login, email verification and account switching.
+5. **Profile restore — next:** verify authenticated `GET /api/v1/me/profile` against local PostgreSQL for an initialized test account, confirm the response contains the persisted avatar and semantic style tags, then verify the client hydrates after startup refresh and login. Also verify that a not-initialized profile is handled without carrying data across accounts.
 6. **Record and close:** update [project status](project-status.md) with the post-fix test/build outcomes and profile-restore evidence. Keep native Android/iOS device verification in its later roadmap phase.
 
 ## Current A0 blockers
 
-- PR #6 must be reviewed and locally verified before merge.
-- The full profile-restore path has not yet been exercised against the user's local PostgreSQL/Redis environment.
+- The profile-restore path has not yet been exercised end-to-end against the user's local PostgreSQL/Redis environment.
+- PR #6 awaits product-owner review and explicit merge approval.
 - No Android/iOS device or release-build verification is claimed.
 
 ## Product decisions already reflected in the roadmap
