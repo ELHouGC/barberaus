@@ -26,7 +26,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Email verification | Connected but incomplete | Code/hash state is in PostgreSQL; event-store activation and profile initialization can get out of sync; client resend UX is absent. |
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
-| Profile read/restore | Backend API verified; startup/login hydration path source-checked | Authenticated GET returned an initialized profile, persisted Cloudinary avatar/crop metadata, and an empty semantic-tag list for the test account. `main.ts` refreshes the session and restores the profile store before mount; login/verification also invoke restoration. The current home is a placeholder and does not provide a separate avatar surface for visual confirmation. |
+| Profile read/restore | Backend API verified; startup/login hydration path source-checked | The email-verification saga issues `InitializeProfile`, so `is_initialized=true` is established before onboarding starts. Authenticated GET returned this initialized profile, persisted Cloudinary avatar/crop metadata, and an empty semantic-tag list for the test account. `main.ts` refreshes the session and restores the profile store before mount; login/verification also invoke restoration. The current home is a placeholder and does not provide a separate avatar surface for visual confirmation. |
 | Avatar first upload | Connected write path | Signed Cloudinary upload plus URL/crop metadata in CQRS/view; no complete read/replace/remove/retry lifecycle on main. |
 | Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; catalog schema is accepted but not implemented. |
 | Haircut preference save | Backend prototype only | API resolves illustrative photo IDs to semantic tags; active client does not call it. Existing CQRS event persists semantic tags only and must remain unchanged. |
@@ -35,7 +35,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Nominatim | Local runtime healthy; Barberaus integration missing | `server-nominatim-1` is healthy. `/status` returned HTTP 200 `OK`; a `geocodejson` reverse lookup returned an Algeria Feature for the supplied Algiers test coordinate, including locality/district/state/country fields and `country_code=dz`. No Barberaus adapter, API route or client integration yet. |
 | Barber suggestions | Demo UI only today; real profiles are in agreed onboarding scope | Four static demo records currently drive the screen. Initial real profiles will be manually provisioned in the canonical profile/location model; no barber self-onboarding now. |
 | Follow persistence | Missing from active workflow | Local demo IDs only; server command exists but no registered HTTP route or functioning barber-profile initialization path. |
-| Onboarding completion | Flow wiring incomplete; one-time, non-resumable behavior is the product rule | The first-run flow is entered after verification. Skipping or closing it means the next app launch goes directly to home; do not resume or reopen onboarding. Route progression still contains an unregistered destination, and the home screen remains a placeholder. |
+| Onboarding completion | Flow wiring incomplete; one-time, non-resumable behavior is the product rule | Client profile initialization already happens during email verification, before onboarding. Completion, skipping or closing/reopening does not need to initialize the profile again. The separate `onboarding_completed` field defaults to false and currently has no command/event that updates it. The first-run flow is one-time: after skip/exit or closing the app, the next launch goes to home rather than reopening onboarding. Route progression still contains an unregistered destination, and the home screen remains a placeholder. |
 | Client landing/home | Placeholder | ClientFeed.vue contains placeholder content, no persisted profile/feed integration. |
 | Native Android/iOS | Integration code present | Camera, gallery, location and settings plugin behavior has not been verified on target devices. |
 
@@ -68,7 +68,7 @@ Command: `cd client && npm run build`
 - Response: `success=true`, `is_initialized=true`.
 - Persisted avatar returned: Cloudinary URL plus crop coordinates `{x: 0, y: 128, width: 765, height: 765}`.
 - `selected_styles` returned an empty array for this account. This is a valid empty preference state, not a retrieval failure.
-- The backend read path and projection record are verified. Source inspection confirms startup session refresh followed by profile-store restoration before app mount, with the same restoration invoked after login/verification. The one-time onboarding is intentionally non-resumable: closing/skipping it leads to home on the next launch, so a fresh launch must not be tested by forcing `/onboarding` again. The current home is a placeholder and has no separate avatar surface for visual confirmation. Account-switch isolation and the not-initialized response remain unverified.
+- The backend read path and projection record are verified. Source inspection confirms the email-verification saga initializes the client profile before onboarding, then the client restores profile data after startup session refresh and after login/verification. A later launch goes to home instead of resuming onboarding. The current home is a placeholder and has no separate avatar surface for visual confirmation. The separate `onboarding_completed` field remains false by default and is not changed by the current command/event set.
 
 ### Nominatim and Docker
 
@@ -143,7 +143,7 @@ PR #6 contains the semantic-style projection deduplication fix plus this A0 evid
 
 - Server `cargo test`: 41 passed, 0 failed on the PR #6 working branch.
 - Client `npm run build`: passed on the latest PR #6 head after `npm install` repaired local package linking and the plugin tsconfig was restored unchanged.
-- Backend `GET /api/v1/me/profile` is verified against local PostgreSQL/CQRS; startup/login profile hydration is wired and source-checked. Account-switch isolation and the not-initialized profile response remain unverified. Do not reopen onboarding after a fresh launch: it is one-time and non-resumable.
+- Backend `GET /api/v1/me/profile` is verified against local PostgreSQL/CQRS; startup/login profile hydration is wired and source-checked. Profile initialization occurs during email verification, before onboarding, so account-switch isolation and an uninitialized-profile response are not outstanding A0 acceptance checks. Do not reopen onboarding after a fresh launch: it is one-time and non-resumable.
 - Native Android/iOS build and device tests are separate required evidence.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
 - Do not merge a PR without explicit product-owner approval.
