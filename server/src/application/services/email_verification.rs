@@ -498,7 +498,6 @@ mod tests {
         );
         let repo = Arc::new(InMemoryVerificationRepo {
             pending: Mutex::new(Some(existing)),
-            reject_replacement: false,
             rotate_before_replacement: true,
             reject_creation: false,
         });
@@ -531,7 +530,6 @@ mod tests {
         let user_id = Uuid::new_v4();
         let repo = Arc::new(InMemoryVerificationRepo {
             pending: Mutex::new(None),
-            reject_replacement: false,
             rotate_before_replacement: false,
             reject_creation: true,
         });
