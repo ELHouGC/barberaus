@@ -237,3 +237,210 @@ impl EmailVerificationService {
         self.send_code(user_email, &raw_token).await
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::ports::{
+        email_verification_repository::{EmailVerificationRepo, EmailVerification, ActivationOutcome},
+        repo_error::RepoError,
+    };
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct InMemoryVerificationRepo {
+        pending: Mutex<Option<EmailVerification>>,
+    }
+
+    #[async_trait]
+    impl EmailVerificationRepo for InMemoryVerificationRepo {
+        async fn create(
+            &self,
+            verification: EmailVerification,
+        ) -> Result<EmailVerification, RepoError> {
+            *self.pending.lock().unwrap() = Some(verification.clone());
+            Ok(verification)
+        }
+
+        async fn find_by_token_hash(
+            &self,
+            token_hash: &str,
+        ) -> Result<Option<EmailVerification>, RepoError> {
+            Ok(self
+                .pending
+                .lock()
+                .unwrap()
+                .as_ref()
+                .filter(|record| record.token_hash == token_hash)
+                .cloned())
+        }
+
+        async fn find_pending_by_user(
+            &self,
+            user_id: Uuid,
+        ) -> Result<Option<EmailVerification>, RepoError> {
+            Ok(self
+                .pending
+                .lock()
+                .unwrap()
+                .as_ref()
+                .filter(|record| record.user_id == user_id && record.verified_at.is_none())
+                .cloned())
+        }
+
+        async fn find_by_token_hash_and_user_id(
+            &self,
+            user_id: &Uuid,
+            token_hash: &str,
+        ) -> Result<Option<EmailVerification>, RepoError> {
+            Ok(self
+                .pending
+                .lock()
+                .unwrap()
+                .as_ref()
+                .filter(|record| record.user_id == *user_id && record.token_hash == token_hash)
+                .cloned())
+        }
+
+        async fn verify_and_activate_user(
+            &self,
+            _id: Uuid,
+            _user_id: Uuid,
+        ) -> Result<ActivationOutcome, RepoError> {
+            Ok(ActivationOutcome::VerificationAlreadyUsed)
+        }
+
+        async fn replace_pending_verification(
+            &self,
+            verification_id: Uuid,
+            token_hash: &str,
+        ) -> Result<bool, RepoError> {
+            let mut pending = self.pending.lock().unwrap();
+            let Some(record) = pending.as_mut() else {
+                return Ok(false);
+            };
+            if record.id != verification_id || record.verified_at.is_some() {
+                return Ok(false);
+            }
+
+            record.token_hash = token_hash.to_string();
+            record.expires_at = Utc::now() + Duration::hours(24);
+            Ok(true)
+        }
+
+        async fn delete_unverified_user(&self, _user_id: Uuid) -> Result<(), RepoError> {
+            self.pending.lock().unwrap().take();
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct RecordingEmailSender {
+        messages: Mutex<Vec<EmailMessage>>,
+    }
+
+    #[async_trait]
+    impl EmailSender for RecordingEmailSender {
+        async fn send(&self, message: EmailMessage) -> Result<(), AppError> {
+            self.messages.lock().unwrap().push(message);
+            Ok(())
+        }
+    }
+
+    fn build_service(
+        pending: Option<EmailVerification>,
+    ) -> (
+        EmailVerificationService,
+        Arc<InMemoryVerificationRepo>,
+        Arc<RecordingEmailSender>,
+    ) {
+        let repo = Arc::new(InMemoryVerificationRepo {
+            pending: Mutex::new(pending),
+        });
+        let sender = Arc::new(RecordingEmailSender::default());
+        let service = EmailVerificationService::new(
+            repo.clone(),
+            sender.clone(),
+            "noreply@example.com".to_string(),
+        );
+
+        (service, repo, sender)
+    }
+
+    fn assert_email_matches_stored_code(
+        sender: &RecordingEmailSender,
+        verification: &EmailVerification,
+        expected_email: &str,
+    ) {
+        let messages = sender.messages.lock().unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].to, vec![expected_email.to_string()]);
+
+        let body = messages[0].text_body.as_deref().unwrap();
+        let code = body.strip_prefix("Your verification code is: ").unwrap();
+        assert_eq!(
+            EmailVerificationService::hash_token(code),
+            verification.token_hash
+        );
+    }
+
+    #[tokio::test]
+    async fn explicit_resend_rotates_an_unexpired_code_and_sends_the_new_code() {
+        let user_id = Uuid::new_v4();
+        let previous = EmailVerification::new(
+            user_id,
+            EmailVerificationService::hash_token("previous-code"),
+            Utc::now() + Duration::hours(8),
+        );
+        let previous_hash = previous.token_hash.clone();
+        let previous_id = previous.id;
+        let previous_expiry = previous.expires_at;
+        let (service, repo, sender) = build_service(Some(previous));
+
+        service
+            .resend_for_verification(user_id, "client@example.com")
+            .await
+            .unwrap();
+
+        let current = repo.pending.lock().unwrap().clone().unwrap();
+        assert_eq!(current.id, previous_id);
+        assert_ne!(current.token_hash, previous_hash);
+        assert!(current.expires_at > previous_expiry);
+        assert_email_matches_stored_code(&sender, &current, "client@example.com");
+    }
+
+    #[tokio::test]
+    async fn explicit_resend_creates_and_sends_a_code_when_no_pending_record_exists() {
+        let user_id = Uuid::new_v4();
+        let (service, repo, sender) = build_service(None);
+
+        service
+            .resend_for_verification(user_id, "client@example.com")
+            .await
+            .unwrap();
+
+        let created = repo.pending.lock().unwrap().clone().unwrap();
+        assert_eq!(created.user_id, user_id);
+        assert!(created.expires_at > Utc::now());
+        assert_email_matches_stored_code(&sender, &created, "client@example.com");
+    }
+
+    #[tokio::test]
+    async fn signup_preparation_does_not_resend_an_unexpired_code() {
+        let user_id = Uuid::new_v4();
+        let existing = EmailVerification::new(
+            user_id,
+            EmailVerificationService::hash_token("existing-code"),
+            Utc::now() + Duration::hours(8),
+        );
+        let (service, _repo, sender) = build_service(Some(existing));
+
+        service
+            .prepare_for_verification(user_id, "client@example.com")
+            .await
+            .unwrap();
+
+        assert!(sender.messages.lock().unwrap().is_empty());
+    }
+}
