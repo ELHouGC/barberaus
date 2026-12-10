@@ -1,11 +1,13 @@
 # Barberaus — Server-to-Client Implementation Audit
 
-**Audit date:** 2026-12-09  
+**Audit date:** 2026-12-09; follow-up PR reconciliation: 2026-12-10  
 **Repository:** `ELHouGC/barberaus`  
 **Audited baseline:** `main` at `ddbe618d06f7d5037f3df4261537a6a803318e9e`  
 **Purpose:** Establish what exists, what is connected, what is persisted, what is mocked, and what must be closed before any new product capability is added.
 
 > This is a source-code audit, not a test/build/device-verification report. No Cargo, npm, Android, iOS, PostgreSQL, Redis, or Cloudinary runtime checks were executed for this audit. A code path being present does not mean it has been verified in execution.
+
+> **Follow-up after the audited snapshot:** PR #3 was reviewed, its stale saga import was corrected, and it was merged to main as `a5337d5c0099c7f599b9064132f910018e11210b`. PR #2 was then merged as `eb8099e7692f328d002b37ae44fcf59c85b42a67`. The profile read/restore path and corrected module layout are now present on main. Cargo tests, client build, authenticated integration checks and native/device checks remain unverified.
 
 ## 1. Executive finding
 
@@ -228,11 +230,15 @@ Required local evidence before calling the baseline clean:
 4. Exercise signup, verification, login, refresh, logout, avatar upload/read, and profile restore against local PostgreSQL/Redis and a real Cloudinary test account.
 5. Build and exercise Android and iOS flows on actual devices/emulators.
 
-## 8. Pull request status is not part of the main baseline
+## 8. Pull request status and post-audit reconciliation
 
-- **PR #2 — Restore persisted client profile:** open and unmerged at audit time. It proposes the profile read endpoint and client hydration. It is not part of the audited `main` behavior and has not been locally verified. It restores semantic style tags only; exact selected photo IDs are intentionally not part of the preference contract because the photos are illustrative.
-- **PR #3 — Normalize repository module structure:** open and unmerged at audit time. It renames `application/segas` to `application/sagas`, but the unchanged `server/src/cqrs.rs` still imports `crate::application::segas::email_verification::EmailVerificationSaga`. The branch therefore has a stale module path and must not be merged as-is. The filename casing correction is useful for case-sensitive filesystems, but this PR must be amended to update all references and rechecked locally.
-- Neither PR is treated as merged or verified in this report.
+At the original audit baseline (`ddbe618d06f7d5037f3df4261537a6a803318e9e`), PRs #2 and #3 were open. They have since been reviewed and merged:
+
+- **PR #3 — Normalize repository module structure:** merged as `a5337d5c0099c7f599b9064132f910018e11210b`. Review found a stale `application::segas` import in `server/src/cqrs.rs`; the branch was corrected to import `application::sagas::email_verification::EmailVerificationSaga` before merge. The rename and removal of the two zero-byte client stores are now in main. Runtime compilation remains unverified.
+- **PR #2 — Restore persisted client profile:** merged as `eb8099e7692f328d002b37ae44fcf59c85b42a67`. It adds authenticated `GET /api/v1/me/profile`, typed client transport/store integration and hydration after startup session restoration, login and email verification. The durable haircut preference remains semantic tags only; exact illustrative photo IDs are not stored or reverse-mapped. Runtime compilation and authenticated database-backed integration remain unverified.
+- **PR #4 — Audit and onboarding roadmap:** documentation-only work; its current branch is being rebased/resolved on top of the merged #2/#3 baseline.
+
+Merging #2 and #3 does not mean their test/build acceptance criteria have passed. Those checks are part of A0.
 
 ## 9. Gap-closure plan — no new product capabilities
 
@@ -240,13 +246,14 @@ The audit found implementation gaps; the product owner has since confirmed that 
 
 ### G0 — Establish a truthful baseline
 
-- Keep PR #2 and PR #3 unmerged until reviewed and locally checked.
-- Fix the stale `segas` reference on PR #3 before considering it mergeable in practice.
-- Reproduce the known projection test failure and capture the complete server/client command results.
-- Confirm that both account and client-profile event streams safely merge into the shared `user_views` row with interleaved events.
-- Update the project status/docs so they describe the inspected commit and actual PR states.
+- PR #2 and PR #3 are now merged; verify the resulting main tree and inspect all remaining module references.
+- Reproduce the known projection test failure and capture complete server/client command results.
+- Confirm that account and client-profile event streams safely merge into the shared `user_views` row with interleaved events.
+- Exercise the profile read route against a real local database and verify the client hydration paths.
+- Verify local Nominatim health and the imported Algeria data coverage.
+- Update project status with exact current commit and test/build/device evidence.
 
-**Exit:** main and each proposed PR have a known commit, review status, and local verification result. No claim of a clean baseline without this evidence.
+**Exit:** the merged main baseline has recorded test/build results, profile restore is exercised end to end, the shared projection behavior is verified, and the local Nominatim deployment is characterized. No clean-baseline claim without this evidence.
 
 ### G1 — Close the authentication and verification lifecycle
 
