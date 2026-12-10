@@ -322,11 +322,19 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
             .map_err(db_err("delete_unverified_user.begin"))?;
 
         // Keep the common lock order: account row before verification rows.
-        sqlx::query("SELECT user_id FROM user_credentials WHERE user_id = $1 FOR UPDATE")
-            .bind(user_id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(db_err("delete_unverified_user.lock_user"))?;
+        let account_active = sqlx::query_scalar::<_, bool>(
+            "SELECT is_account_active FROM user_credentials WHERE user_id = $1 FOR UPDATE",
+        )
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err("delete_unverified_user.lock_user"))?;
+
+        // A concurrent verification may have activated the account after the
+        // login flow's initial read. Preserve its consumed verification row.
+        if account_active != Some(false) {
+            return Ok(());
+        }
 
         sqlx::query("DELETE FROM email_verifications WHERE user_id = $1")
             .bind(user_id)
