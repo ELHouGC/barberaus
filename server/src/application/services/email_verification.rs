@@ -120,7 +120,8 @@ impl EmailVerificationService {
     ) -> Result<(), AppError> {
         match self.repo.find_pending_by_user(user_id).await? {
             Some(verification) => {
-                self.regenerate_and_send_code(verification.id, user_email).await
+                self.regenerate_and_send_code(verification.id, user_email)
+                    .await
             }
             None => {
                 let raw_token = Self::generate_token();
@@ -238,12 +239,9 @@ impl EmailVerificationService {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::{EmailMessage, EmailSender, EmailVerificationService};
-    use async_trait::async_trait;
-    use chrono::{Duration, Utc};
     use crate::application::{
         error::AppError,
         ports::{
@@ -253,6 +251,8 @@ mod tests {
             repo_error::RepoError,
         },
     };
+    use async_trait::async_trait;
+    use chrono::{Duration, Utc};
     use std::sync::{Arc, Mutex};
     use uuid::Uuid;
 
@@ -441,7 +441,6 @@ mod tests {
         assert_email_matches_stored_code(&sender, &created, "client@example.com");
     }
 
-
     #[tokio::test]
     async fn explicit_resend_does_not_report_success_when_pending_code_was_consumed() {
         let user_id = Uuid::new_v4();
@@ -455,11 +454,8 @@ mod tests {
             reject_replacement: true,
         });
         let sender = Arc::new(RecordingEmailSender::default());
-        let service = EmailVerificationService::new(
-            repo,
-            sender.clone(),
-            "noreply@example.com".to_string(),
-        );
+        let service =
+            EmailVerificationService::new(repo, sender.clone(), "noreply@example.com".to_string());
 
         let result = service
             .resend_for_verification(user_id, "client@example.com")

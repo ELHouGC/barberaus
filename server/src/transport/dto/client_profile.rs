@@ -129,14 +129,12 @@ pub struct FollowBarberRequest {
 
 #[cfg(test)]
 mod style_preference_tests {
-    use super::{
-        ClientProfileResponse, StylePreferencesResponse, UpdateStylePreferencesRequest,
-    };
+    use super::{ClientProfileResponse, StylePreferencesResponse, UpdateStylePreferencesRequest};
+    use crate::application::error::AppError;
     use crate::domain::{
         user::value_objects::CropCoordinates,
         views::unified_user_view::{ClientProfileAvatar, ClientProfileViewSection},
     };
-    use crate::application::error::AppError;
     use crate::transport::response::ApiResponse;
 
     #[test]
@@ -144,7 +142,9 @@ mod style_preference_tests {
         let response = ClientProfileResponse::from(ClientProfileViewSection {
             is_initialized: true,
             avatar: Some(ClientProfileAvatar {
-                avatar_url: Some("https://res.cloudinary.com/example/image/upload/avatar.jpg".to_string()),
+                avatar_url: Some(
+                    "https://res.cloudinary.com/example/image/upload/avatar.jpg".to_string(),
+                ),
                 crop_cordinate: CropCoordinates {
                     x: 10,
                     y: 20,
