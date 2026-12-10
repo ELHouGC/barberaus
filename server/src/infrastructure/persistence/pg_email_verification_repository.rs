@@ -209,19 +209,18 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
         skip_all,
         fields(verification_id = %verification_id)
     )]
-    async fn replace_expired_verification(
+    async fn replace_pending_verification(
         &self,
         verification_id: Uuid,
         token_hash: &str,
-    ) -> Result<(), RepoError> {
-        sqlx::query(
+    ) -> Result<bool, RepoError> {
+        let result = sqlx::query(
             r#"
             UPDATE email_verifications
             SET
                 token_hash = $1,
-                expires_at = $2,
-                verified_at = NULL
-            WHERE id = $3
+                expires_at = $2
+            WHERE id = $3 AND verified_at IS NULL
             "#,
         )
         .bind(token_hash)
@@ -229,10 +228,12 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
         .bind(verification_id)
         .execute(&self.pool)
         .await
-        // The old inline `tracing::error!` is gone: the error is logged once, at the HTTP boundary.
-        .map_err(db_err("email_verifications.replace_expired"))?;
+        .map_err(db_err("email_verifications.replace_pending"))?;
 
-        Ok(())
+        // A concurrent verification may have consumed the code after the
+        // service lookup. Never turn that completed verification back into a
+        // pending code.
+        Ok(result.rows_affected() == 1)
     }
 
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
