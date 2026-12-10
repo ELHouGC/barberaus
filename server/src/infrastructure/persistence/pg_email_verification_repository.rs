@@ -150,6 +150,7 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
         &self,
         id: Uuid,
         user_id: Uuid,
+        token_hash: &str,
     ) -> Result<ActivationOutcome, RepoError> {
         // Both updates must succeed together or not at all -> one transaction.
         let mut tx = self
@@ -162,11 +163,12 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
             r#"
             UPDATE email_verifications
             SET verified_at = $2
-            WHERE id = $1 AND verified_at IS NULL
+            WHERE id = $1 AND token_hash = $3 AND verified_at IS NULL
             "#,
         )
         .bind(id)
         .bind(Utc::now())
+        .bind(token_hash)
         .execute(&mut *tx)
         .await
         .map_err(db_err("verify_and_activate_user.mark_verified"))?;
