@@ -151,7 +151,9 @@ impl View<ClientProfileAggregate> for UnifiedUserView {
             } => {
                 if let Some(profile) = &mut self.client_profile {
                     for style in selected_styles {
-                        profile.selected_styles.push(style.clone());
+                        if !profile.selected_styles.contains(style) {
+                            profile.selected_styles.push(style.clone());
+                        }
                     }
                 }
                 self.updated_at = Some(*updated_at);
