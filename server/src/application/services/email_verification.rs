@@ -91,7 +91,7 @@ impl EmailVerificationService {
 
             // A pending code exists but it is expired -> replace it and resend.
             Some(verification) => {
-                self.regenerate_and_send_code(verification.id, user_email)
+                self.regenerate_and_send_code(verification, user_email)
                     .await
             }
 
@@ -104,8 +104,17 @@ impl EmailVerificationService {
 
                 let verification = EmailVerification::new(user_id, token_hash, expires_at);
 
-                self.repo.create(verification).await?;
-                self.send_code(user_email, &raw_token).await
+                let created = self
+                    .repo
+                    .create_pending_verification_if_absent(verification)
+                    .await?;
+                if created {
+                    self.send_code(user_email, &raw_token).await
+                } else {
+                    // Another request created the pending code after our lookup.
+                    // Signup preparation is idempotent, so do not send a second code.
+                    Ok(())
+                }
             }
         }
     }
@@ -120,7 +129,7 @@ impl EmailVerificationService {
     ) -> Result<(), AppError> {
         match self.repo.find_pending_by_user(user_id).await? {
             Some(verification) => {
-                self.regenerate_and_send_code(verification.id, user_email)
+                self.regenerate_and_send_code(verification, user_email)
                     .await
             }
             None => {
@@ -129,7 +138,14 @@ impl EmailVerificationService {
                 let expires_at = Utc::now() + Duration::hours(24);
                 let verification = EmailVerification::new(user_id, token_hash, expires_at);
 
-                self.repo.create(verification).await?;
+                let created = self
+                    .repo
+                    .create_pending_verification_if_absent(verification)
+                    .await?;
+                if !created {
+                    return Err(AppError::Verification(VerificationError::InvalidToken));
+                }
+
                 self.send_code(user_email, &raw_token).await
             }
         }
@@ -148,7 +164,7 @@ impl EmailVerificationService {
 
             // Token is expired -> regenerate, update DB, and resend email.
             Some(verification) => {
-                self.regenerate_and_send_code(verification.id, user_email)
+                self.regenerate_and_send_code(verification, user_email)
                     .await
             }
 
@@ -220,7 +236,7 @@ impl EmailVerificationService {
 
     async fn regenerate_and_send_code(
         &self,
-        verification_id: Uuid,
+        verification: EmailVerification,
         user_email: &str,
     ) -> Result<(), AppError> {
         let raw_token = Self::generate_token();
@@ -228,7 +244,12 @@ impl EmailVerificationService {
 
         let replaced = self
             .repo
-            .replace_pending_verification(verification_id, &token_hash)
+            .replace_pending_verification(
+                verification.user_id,
+                verification.id,
+                &verification.token_hash,
+                &token_hash,
+            )
             .await?;
 
         if !replaced {
@@ -260,16 +281,29 @@ mod tests {
     struct InMemoryVerificationRepo {
         pending: Mutex<Option<EmailVerification>>,
         reject_replacement: bool,
+        rotate_before_replacement: bool,
+        reject_creation: bool,
     }
 
     #[async_trait]
     impl EmailVerificationRepo for InMemoryVerificationRepo {
-        async fn create(
+        async fn create_pending_verification_if_absent(
             &self,
             verification: EmailVerification,
-        ) -> Result<EmailVerification, RepoError> {
-            *self.pending.lock().unwrap() = Some(verification.clone());
-            Ok(verification)
+        ) -> Result<bool, RepoError> {
+            if self.reject_creation {
+                return Ok(false);
+            }
+
+            let mut pending = self.pending.lock().unwrap();
+            if pending.as_ref().is_some_and(|record| {
+                record.user_id == verification.user_id && record.verified_at.is_none()
+            }) {
+                return Ok(false);
+            }
+
+            *pending = Some(verification);
+            Ok(true)
         }
 
         async fn find_by_token_hash(
@@ -323,18 +357,26 @@ mod tests {
 
         async fn replace_pending_verification(
             &self,
+            user_id: Uuid,
             verification_id: Uuid,
+            expected_token_hash: &str,
             token_hash: &str,
         ) -> Result<bool, RepoError> {
-            if self.reject_replacement {
-                return Ok(false);
-            }
-
             let mut pending = self.pending.lock().unwrap();
             let Some(record) = pending.as_mut() else {
                 return Ok(false);
             };
-            if record.id != verification_id || record.verified_at.is_some() {
+
+            if self.rotate_before_replacement {
+                record.token_hash = EmailVerificationService::hash_token("concurrent-code");
+            }
+
+            if self.reject_replacement
+                || record.user_id != user_id
+                || record.id != verification_id
+                || record.token_hash != expected_token_hash
+                || record.verified_at.is_some()
+            {
                 return Ok(false);
             }
 
@@ -372,6 +414,8 @@ mod tests {
         let repo = Arc::new(InMemoryVerificationRepo {
             pending: Mutex::new(pending),
             reject_replacement: false,
+            rotate_before_replacement: false,
+            reject_creation: false,
         });
         let sender = Arc::new(RecordingEmailSender::default());
         let service = EmailVerificationService::new(
@@ -442,7 +486,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn explicit_resend_does_not_report_success_when_pending_code_was_consumed() {
+    async fn explicit_resend_does_not_send_when_pending_code_changes_after_lookup() {
         let user_id = Uuid::new_v4();
         let existing = EmailVerification::new(
             user_id,
@@ -451,7 +495,9 @@ mod tests {
         );
         let repo = Arc::new(InMemoryVerificationRepo {
             pending: Mutex::new(Some(existing)),
-            reject_replacement: true,
+            reject_replacement: false,
+            rotate_before_replacement: true,
+            reject_creation: false,
         });
         let sender = Arc::new(RecordingEmailSender::default());
         let service =
@@ -468,6 +514,40 @@ mod tests {
             ))
         ));
         assert!(sender.messages.lock().unwrap().is_empty());
+        assert_eq!(
+            repo_pending_hash(&repo),
+            EmailVerificationService::hash_token("concurrent-code")
+        );
+    }
+
+    #[tokio::test]
+    async fn explicit_resend_does_not_create_a_second_pending_code() {
+        let user_id = Uuid::new_v4();
+        let repo = Arc::new(InMemoryVerificationRepo {
+            pending: Mutex::new(None),
+            reject_replacement: false,
+            rotate_before_replacement: false,
+            reject_creation: true,
+        });
+        let sender = Arc::new(RecordingEmailSender::default());
+        let service =
+            EmailVerificationService::new(repo, sender.clone(), "noreply@example.com".to_string());
+
+        let result = service
+            .resend_for_verification(user_id, "client@example.com")
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(AppError::Verification(
+                crate::application::error::VerificationError::InvalidToken
+            ))
+        ));
+        assert!(sender.messages.lock().unwrap().is_empty());
+    }
+
+    fn repo_pending_hash(repo: &InMemoryVerificationRepo) -> String {
+        repo.pending.lock().unwrap().as_ref().unwrap().token_hash.clone()
     }
 
     #[tokio::test]
