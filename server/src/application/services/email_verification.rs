@@ -539,8 +539,11 @@ mod tests {
             reject_creation: true,
         });
         let sender = Arc::new(RecordingEmailSender::default());
-        let service =
-            EmailVerificationService::new(repo, sender.clone(), "noreply@example.com".to_string());
+        let service = EmailVerificationService::new(
+            repo.clone(),
+            sender.clone(),
+            "noreply@example.com".to_string(),
+        );
 
         let result = service
             .resend_for_verification(user_id, "client@example.com")
