@@ -52,8 +52,13 @@ pub enum ActivationOutcome {
 #[allow(dead_code)]
 #[async_trait]
 pub trait EmailVerificationRepo: Send + Sync {
-    async fn create(&self, verification: EmailVerification)
-    -> Result<EmailVerification, RepoError>;
+    /// Insert a pending verification only when the user has no pending code
+    /// and the account is still inactive. The database enforces one pending
+    /// verification per user; `false` means another request won the race.
+    async fn create_pending_verification_if_absent(
+        &self,
+        verification: EmailVerification,
+    ) -> Result<bool, RepoError>;
 
     async fn find_by_token_hash(
         &self,
@@ -78,12 +83,14 @@ pub trait EmailVerificationRepo: Send + Sync {
         token_hash: &str,
     ) -> Result<ActivationOutcome, RepoError>;
 
-    /// Rotate the credential for a still-pending verification, whether or not
-    /// the previous code has expired. `false` means it was consumed or removed
-    /// after the caller's initial lookup.
+    /// Rotate a pending code only when it still has the hash observed by
+    /// the caller. This compare-and-swap allows only one concurrent resend
+    /// based on the same code to succeed.
     async fn replace_pending_verification(
         &self,
+        user_id: Uuid,
         verification_id: Uuid,
+        expected_token_hash: &str,
         token_hash: &str,
     ) -> Result<bool, RepoError>;
 
