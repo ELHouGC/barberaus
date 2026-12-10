@@ -1,93 +1,124 @@
-# Barberaus Roadmap — Pre-M0 Cleanup and First Follow-on Feature
+# Barberaus Roadmap — Complete the Client Onboarding Journey
 
-**Status:** Proposed sequence for product-owner review. This is a work plan, not authorization to merge PRs or silently change product requirements.
+**Status:** Product-owner-aligned roadmap. These phases are the agreed order of work; implementation and verification remain separate from this documentation update.
 
-The immediate objective is to organize and close work already present in the repository. Do not begin M0 as a feature-development milestone, and do not add unrelated functionality, until the cleanup gates below have been completed and verified.
+## Objective
 
-## Platform strategy
+Finish the V1 client onboarding experience end to end — not merely the current screens.
+
+A client must be able to create and verify an account, restore their profile, set up an optional avatar, express haircut preferences through semantic tags, resolve and confirm their location, receive suggestions from **real barber profiles**, and reach a durable completed state. The first barber records will be populated manually through controlled data operations. This prepares the canonical data model for later barber self-onboarding without building those future workflows now.
+
+“100% onboarding” does **not** mean building the future barber/shop management system, booking, payments, live availability, or a full social feed.
+
+## Platform and delivery rules
 
 - **V1 client application:** Android and iOS.
-- **Future barber/shop management system:** desktop and mobile.
-- Keep the backend independent of a particular client platform where practical.
-- No CI workflow by default; the product owner runs local checks to conserve Actions minutes.
+- **Future barber/shop management system:** desktop and mobile; detailed boundaries and workflows remain future design work.
+- Keep the backend independent of the mobile client where practical.
+- No GitHub Actions CI workflow by default; local checks are preferred to conserve Actions minutes.
 - No PR is merged without explicit product-owner approval.
+- Inspect the real repository and current contracts before each implementation task. Report implementation separately from verified behavior.
 
-## Phase A — Pre-M0 cleanup roadmap
+## Phase A — Onboarding completion roadmap
 
-This phase closes implementation gaps in features and flows that already exist. It is not a new-feature roadmap.
+These phases close existing user journeys and the missing pieces required to make onboarding real. A4 includes the two integrations needed to complete the actual onboarding experience: local Nominatim reverse lookup and suggestions backed by real, manually populated barber profiles.
 
 | Order | Workstream | What must be closed | Exit evidence |
 |---|---|---|---|
-| A0 | Repository truth and baseline | Review the server-to-client audit; separate main from open PR changes; correct PR #3 stale module references; reproduce the known projection failure; establish actual Cargo test and client build results | Known baseline commit, coherent module tree, exact local check results, no misleading "implemented" labels |
-| A1 | Authentication lifecycle | Make signup/verification state recoverable across PostgreSQL and event-store writes; make email-send failure and resend behavior correct; add abuse protection; align client/server validation; make cleanup consistent with event/view state | Signup → verification → login has a tested recovery path and consistent state |
-| A2 | Profile restore and avatar lifecycle | Review/adapt PR #2; restore persisted profile after startup/login/account switch; finish avatar restore, re-crop, removal, and retry-save behavior | Persisted profile and avatar are accurate after app restart; local-only actions do not imply server success |
-| A3 | Haircut catalog and preferences persistence | Replace the two hardcoded mock catalogs with a database-backed catalog schema; connect API, client and profile hydration; persist exact selected photo IDs plus derived tags through CQRS; make editing/removal semantics real | Catalog is loaded from PostgreSQL; selection writes and reads back exact IDs and semantic tags; no duplicated source of truth |
-| A4 | Onboarding lifecycle and client landing | Fix route progression and skip behavior; define resume/complete states; record completion only after approved rules; replace the placeholder landing screen with the minimal existing V1 client destination; remove mock discovery from the V1 path unless separately approved | A new and returning client can enter, pause, resume, complete, and reopen without dead ends |
-| A5 | Native and release configuration | Verify Android/iOS camera/gallery/session behavior; fix placeholder API/app identifiers and capability allowlists; review permissions, HTTPS, CORS, cookie policy, data/privacy and backups | Both target platforms have build/device evidence and release configuration is not development-only |
-| A6 | Obsolete-code quarantine/cleanup | Search imports/references before removing duplicate legacy onboarding/camera components, unused WebSocket code, empty stores and dormant scaffolding | Active V1 implementation is obvious; dormant/future code is labelled; no required behavior is deleted accidentally |
+| A0 | Repository truth and baseline | Review this audit and open PRs separately from main; reconcile PR #3 module rename and all imports; reproduce the known projection failure; capture current Cargo tests and client build | Known baseline, coherent module tree, exact local check results, no inaccurate completion claims |
+| A1 | Authentication lifecycle | Make signup/verification recoverable across PostgreSQL and event-store writes; correct email-send/resend behavior; add abuse protection; align client/server validation; make cleanup/reconciliation consistent | Signup → verification → login works with recoverable failures and consistent account state |
+| A2 | Profile restore and avatar lifecycle | Review/adapt PR #2; restore profile after startup/login/account switch; finish avatar read, re-crop, removal and retry behavior; preserve honest save/error states | Profile and avatar survive restart; no local-only action is presented as persisted |
+| A3 | Haircut catalog and semantic preferences | Replace duplicate hardcoded mock catalogs with the accepted PostgreSQL catalog schema; associate illustrative photos with normalized semantic tags; connect catalog loading and preference save/restore; keep the current CQRS preference event unchanged | Catalog is database-backed; chosen examples resolve to semantic tags; the existing event persists tags only; tags restore after restart |
+| A4 | Location, real barber suggestions and onboarding completion | Integrate the already self-hosted Nominatim reverse lookup; let users confirm/correct their resolved place; persist the chosen client search location/radius; provide suggestions from genuine barber profiles populated manually for now; connect onboarding progression, resume and durable completion; replace the post-onboarding placeholder with the minimal V1 client landing destination | A client completes the entire journey and, based on a confirmed location, sees genuine nearby barber profiles rather than demo cards; progress and completion survive restart |
+| A5 | Native and release configuration | Verify Android/iOS camera, gallery, permissions, session and location behavior; fix placeholder API/app identifiers and capability allowlists; review HTTPS, CORS, cookie policy, privacy and backup configuration | Both target platforms have build/device evidence and release configuration is not development-only |
+| A6 | Obsolete-code quarantine and cleanup | Search imports/references before removing duplicate legacy onboarding/camera components, unused WebSocket code, empty stores and dormant scaffolding | Active V1 paths are clear; dormant/future code is labelled; no required behavior is removed accidentally |
 
-### A0 baseline rules
+### A0 — Baseline rules
 
 - The audited main baseline is ddbe618d06f7d5037f3df4261537a6a803318e9e.
-- PR #2 (profile restore), PR #3 (module structure), and PR #4 (audit docs) are separate from main until explicitly merged.
-- PR #3's rename from segas to sagas must update every import, including server/src/cqrs.rs, before it is considered safe.
-- The root README reports a projection-test failure involving duplicate style values. Reproduce it and record the current complete test summary; do not treat an old README result as current test evidence.
-- No local server tests, frontend build, or native platform build are claimed as passed by this roadmap.
+- PR #2 (profile restore), PR #3 (module structure), and PR #4 (audit/roadmap documentation) remain separate from main until explicitly merged.
+- PR #3's segas → sagas rename must update every reference, including server/src/cqrs.rs, before it is safe.
+- Reproduce the README-reported duplicate-style projection failure; record the complete current test result rather than relying on a historical README note.
+- Run cd server && cargo test and cd client && npm run build in the developer environment and capture exact summaries. No result is assumed by this roadmap.
 
-### A3 proposed haircut catalog persistence model
+### A3 — Accepted haircut catalog design and preference semantics
 
-The current backend and frontend catalogs are hardcoded mockups. The proposed relational catalog model is:
+The backend and frontend catalogs are currently separate hardcoded mockups. The accepted database design is:
 
-1. haircut_style_photos — stable text photo key, image asset URL/reference, localized alt text, active state, ordering, timestamps.
-2. haircut_style_collections — stable collection key, localized display name, active flag, sort order. Keep gents, ladies, and all as data-driven collections initially, pending a decision on whether all is curated or computed.
-3. haircut_style_photo_collections — many-to-many collection membership and per-collection ordering. One photo can appear in more than one collection without duplicate identities.
-4. haircut_style_tags and haircut_style_photo_tags — normalized semantic tags associated with each catalog photo.
+1. haircut_style_photos — stable photo key, image URL/reference, localized alt text, active state, default order and timestamps.
+2. haircut_style_collections — stable collection key, localized title, active state and order. Keep the current Gents, Ladies and All collections as catalog data until the meaning of All is deliberately refined.
+3. haircut_style_photo_collections — many-to-many collection membership with per-collection ordering.
+4. haircut_style_tags and haircut_style_photo_tags — normalized semantic tags and the many-to-many mapping from each illustrative photo to its meaning.
 
-Catalog seed content must be separate, reviewable data. Existing Unsplash/demo assets are not automatically accepted as production catalog assets.
+**The photos are illustrative examples, not the user's durable preference. The semantic tags are what matter.**
 
-For user selections, keep the existing CQRS architecture as the write source of truth: introduce a versioned replacement event containing selected photo keys and the derived semantic tag set; project both into user_views. Do not add a second direct-write preference table alongside the event store. Old events/views should deserialize with defaults; old semantic tags must not be reverse-mapped into guessed photo IDs.
+When the user selects example photos, the client submits their catalog keys to the API. The backend resolves those keys through the database catalog, unions/deduplicates their semantic tags, and executes the existing CQRS preference command. Keep the current StylePreferencesUpdated event payload and behavior unchanged: it persists semantic selected_styles, not selected photo IDs. Do not add a replacement event, selected-photo-ID field to the aggregate/projection, or a second relational user-preference write table as part of A3.
 
-Before migration, the owner must confirm:
-- whether all is a curated collection or a computed "show all" filter;
-- minimum/maximum selection count and whether an empty selection is allowed;
-- replacement semantics when users edit selections (replacement is recommended because the UI supports deselection);
-- which image assets are approved for the real catalog.
+The client may keep selected photo keys in transient onboarding state before saving. On restore, load the durable semantic tags. Do not reverse-map tags to arbitrary photos or pretend the exact previously tapped illustrations can be restored. Editing/removing already-persisted tags is a separate domain decision; do not silently change the existing append-event semantics.
 
-Detailed proposal: [Haircut preferences specification](../product/specs/haircut-preferences.md).
+Catalog seed data is separate, reviewable data. Demo image URLs are not automatically approved as production assets.
 
-## Phase B — First feature after the cleanup roadmap
+Detailed contract: [Haircut catalog and semantic preferences](../product/specs/haircut-preferences.md).
 
-Once Phase A is complete and its exit evidence is reviewed, the first new feature should be:
+### A4 — Location and barber suggestions
 
-### B1 — Position resolution with Nominatim (reverse geocoding)
+#### Nominatim reverse lookup
 
-The client already obtains latitude/longitude through its native geolocation flow. B1 adds the missing conversion from device coordinates to a human-readable locality/administrative area.
+A self-hosted Nominatim service is already defined in server/docker-compose.yml:
 
-Proposed vertical slice:
-1. The user explicitly chooses to use device location; the client obtains WGS84 latitude/longitude.
-2. The client calls a Barberaus API endpoint. The server calls a configurable Nominatim base URL through an infrastructure adapter; the mobile client must not call the provider directly.
-3. Use Nominatim reverse geocoding and request a structured result such as geocodejson. Convert it to a small Barberaus response: locality/city, district/suburb where available, state/wilaya, country, country code, display label, and source identifier when useful.
-4. Present the resolved locality for user confirmation/correction. Nominatim resolves to the nearest suitable indexed OSM object; it is not guaranteed to return the exact address of the supplied coordinate.
-5. Decide separately what confirmed location data is persisted to the client profile and at what precision. Do not log precise coordinates.
-6. Add caching, request throttling, provider-switchable configuration, attribution, and failure/manual fallback behavior.
+- Image: mediagis/nominatim:5.3.
+- Container port: 8080, bound on the host as 127.0.0.1:8081.
+- Health check: GET /status.
+- Persistent data volume: nominatim_data.
+- Runtime environment file: server/src/infrastructure/nominatim/.env (the committed .env.example documents the import configuration).
+- The example imports the Algeria Geofabrik PBF with IMPORT_STYLE=address, two import threads and UPDATE_MODE=none.
 
-The repository currently contains only server/src/infrastructure/nominatim/.env.example, describing a possible self-hosted Algeria OSM import. No active API adapter or app integration was found. Confirm whether that self-hosted instance is available and what its base URL is before implementation.
+The application has not yet integrated this service. Before implementation, verify the local container's health and choose the correct configured backend URL for the process topology: http://127.0.0.1:8081 when the API runs on the host, or http://nominatim:8080 when the API runs in the same Compose network. Do not hardcode either value in application code.
 
-Do not build client-side autocomplete against the public Nominatim instance. Its official policy caps the whole application at one request per second, requires an identifying User-Agent or Referer and attribution, recommends proxying/caching, and prohibits autocomplete. For a commercial product, a self-hosted or contracted provider is the safer production direction. See the [official Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/) and [reverse API manual](https://nominatim.org/release-docs/latest/api/Reverse/).
+The client obtains coordinates only after the user explicitly requests device location. The backend calls the local Nominatim reverse endpoint and maps its response into a small Barberaus location DTO. Show the resolved locality/administrative area to the user for confirmation or correction. Persist the confirmed client search location and radius through an explicit profile write path; avoid logging precise coordinates. Show OpenStreetMap attribution. No public Nominatim dependency or client-side autocomplete is required.
 
-B1 is position-to-place resolution only. It does not automatically include barber search, discovery, maps, booking, or forward-search autocomplete.
+Manual city entry remains a fallback in the onboarding UI. Its exact resolution behavior must be kept explicit; do not silently treat a text label as geographic coordinates.
 
-## Later product milestones
+#### Real barber profile suggestions
 
-These remain outside the cleanup and B1 tasks. They require separate specifications and approval.
+- Replace demoBarbers and all fabricated distances, ratings, services and availability with records backed by the canonical database/profile model.
+- For the initial release, barber records are provisioned manually through controlled seeds or data operations. Do not build barber self-registration, a barber management UI, or shop onboarding now.
+- Manual records must use the same canonical identity, profile and location structures that the later barber onboarding workflow will populate. Avoid a temporary demo-only data model.
+- Inspect and reuse the existing PostGIS locations and barber_location_assignments structures where appropriate; extend them only where the actual public barber-card/profile fields require it.
+- Add an appropriately scoped API query for real barber suggestions using the confirmed client location and search radius. Use real persisted location data for distance filtering. Semantic client tags may be used as a matching signal only where corresponding barber specialty/tag data is actually stored.
+- Display only facts present in the barber records. Do not invent ratings, reviews, services, prices, opening hours or live availability. A missing fact should be omitted or shown as unavailable, not fabricated.
+- If the existing follow affordance remains in the onboarding UI, connect it to real barber identities and the existing follow command/event. Do not report a local-only toggle as a persisted follow. Any unfollow behavior must have explicit domain semantics; the current backend has a follow event but no corresponding unfollow event.
 
-| Milestone | Outcome | Status |
+#### Onboarding lifecycle and completion
+
+- Make every step's Next/Skip action and route destination valid; no onboarding-barbers placeholder route.
+- Keep optional steps skippable according to documented product rules, while required data has explicit validation and recovery.
+- Persist the confirmed client location/search radius and onboarding completion through the profile domain; do not rely on Pinia-only state for durable progress.
+- Restore an incomplete user's profile and resume at a valid step after restart/account switch. A completed user must not be sent through onboarding again unless they intentionally edit profile settings.
+- Replace the placeholder client landing screen with the minimal agreed V1 destination after completion. This is not authorization to build a complete content feed.
+- Provide a useful empty state when no manually provisioned barbers match the confirmed area; allow location/radius correction instead of showing fake results.
+
+### A4 completion acceptance
+
+- GPS permission and retrieval work on target devices; the backend successfully resolves coordinates through the local Nominatim service.
+- The user can confirm or correct the resolved locality, and the resulting search location/radius are persisted and restored.
+- The suggestions API returns only real manually provisioned barber profiles whose stored locations satisfy the search criteria.
+- No demo barber data, fake ratings/distances/availability or local-only follow success remains in the onboarding path.
+- A new and returning user can enter, pause, resume, skip optional steps, complete and reopen the client app without dead ends or losing durable state.
+- Completion leads to the V1 client landing destination.
+
+## Later scope — after onboarding is complete
+
+These are future capabilities, not part of this onboarding-completion roadmap:
+
+| Future workstream | Outcome | Boundary |
 |---|---|---|
-| B2 | Real barber search and location-aware results | Future; requires search/profile data design |
-| B3 | Barber/shop management, services, pricing, hours, availability | Future management-system scope; desktop + mobile target |
-| B4 | Booking, cancellation, rescheduling, concurrency rules | Future; detailed domain rules required |
-| B5 | Notifications, moderation, support and administration | Future; details pending |
+| Barber onboarding | Barber account/profile self-registration, verification, review and publication | Must populate the same canonical profile/location model created for manual records |
+| Shop management | Services, pricing, working hours, staff and multiple locations | Future barber/shop management system; desktop + mobile |
+| Booking | Availability, booking, cancellation, rescheduling and concurrency | Separate domain specification |
+| Engagement | Notifications, moderation, support and administration | Separate scope |
+| Client feed expansion | Rich content and social/discovery feed | Not required to close onboarding |
 
-## Progression rule
+## Progression and review rules
 
-Do not start B1 until Phase A is closed with evidence. Do not start B2 or later milestones merely because B1 exists. Every phase requires a focused task, cross-layer inspection, tests, exact local verification results, and explicit product-owner approval before merge.
+Work one phase/task at a time. Inspect the actual code and contracts first, implement the smallest complete vertical slice, add production-path tests, and record exact local verification results. Do not mark a phase complete based only on source code being present. Do not add CI workflows or merge a PR without explicit product-owner approval.
