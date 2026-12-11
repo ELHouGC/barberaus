@@ -210,7 +210,7 @@ const onSubmit = handleSubmit(async (values) => {
       <button
         v-if="emailDeliveryRecovery"
         type="button"
-        @click="router.push({ path: '/login', query: { email: email.value } })"
+        @click="router.push({ path: '/login', query: { email } })"
         class="text-sm font-semibold text-brand hover:underline"
       >
         {{ t('auth.signup.emailDeliveryRecoveryLink') }}
