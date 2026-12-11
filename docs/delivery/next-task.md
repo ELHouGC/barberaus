@@ -18,11 +18,9 @@
 
 ## Verification record
 
-- User-run `cd server && cargo test` **before the latest signup-recovery changes**: **49 passed, 0 failed**, including the Resend adapter classification tests.
-- User-run `cd client && npm run build` **before the latest signup-recovery UI changes**: production build succeeded.
+- Latest user-run `cd server && cargo test`: **51 passed, 0 failed**. This includes the two HTTP problem-classification tests for email-provider versus generic dependency outages.
+- Latest user-run `cd client && npm run build`: location-settings plugin build, `vue-tsc -b`, and Vite production build all succeeded (142 modules transformed).
 - The user confirmed applying migration `20261210193000_one_pending_email_verification_per_user.sql` locally.
-- Two additional transport-classification tests now cover the public email-provider error code versus generic dependency unavailability; they have not yet been run locally.
-- The final SignupScreen/LoginScreen and English/French recovery changes have not yet been covered by a fresh client build.
 - End-to-end resend and provider-failure verification is intentionally deferred until later, as requested.
 - Repository formatting remains deferred to the planned formatting pass.
 - Do not merge PR #7 without explicit approval.
