@@ -2,6 +2,7 @@ use crate::application::ports::repo_error::RepoError;
 
 pub mod pg_auth_repository;
 pub mod pg_email_verification_repository;
+pub mod pg_verification_recovery_outbox;
 
 /// Converts a `sqlx::Error` into our `RepoError`.
 ///
