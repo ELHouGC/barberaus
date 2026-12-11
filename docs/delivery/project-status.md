@@ -54,11 +54,12 @@ Command: `cd server && cargo test`
 
 The compiler also reported seven dead-code warnings (including the unused registered-at helper and currently unmounted follow-barber types/handler/application method and unused access/barber error variants) and one unused `validator` dependency warning. These are observations for later reference/cleanup, not additional work included in PR #6.
 
-### A1 resend verification — latest user run
+### A1 resend verification — latest user verification before final recovery edits
 
-- On the latest pushed resend branch, `cargo test` completed with **46 passed, 0 failed**.
-- All five email-verification service tests passed, including stale concurrent rotation and competing pending-row creation.
-- The compiler still reports the existing seven dead-code warnings and unused `validator` dependency warning.
+- The user ran `cd server && cargo test` on the resend/provider-mapping implementation: **49 passed, 0 failed**. This includes the five resend service tests and the three Resend-adapter error-classification tests.
+- The user ran `cd client && npm run build` on the resend-screen implementation: the location-settings plugin build and Vite production build succeeded (142 modules transformed).
+- The current branch subsequently added two HTTP problem-classification tests and the targeted signup recovery UI/error code. Those latest changes still need a fresh local `cargo test` and client build; the earlier successful run is not claimed for the current head.
+- The compiler still reported the existing seven dead-code warnings and unused `validator` dependency warning in the prior run.
 - Formatting is intentionally deferred to a later repository-wide pass; the current rustfmt differences are not a blocker for this PR.
 - The user confirmed that the new one-pending-code migration has been applied locally.
 
@@ -66,8 +67,9 @@ The compiler also reported seven dead-code warnings (including the unused regist
 
 Command: `cd client && npm run build`
 
-- The previously reported successful build was run before the current resend-screen UI changes. Rerun this command on the latest PR #7 head; no build result for the new resend UI is claimed yet.
-- The verification screen now includes a resend action using the existing typed transport endpoint. The action shows loading and success/error feedback, disables competing auth actions while sending, and clears an already-entered code when a new code is successfully requested.
+- The user confirmed a successful production build after the resend-screen UI was added.
+- The latest unverified changes add a recovery message/link on the signup screen for the specific `EMAIL_DELIVERY_UNAVAILABLE` response, preserve the original submitted email when navigating to sign-in, and use the existing unverified-login redirect to reach the verification screen.
+- Rerun the client build on the current PR #7 head before treating this final recovery UI as verified.
 
 - The initial `npm run build` failed with TS2307 resolving `tauri-plugin-location-settings-api` from `OnboardingDiscoverView.vue`.
 - The user reports that running `npm install` repaired local package linking.
