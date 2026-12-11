@@ -39,6 +39,11 @@ CREATE INDEX idx_verification_recovery_expired_leases
     ON verification_recovery_outbox (locked_until)
     WHERE status = 'processing';
 
+CREATE INDEX idx_verification_recovery_user_claim
+    ON verification_recovery_outbox (user_id, available_at)
+    WHERE message_type = 'complete_email_verification'
+      AND status IN ('pending', 'processing');
+
 -- Existing active accounts predate the outbox. Queue them too so a deployment
 -- repairs accounts stranded by the old best-effort saga.
 INSERT INTO verification_recovery_outbox (user_id, message_type, payload)
