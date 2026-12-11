@@ -23,6 +23,12 @@ const router = createRouter({
       meta: { requiresGuest: true }
     },
     {
+      path: '/profile-recovery',
+      name: 'profile-recovery',
+      component: () => import('@/views/auth/ProfileRecoveryView.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
       path: '/clientfeed',
       name: 'clientfeed',
       component: () => import('@/views/client/ClientFeed.vue'),
