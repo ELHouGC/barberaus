@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -16,6 +16,7 @@ const nextPath = computed(() =>
   route.query.next === '/onboarding' ? '/onboarding' : '/clientfeed'
 )
 const isChecking = ref(false)
+let pollTimer: ReturnType<typeof setInterval> | undefined
 
 async function checkAgain() {
   if (isChecking.value) return
@@ -31,10 +32,26 @@ async function checkAgain() {
 
 onMounted(() => {
   if (status.value === 'ready') {
-    router.replace(nextPath.value)
-  } else if (status.value === 'idle' || status.value === 'error') {
-    void checkAgain()
+    void router.replace(nextPath.value)
+    return
   }
+
+  // Profile reads are cheap and the outbox worker is independent of this
+  // client. Poll until the backend projection is ready, while keeping a
+  // manual retry available for intermittent network failures.
+  void checkAgain()
+  pollTimer = setInterval(() => {
+    if (status.value === 'ready') {
+      if (pollTimer) clearInterval(pollTimer)
+      pollTimer = undefined
+      return
+    }
+    void checkAgain()
+  }, 5000)
+})
+
+onBeforeUnmount(() => {
+  if (pollTimer) clearInterval(pollTimer)
 })
 </script>
 
