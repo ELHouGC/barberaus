@@ -17,6 +17,7 @@ const { translate, fieldKeys } = useApiError()
 
 const loading = ref(false)
 const formErrorKey = ref<string | null>(null) // non-field error from the backend
+const emailDeliveryRecovery = ref(false)
 const showPassword = ref(false)
 
 // Age calculation helper
@@ -87,12 +88,22 @@ const { value: password, handleChange: handlePasswordChange } = useField<string>
 
 const onSubmit = handleSubmit(async (values) => {
   formErrorKey.value = null
+  emailDeliveryRecovery.value = false
   loading.value = true
 
   try {
     const response = await transportApi.signup(values)
 
     if (!response.success) {
+      // A provider failure happens after the account and pending verification
+      // record have been created. Route the user through login's existing
+      // unverified-account recovery path instead of inviting another signup.
+      if (response.error.code === 'EMAIL_DELIVERY_UNAVAILABLE') {
+        emailDeliveryRecovery.value = true
+        formErrorKey.value = response.error.i18n_key
+        return
+      }
+
       // Field-level problems go under their input, anything else in the banner.
       const fields = fieldKeys(response.error)
       if (Object.keys(fields).length > 0) {
@@ -196,6 +207,14 @@ const onSubmit = handleSubmit(async (values) => {
       <p v-if="formErrorKey" class="text-xs text-red-500">
         {{ translate(formErrorKey) }}
       </p>
+      <button
+        v-if="emailDeliveryRecovery"
+        type="button"
+        @click="router.push({ path: '/login', query: { email: email.value } })"
+        class="text-sm font-semibold text-brand hover:underline"
+      >
+        {{ t('auth.signup.emailDeliveryRecoveryLink') }}
+      </button>
 
       <AuthButton type="submit" :isLoading="loading">
         {{ t('auth.signup.submit') }}
