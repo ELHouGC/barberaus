@@ -103,8 +103,14 @@ const handleVerify = async () => {
   const result = await authStore.verifyEmail({ user_id: userId, code })
 
   if (result.success) {
-    await useClientProfileStore().restoreForCurrentSession(true)
-    router.push('/onboarding')
+    const profileStore = useClientProfileStore()
+    await profileStore.restoreForCurrentSession(true)
+
+    if (profileStore.status === 'not-initialized') {
+      router.push({ name: 'profile-recovery', query: { next: '/onboarding' } })
+    } else {
+      router.push('/onboarding')
+    }
   } else {
     errorKey.value = result.error.i18n_key
   }
