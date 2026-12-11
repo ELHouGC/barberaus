@@ -60,6 +60,24 @@ The provider-failure UX gap is now addressed. The next design slice is the more 
 
 Do not implement a broad saga or outbox yet. First define the desired repair/reconciliation contract, source of truth, retry/idempotency behavior, and how to handle accounts whose PostgreSQL activation and CQRS projection disagree. Keep event names, aggregate semantics, cleanup policy, and persistence contracts unchanged until that design is reviewed.
 
+### Persistence facts confirmed from the current source
+
+- `main.rs` creates one SQLx `PgPool` from `DATABASE_URL`. `state.rs` passes clones of that pool to `PgUserAuthRepository`, `PostgresEmailVerificationRepo`, and `create_cqrs_framework`. The credentials table, verification table, CQRS event store, and view repositories therefore use the same PostgreSQL pool/database.
+- That shared pool does **not** make the workflow atomic. `verify_and_activate_user` commits its own transaction (consuming the code and setting `is_account_active=true)); only afterward does `AuthApp::verify_email` call `UserAccountCommand::VerifyEmail`. The CQRS framework owns the event-append operation and then dispatches its query processors.
+- `VerifyEmail` currently rejects an already-verified aggregate with `UserDomainError::AlreadyVerified`; retrying the command after the event append cannot be treated as an idempotent success without a deliberate command-contract change.
+- Once `EmailVerified` is appended, `EmailVerificationSaga` issues `InitializeProfile` against a separate client-profile aggregate. The saga logs and swallows failure. `InitializeProfile` rejects an already-initialized profile, so the command is not currently a general-purpose ensure/retry operation.
+- The current request path has no persisted progress marker spanning activation, user-event append, and profile initialization. A profile read after login may reveal a missing profile, but the inspected auth flow does not repair it.
+
+### Recovery approaches to evaluate (not selected)
+
+| Approach | Benefit | Cost / failure still to solve |
+|---|---|---|
+| Idempotent ensure commands plus login-time repair | Smallest operational footprint; a later login can ensure the user event and profile exist. | Repair depends on the user returning. Both user-event and profile commands need explicit idempotent semantics; projection repair and concurrent login behavior still need a contract. |
+| Durable verification-progress record / outbox plus worker | Can retry independently of another user request and record each completed stage. | The record must be committed atomically with the activation decision. The worker must tolerate a crash after an event append but before marking the stage complete; therefore the dispatch commands still need idempotency. |
+| One PostgreSQL transaction for activation and CQRS append | Would reduce the split if the exact event-store append can participate in the same transaction. | Current call sites pass a `PgPool` into the CQRS framework and call `execute`; no shared SQLx transaction is exposed here. The CQRS/postgres-es APIs must be inspected before assuming this is supported. |
+
+**Working recommendation:** do not merely reorder the two existing writes; that would reverse the inconsistent state rather than remove it. First define idempotent “ensure verified” and “ensure profile initialized” semantics. Then decide whether a durable progress record/worker is required for recovery without a future login. Do not implement either until the product requirement for automatic versus next-login recovery is explicit.
+
 ## Explicit exclusions
 
 - Do not add resend cooldown/rate limits until product/security policy is defined.
