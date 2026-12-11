@@ -38,6 +38,8 @@ The client README documents:
 - The verification screen exposes an explicit resend action for both signup and unverified-login entry paths. It calls the existing resend endpoint with the user ID, disables both auth actions while the request is in flight, clears any previously entered code after a successful resend, and shows success/error feedback.
 - Resend cooldown/rate-limit policy is still pending product/security definition; this concurrency protection is not a substitute for abuse controls.
 - The production Resend adapter maps connectivity/timeouts and provider HTTP 408/429/5xx responses to the email-provider unavailable contract (HTTP 503). Permanent 4xx and unexpected/parse failures remain internal errors (HTTP 500); provider details are not exposed to clients.
+- An email-provider outage during signup is exposed as the public problem code `EMAIL_DELIVERY_UNAVAILABLE` (HTTP 503); other unavailable dependencies retain the generic `SERVICE_UNAVAILABLE` code. This distinction is used only to select a safe recovery path and does not expose provider details.
+- When signup receives `EMAIL_DELIVERY_UNAVAILABLE`, the account and pending verification record have already been created. The signup screen explains this and offers sign-in with the submitted email prefilled. Login then uses the existing unverified-account redirect to reach the verification screen and its resend action. Generic service-unavailable errors do not display this recovery message.
 - Durable provider delivery (transactional outbox/retry) is separate follow-up work. A provider failure after token rotation can leave the newly persisted code unsent until the user retries.
 
 ## Requirements for V1
