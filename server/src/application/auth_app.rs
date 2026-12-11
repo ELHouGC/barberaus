@@ -24,6 +24,7 @@ use crate::{
         services::{
             email_verification::EmailVerificationService,
             password_hasher_service::PasswordHasherService,
+            verification_recovery::VerificationRecoveryService,
         },
     },
     cqrs::UserCqrsFramework,
@@ -40,6 +41,7 @@ pub struct AuthApp {
     pub password_hasher: Arc<dyn PasswordHasherService>,
     pub user_cqrs_framework: Arc<UserCqrsFramework>,
     pub email_verification_service: Arc<EmailVerificationService>,
+    pub verification_recovery: Arc<VerificationRecoveryService>,
 }
 
 impl AuthApp {
@@ -48,12 +50,14 @@ impl AuthApp {
         password_hasher: Arc<dyn PasswordHasherService>,
         user_cqrs_framework: Arc<UserCqrsFramework>,
         email_verification_service: Arc<EmailVerificationService>,
+        verification_recovery: Arc<VerificationRecoveryService>,
     ) -> Self {
         Self {
             auth_repo,
             password_hasher,
             user_cqrs_framework,
             email_verification_service,
+            verification_recovery,
         }
     }
 
@@ -121,26 +125,24 @@ impl AuthApp {
 
     #[tracing::instrument(skip_all, fields(user_id = %payload.user_id))]
     pub async fn verify_email(&self, payload: VerifyEmailRequest) -> Result<UserPayload, AppError> {
-        // 1. Verify code and activate account in DB
+        let user_id = payload.user_id;
+
+        // This transaction consumes the code, activates the account, and
+        // inserts the durable recovery job together. Downstream CQRS work is
+        // intentionally not part of the HTTP request's success boundary.
         self.email_verification_service
-            .verify(payload.user_id, &payload.code)
+            .verify(user_id, &payload.code)
             .await?;
 
-        // 2. Fetch active user record to populate token claims & state
+        // Try to finish immediately for the common case. Any failure remains
+        // in the outbox and is retried by the background worker.
+        self.verification_recovery.try_process_user(user_id).await;
+
         let user = self
             .auth_repo
-            .find_by_id(payload.user_id)
+            .find_by_id(user_id)
             .await?
             .ok_or(AppError::NotFound(Resource::User))?;
-
-        // todo: the cqrs must be called here to activate the account state and prepare it for onboarding
-
-        // `?` converts `AggregateError<UserDomainError>` into `AppError` for us.
-        // This replaces the manual `if let Err` + `InternalServerError`, which also
-        // threw the real cause away.
-        self.user_cqrs_framework
-            .execute(&user.user_id.to_string(), UserAccountCommand::VerifyEmail)
-            .await?;
 
         Ok(UserPayload {
             user_id: user.user_id,

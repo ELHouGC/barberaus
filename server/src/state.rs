@@ -9,7 +9,9 @@ use crate::{
         services::{
             cloudinary_service::CloudinaryService,
             email_verification::{EmailSender, EmailVerificationService},
+            verification_recovery::VerificationRecoveryService,
         },
+        ports::verification_recovery_outbox::VerificationRecoveryOutbox,
     },
     config::{AppEnvironment, Config},
     cqrs::create_cqrs_framework,
@@ -19,6 +21,7 @@ use crate::{
         persistence::{
             pg_auth_repository::PgUserAuthRepository,
             pg_email_verification_repository::PostgresEmailVerificationRepo,
+            pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
         },
     },
 };
@@ -27,6 +30,7 @@ use crate::{
 pub struct AppState {
     pub auth_app: AuthApp,
     pub client_profile_app: Arc<ClientProfileApp>,
+    pub verification_recovery: Arc<VerificationRecoveryService>,
     pub redis_pool: RedisPool,
     pub config: Config,
 }
@@ -52,12 +56,34 @@ impl AppState {
             std::env::var("FROM_EMAIL").expect("FROM_EMAIL must be set"),
         ));
 
-        let (user_cqrs, client_profile_cqrs_framework, client_profile_view_repo, _user_view_repo) =
-            create_cqrs_framework(db_pool);
-        let user_cqrs = Arc::new(user_cqrs);
-        let password_hasher = Arc::new(Argon2PasswordHasher);
+        let outbox_repo: Arc<dyn VerificationRecoveryOutbox> =
+            Arc::new(PostgresVerificationRecoveryOutbox::new(db_pool.clone()));
 
-        let auth_app = AuthApp::new(auth_repo, password_hasher, user_cqrs, verification_service);
+        let (
+            user_cqrs,
+            client_profile_cqrs_framework,
+            client_profile_view_repo,
+            user_view_repo,
+        ) = create_cqrs_framework(db_pool.clone());
+        let user_cqrs = Arc::new(user_cqrs);
+
+        let verification_recovery = Arc::new(VerificationRecoveryService::new(
+            db_pool,
+            outbox_repo,
+            Arc::clone(&user_cqrs),
+            Arc::clone(&client_profile_cqrs_framework),
+            user_view_repo,
+            Arc::clone(&client_profile_view_repo),
+        ));
+
+        let password_hasher = Arc::new(Argon2PasswordHasher);
+        let auth_app = AuthApp::new(
+            auth_repo,
+            password_hasher,
+            user_cqrs,
+            verification_service,
+            Arc::clone(&verification_recovery),
+        );
         let cloudinary_service =
             Arc::new(CloudinaryService::new().expect("Failed to initialize Cloudinary service"));
 
@@ -70,6 +96,7 @@ impl AppState {
         Self {
             auth_app,
             client_profile_app,
+            verification_recovery,
             redis_pool,
             config,
         }

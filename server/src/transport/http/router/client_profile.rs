@@ -49,7 +49,11 @@ mod tests {
     use crate::{
         application::{
             auth_app::AuthApp,
-            services::email_verification::{EmailSender, EmailVerificationService},
+            ports::verification_recovery_outbox::VerificationRecoveryOutbox,
+            services::{
+                email_verification::{EmailSender, EmailVerificationService},
+                verification_recovery::VerificationRecoveryService,
+            },
         },
         config::Config,
         cqrs::create_cqrs_framework,
@@ -60,6 +64,7 @@ mod tests {
             persistence::{
                 pg_auth_repository::PgUserAuthRepository,
                 pg_email_verification_repository::PostgresEmailVerificationRepo,
+                pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
             },
         },
         state::AppState,
@@ -81,19 +86,36 @@ mod tests {
             .create_pool(Some(Runtime::Tokio1))
             .unwrap();
 
-        let (user_cqrs, client_cqrs, client_view_repo, _user_view_repo) =
+        let (user_cqrs, client_cqrs, client_view_repo, user_view_repo) =
             create_cqrs_framework(db_pool.clone());
+        let user_cqrs = Arc::new(user_cqrs);
+
         let email_sender: Arc<dyn EmailSender> = Arc::new(ConsoleEmailSender);
         let email_verification = Arc::new(EmailVerificationService::new(
             Arc::new(PostgresEmailVerificationRepo::new(db_pool.clone())),
             email_sender,
             "noreply@example.com".to_string(),
         ));
+
+        // Keep the test state wired like production: AuthApp and AppState share
+        // the same recovery coordinator, backed by the lazy test PostgreSQL pool.
+        let recovery_outbox: Arc<dyn VerificationRecoveryOutbox> =
+            Arc::new(PostgresVerificationRecoveryOutbox::new(db_pool.clone()));
+        let verification_recovery = Arc::new(VerificationRecoveryService::new(
+            db_pool.clone(),
+            recovery_outbox,
+            Arc::clone(&user_cqrs),
+            Arc::clone(&client_cqrs),
+            user_view_repo,
+            Arc::clone(&client_view_repo),
+        ));
+
         let auth_app = AuthApp::new(
             Arc::new(PgUserAuthRepository::new(db_pool)),
             Arc::new(Argon2PasswordHasher),
-            Arc::new(user_cqrs),
+            user_cqrs,
             email_verification,
+            Arc::clone(&verification_recovery),
         );
         let client_profile_app = Arc::new(crate::application::client_profile_app::ClientProfileApp::new(
             client_cqrs,
@@ -108,6 +130,7 @@ mod tests {
         AppState {
             auth_app,
             client_profile_app,
+            verification_recovery,
             redis_pool,
             config: Config {
                 jwt_secret: "test-secret".to_string(),
