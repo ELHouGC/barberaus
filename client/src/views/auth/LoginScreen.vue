@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -13,13 +13,14 @@ import AuthButton from '@/components/auth/AuthButton.vue'
 
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
 const { isLoading } = storeToRefs(authStore) // replaces the local `loading` ref
 const { t } = useI18n()
 const { translate } = useApiError()
  
 // Form State
-const email = ref('')
+const email = ref(typeof route.query.email === 'string' ? route.query.email : '')
 const password = ref('')
 const showPassword = ref(false)
  

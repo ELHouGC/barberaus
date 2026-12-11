@@ -21,6 +21,7 @@
     "account_already_verified": "Ce compte est déjà vérifié. Vous pouvez vous connecter.",
     "concurrent_modification": "Cet élément a été modifié ailleurs. Rechargez la page et réessayez.",
     "service_unavailable": "Le service est temporairement indisponible. Veuillez réessayer dans un instant.",
+    "email_delivery_unavailable": "Votre compte a été créé, mais l’e-mail de vérification n’a pas pu être envoyé. Connectez-vous avec les mêmes identifiants pour poursuivre la vérification.",
     "internal_error": "Une erreur est survenue de notre côté. Veuillez réessayer.",
     "client_profile_already_initialized": "Votre profil est déjà configuré.",
     "client_profile_not_initialized": "Votre profil n'est pas encore configuré.",

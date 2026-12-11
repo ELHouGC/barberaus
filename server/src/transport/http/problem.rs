@@ -90,6 +90,14 @@ fn classify(err: &AppError) -> Spec {
             "CONCURRENT_MODIFICATION",
             "Concurrent modification",
         ),
+        AppError::Unavailable {
+            dependency: "email_provider",
+            ..
+        } => spec(
+            S::SERVICE_UNAVAILABLE,
+            "EMAIL_DELIVERY_UNAVAILABLE",
+            "Email delivery temporarily unavailable",
+        ),
         AppError::Unavailable { .. } => spec(
             S::SERVICE_UNAVAILABLE,
             "SERVICE_UNAVAILABLE",
@@ -247,5 +255,35 @@ impl IntoResponse for AppError {
                 .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
         }
         res
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn email_provider_outage_has_a_specific_public_error_code() {
+        let error = AppError::unavailable(
+            "email_provider",
+            std::io::Error::new(std::io::ErrorKind::Other, "provider unavailable"),
+        );
+
+        let spec = classify(&error);
+        assert_eq!(spec.status, S::SERVICE_UNAVAILABLE);
+        assert_eq!(spec.code, "EMAIL_DELIVERY_UNAVAILABLE");
+    }
+
+    #[test]
+    fn other_unavailable_dependencies_keep_the_generic_public_error_code() {
+        let error = AppError::unavailable(
+            "database",
+            std::io::Error::new(std::io::ErrorKind::Other, "database unavailable"),
+        );
+
+        let spec = classify(&error);
+        assert_eq!(spec.status, S::SERVICE_UNAVAILABLE);
+        assert_eq!(spec.code, "SERVICE_UNAVAILABLE");
     }
 }

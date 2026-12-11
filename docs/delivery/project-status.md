@@ -1,7 +1,7 @@
 # Barberaus — Project Status
 
 **Snapshot date:** 2026-12-10  
-**Inspected application baseline:** main at 44eae2f6e18d048c6db9d5d68b010257f6491145  
+**Inspected application baseline:** main at 122988ea370754db1031c7735a05744b4a7f3d73  
 **Current release focus:** V1 — Client onboarding and profile management  
 **Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
@@ -23,7 +23,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Capability | Observed state | Persistence/integration notes |
 |---|---|---|
 | Signup and login | Real connected happy paths | Credentials and account state persist across PostgreSQL and CQRS, but failure recovery is incomplete. |
-| Email verification | Connected but incomplete | Code/hash state is in PostgreSQL; event-store activation and profile initialization can get out of sync; client resend UX is absent. |
+| Email verification | Backend resend, verification-screen action, and signup recovery after provider failure implemented on PR #7; E2E deferred | Codes are hashed and stored in PostgreSQL; verification activation is transactional within that database, then the user-account CQRS event and client-profile initialization follow. Branch `fix/a1-resend-verification` fixes explicit resend with compare-and-swap rotation, conditional creation, a partial unique index enforcing one pending code per user, and consistent account-row locking. The user confirmed the migration locally. User-run verification before the latest signup-recovery edits: `cargo test` 49 passed, 0 failed, and `npm run build` succeeded. The signup-recovery update now gives provider outages the public code `EMAIL_DELIVERY_UNAVAILABLE` while keeping other dependency outages generic; the signup screen offers sign-in with the email prefilled, and the existing login redirect leads to verification/resend. Two new transport-classification tests and the final UI/locale changes still need a fresh local test/build run. Resend abuse controls, durable email delivery/outbox, and cross-store reconciliation remain unfinished. |
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Partial | Verification saga initializes profile; saga failure has no durable retry/reconciliation. |
 | Profile read/restore | Backend API verified; startup/login hydration path source-checked | The email-verification saga issues `InitializeProfile`, so `is_initialized=true` is established before onboarding starts. Authenticated GET returned this initialized profile, persisted Cloudinary avatar/crop metadata, and an empty semantic-tag list for the test account. `main.ts` refreshes the session and restores the profile store before mount; login/verification also invoke restoration. The current home is a placeholder and does not provide a separate avatar surface for visual confirmation. |
@@ -54,9 +54,21 @@ Command: `cd server && cargo test`
 
 The compiler also reported seven dead-code warnings (including the unused registered-at helper and currently unmounted follow-barber types/handler/application method and unused access/barber error variants) and one unused `validator` dependency warning. These are observations for later reference/cleanup, not additional work included in PR #6.
 
+### A1 resend verification — latest user verification
+
+- Latest user-run `cd server && cargo test`: **51 passed, 0 failed**, including the five resend service tests, three Resend-adapter error-classification tests, and two HTTP problem-classification tests.
+- Latest user-run `cd client && npm run build`: the location-settings plugin build, `vue-tsc -b`, and Vite production build succeeded; Vite transformed 142 modules.
+- The user confirmed that migration `20261210193000_one_pending_email_verification_per_user.sql` has been applied locally.
+- End-to-end resend and provider-failure flows remain deliberately deferred.
+- Formatting is intentionally deferred to a later repository-wide pass.
+
 ### Client
 
 Command: `cd client && npm run build`
+
+- The user confirmed a successful production build after the resend-screen UI was added.
+- The latest unverified changes add a recovery message/link on the signup screen for the specific `EMAIL_DELIVERY_UNAVAILABLE` response, preserve the original submitted email when navigating to sign-in, and use the existing unverified-login redirect to reach the verification screen.
+- Rerun the client build on the current PR #7 head before treating this final recovery UI as verified.
 
 - The initial `npm run build` failed with TS2307 resolving `tauri-plugin-location-settings-api` from `OnboardingDiscoverView.vue`.
 - The user reports that running `npm install` repaired local package linking.
@@ -131,13 +143,14 @@ See [Complete client onboarding roadmap](roadmap.md) for the A0–A6 sequence an
 
 ## PR reconciliation
 
-All open pull requests present during the 2026-12-10 review were merged:
+Merged changes:
 
 - [PR #3 — Normalize repository module structure](https://github.com/ELHouGC/barberaus/pull/3): merged as a5337d5c0099c7f599b9064132f910018e11210b. Its stale saga import was corrected before merge.
 - [PR #2 — Restore persisted client profile](https://github.com/ELHouGC/barberaus/pull/2): merged as eb8099e7692f328d002b37ae44fcf59c85b42a67.
 - [PR #4 — Implementation audit and onboarding roadmap](https://github.com/ELHouGC/barberaus/pull/4): documentation-only, merged as cf095c315230fbbb468b4ecb9aeeab40a47acbda.
+- [PR #6 — Deduplicate semantic styles in profile projection](https://github.com/ELHouGC/barberaus/pull/6): squash-merged as 122988ea370754db1031c7735a05744b4a7f3d73. A0 is closed. The client build issue was resolved locally by `npm install`; no plugin config change was included.
 
-PR #6 contains the semantic-style projection deduplication fix plus this A0 evidence update; it remains open pending product-owner review and explicit merge approval. The client build issue was resolved locally by `npm install`, so no plugin config change is included. No CI workflow has been added.
+No CI workflow has been added.
 
 ## Verification and working rules
 
@@ -145,5 +158,6 @@ PR #6 contains the semantic-style projection deduplication fix plus this A0 evid
 - Client `npm run build`: passed on the latest PR #6 head after `npm install` repaired local package linking and the plugin tsconfig was restored unchanged.
 - Backend `GET /api/v1/me/profile` is verified against local PostgreSQL/CQRS; startup/login profile hydration is wired and source-checked. Profile initialization occurs during email verification, before onboarding, so account-switch isolation and an uninitialized-profile response are not outstanding A0 acceptance checks. Do not reopen onboarding after a fresh launch: it is one-time and non-resumable.
 - Native Android/iOS build and device tests are separate required evidence.
+- PR #6 merge is verified on `main` at 122988ea370754db1031c7735a05744b4a7f3d73. PR #7 contains the A1 backend resend fix and verification-screen resend action. The user reported 46/46 server tests and confirmed the migration was applied. The frontend build and E2E resend flow remain unverified; PR #7 is still open and unmerged.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
 - Do not merge a PR without explicit product-owner approval.

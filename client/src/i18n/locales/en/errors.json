@@ -21,6 +21,7 @@
     "account_already_verified": "This account is already verified. You can sign in.",
     "concurrent_modification": "This was changed elsewhere. Please reload and try again.",
     "service_unavailable": "The service is temporarily unavailable. Please try again shortly.",
+    "email_delivery_unavailable": "Your account was created, but we couldn't send the verification email. Sign in with the same credentials to continue verification.",
     "internal_error": "Something went wrong on our side. Please try again.",
     "client_profile_already_initialized": "Your profile is already set up.",
     "client_profile_not_initialized": "Your profile isn't set up yet.",

@@ -44,33 +44,60 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
     #[tracing::instrument(
         level = "debug",
         skip_all,
-        fields(verification_id = %verification.id, user_id = %verification.user_id)
+        fields(user_id = %verification.user_id)
     )]
-    async fn create(
+    async fn create_pending_verification_if_absent(
         &self,
         verification: EmailVerification,
-    ) -> Result<EmailVerification, RepoError> {
-        let record = sqlx::query_as::<_, EmailVerificationRecord>(
+    ) -> Result<bool, RepoError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(db_err("email_verifications.create_pending.begin"))?;
+
+        // Lock the account row first. Verification and all pending-code writes
+        // use this same lock order, preventing account-activation races/deadlocks.
+        let account_active = sqlx::query_scalar::<_, bool>(
+            "SELECT is_account_active FROM user_credentials WHERE user_id = $1 FOR UPDATE",
+        )
+        .bind(verification.user_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err("email_verifications.create_pending.lock_user"))?;
+
+        if account_active != Some(false) {
+            return Ok(false);
+        }
+
+        // The partial unique index is the final guard against two pending rows.
+        let result = sqlx::query(
             r#"
             INSERT INTO email_verifications (
                 id, user_id, token_hash, expires_at, verified_at, created_at
             )
-            VALUES ($1, $2, $3, $4, $5, $6)
-            RETURNING id, user_id, token_hash, expires_at, verified_at, created_at
+            VALUES ($1, $2, $3, $4, NULL, $5)
+            ON CONFLICT (user_id) WHERE verified_at IS NULL DO NOTHING
             "#,
         )
         .bind(verification.id)
         .bind(verification.user_id)
         .bind(&verification.token_hash)
         .bind(verification.expires_at)
-        .bind(verification.verified_at)
         .bind(verification.created_at)
-        .fetch_one(&self.pool)
+        .execute(&mut *tx)
         .await
-        // `?` = "if this is an Err, return it from the function immediately".
-        .map_err(db_err("email_verifications.create"))?;
+        .map_err(db_err("email_verifications.create_pending.insert"))?;
 
-        Ok(record.into())
+        if result.rows_affected() != 1 {
+            return Ok(false);
+        }
+
+        tx.commit()
+            .await
+            .map_err(db_err("email_verifications.create_pending.commit"))?;
+
+        Ok(true)
     }
 
     #[tracing::instrument(level = "debug", skip_all)] // no fields: the hash is a secret
@@ -150,6 +177,7 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
         &self,
         id: Uuid,
         user_id: Uuid,
+        token_hash: &str,
     ) -> Result<ActivationOutcome, RepoError> {
         // Both updates must succeed together or not at all -> one transaction.
         let mut tx = self
@@ -158,15 +186,31 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
             .await
             .map_err(db_err("verify_and_activate_user.begin"))?;
 
+        // Take the account lock before touching the verification row. Resend
+        // and pending-code creation use the same order, so whichever operation
+        // wins determines whether the old code is consumed or rotated.
+        let account_active = sqlx::query_scalar::<_, bool>(
+            "SELECT is_account_active FROM user_credentials WHERE user_id = $1 FOR UPDATE",
+        )
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err("verify_and_activate_user.lock_user"))?;
+
+        if account_active != Some(false) {
+            return Ok(ActivationOutcome::AccountAlreadyActive);
+        }
+
         let verification_result = sqlx::query(
             r#"
             UPDATE email_verifications
             SET verified_at = $2
-            WHERE id = $1 AND verified_at IS NULL
+            WHERE id = $1 AND token_hash = $3 AND verified_at IS NULL
             "#,
         )
         .bind(id)
         .bind(Utc::now())
+        .bind(token_hash)
         .execute(&mut *tx)
         .await
         .map_err(db_err("verify_and_activate_user.mark_verified"))?;
@@ -207,32 +251,66 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
     #[tracing::instrument(
         level = "debug",
         skip_all,
-        fields(verification_id = %verification_id)
+        fields(verification_id = %verification_id, user_id = %user_id)
     )]
-    async fn replace_expired_verification(
+    async fn replace_pending_verification(
         &self,
+        user_id: Uuid,
         verification_id: Uuid,
+        expected_token_hash: &str,
         token_hash: &str,
-    ) -> Result<(), RepoError> {
-        sqlx::query(
+    ) -> Result<bool, RepoError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(db_err("email_verifications.replace_pending.begin"))?;
+
+        // This lock serializes a resend with verification and other resends.
+        let account_active = sqlx::query_scalar::<_, bool>(
+            "SELECT is_account_active FROM user_credentials WHERE user_id = $1 FOR UPDATE",
+        )
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err("email_verifications.replace_pending.lock_user"))?;
+
+        if account_active != Some(false) {
+            return Ok(false);
+        }
+
+        // Compare-and-swap: only the request that observed the current hash can
+        // rotate it. A second request holding the old hash must not send email.
+        let result = sqlx::query(
             r#"
             UPDATE email_verifications
             SET
                 token_hash = $1,
-                expires_at = $2,
-                verified_at = NULL
+                expires_at = $2
             WHERE id = $3
+              AND user_id = $4
+              AND token_hash = $5
+              AND verified_at IS NULL
             "#,
         )
         .bind(token_hash)
         .bind(Utc::now() + Duration::hours(24))
         .bind(verification_id)
-        .execute(&self.pool)
+        .bind(user_id)
+        .bind(expected_token_hash)
+        .execute(&mut *tx)
         .await
-        // The old inline `tracing::error!` is gone: the error is logged once, at the HTTP boundary.
-        .map_err(db_err("email_verifications.replace_expired"))?;
+        .map_err(db_err("email_verifications.replace_pending.update"))?;
 
-        Ok(())
+        if result.rows_affected() != 1 {
+            return Ok(false);
+        }
+
+        tx.commit()
+            .await
+            .map_err(db_err("email_verifications.replace_pending.commit"))?;
+
+        Ok(true)
     }
 
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
@@ -242,6 +320,21 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
             .begin()
             .await
             .map_err(db_err("delete_unverified_user.begin"))?;
+
+        // Keep the common lock order: account row before verification rows.
+        let account_active = sqlx::query_scalar::<_, bool>(
+            "SELECT is_account_active FROM user_credentials WHERE user_id = $1 FOR UPDATE",
+        )
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err("delete_unverified_user.lock_user"))?;
+
+        // A concurrent verification may have activated the account after the
+        // login flow's initial read. Preserve its consumed verification row.
+        if account_active != Some(false) {
+            return Ok(());
+        }
 
         sqlx::query("DELETE FROM email_verifications WHERE user_id = $1")
             .bind(user_id)

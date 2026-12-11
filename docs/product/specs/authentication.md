@@ -27,6 +27,21 @@ The client README documents:
 - Single-flight refresh for concurrent unauthorized requests, with a single retry.
 - Local session state cleared on logout.
 
+## Verification resend semantics
+
+- Signup preparation is idempotent: an existing, unexpired pending code is left unchanged and is not emailed again automatically.
+- An explicit resend request is a distinct action: it must rotate the pending code and send the new code to the email address stored for that account. It must not report success without a provider send.
+- Verification must atomically consume the exact code hash that was checked. If a concurrent resend rotates the hash first, the older code must fail.
+- A resend rotation is compare-and-swap against the token hash observed by that request. Concurrent requests based on the same old hash cannot both rotate and send separate codes; the losing request must not report success.
+- A conditional insert and a partial unique index enforce at most one pending verification per user. When migrating existing data, retain the newest pending row and invalidate older duplicate pending codes.
+- Verification, resend rotation, and pending-code creation lock the account row first so verification cannot activate an account while a resend creates or rotates a code.
+- The verification screen exposes an explicit resend action for both signup and unverified-login entry paths. It calls the existing resend endpoint with the user ID, disables both auth actions while the request is in flight, clears any previously entered code after a successful resend, and shows success/error feedback.
+- Resend cooldown/rate-limit policy is still pending product/security definition; this concurrency protection is not a substitute for abuse controls.
+- The production Resend adapter maps connectivity/timeouts and provider HTTP 408/429/5xx responses to the email-provider unavailable contract (HTTP 503). Permanent 4xx and unexpected/parse failures remain internal errors (HTTP 500); provider details are not exposed to clients.
+- An email-provider outage during signup is exposed as the public problem code `EMAIL_DELIVERY_UNAVAILABLE` (HTTP 503); other unavailable dependencies retain the generic `SERVICE_UNAVAILABLE` code. This distinction is used only to select a safe recovery path and does not expose provider details.
+- When signup receives `EMAIL_DELIVERY_UNAVAILABLE`, the account and pending verification record have already been created. The signup screen explains this and offers sign-in with the submitted email prefilled. Login then uses the existing unverified-account redirect to reach the verification screen and its resend action. Generic service-unavailable errors do not display this recovery message.
+- Durable provider delivery (transactional outbox/retry) is separate follow-up work. A provider failure after token rotation can leave the newly persisted code unsent until the user retries.
+
 ## Requirements for V1
 
 - Server owns credential validation, account state, token creation, refresh rotation, and logout.

@@ -12,7 +12,7 @@ import AuthButton from '@/components/auth/AuthButton.vue'
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-const { isLoading } = storeToRefs(authStore)
+const { isLoading, isResendingVerification } = storeToRefs(authStore)
 const { t } = useI18n()
 const { translate } = useApiError()
 
@@ -25,6 +25,7 @@ const digits = reactive(['', '', '', '', '', ''])
 const inputRefs = ref<HTMLInputElement[]>([])
 
 const errorKey = ref<string | null>(null)
+const resendSuccess = ref(false)
 
 const handleInput = (index: number, event: Event) => {
   const input = event.target as HTMLInputElement
@@ -67,7 +68,24 @@ const handlePaste = (event: ClipboardEvent) => {
   inputRefs.value[focusIndex]?.focus()
 }
 
+const handleResendVerification = async () => {
+  if (!userId || isLoading.value || isResendingVerification.value) return
+
+  errorKey.value = null
+  resendSuccess.value = false
+
+  const result = await authStore.resendVerification(userId)
+  if (result.success) {
+    digits.forEach((_, index) => { digits[index] = '' })
+    resendSuccess.value = true
+  } else {
+    errorKey.value = result.error.i18n_key
+  }
+}
+
 const handleVerify = async () => {
+  if (isResendingVerification.value) return
+  resendSuccess.value = false
   const code = digits.join('')
   if (code.length < 6) {
     errorKey.value = 'auth.verify.incomplete'
@@ -126,7 +144,23 @@ const handleVerify = async () => {
         </div>
       </div>
 
-      <AuthButton :isLoading="isLoading">
+      <div v-if="resendSuccess" class="rounded-lg border border-emerald-900 bg-emerald-950 px-3 py-3 text-[13px] text-emerald-300">
+        {{ t('auth.verify.resendSuccess', { email: email || t('auth.verify.yourEmail') }) }}
+      </div>
+
+      <div v-if="userId" class="text-center text-sm">
+        <span class="text-tx-secondary">{{ t('auth.verify.didNotReceive') }} </span>
+        <button
+          type="button"
+          :disabled="isLoading || isResendingVerification"
+          @click="handleResendVerification"
+          class="font-semibold text-brand hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {{ isResendingVerification ? t('auth.verify.resending') : t('auth.verify.resend') }}
+        </button>
+      </div>
+
+      <AuthButton :isLoading="isLoading" :isDisabled="isResendingVerification">
         {{ isLoading ? t('auth.verify.submitting') : t('auth.verify.submit') }}
       </AuthButton>
     </form>
