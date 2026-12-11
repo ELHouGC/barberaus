@@ -120,6 +120,35 @@ Then apply migration `20261211160000_verification_recovery_outbox.sql` locally a
 
 No E2E result is claimed until these scenarios have been exercised against PostgreSQL and the actual client.
 
+### Operational inspection
+
+Use these queries when checking the local or deployed outbox:
+
+```sql
+SELECT
+    status,
+    COUNT(*) AS jobs,
+    MAX(attempt_count) AS highest_attempt_count,
+    MIN(created_at) AS oldest_job
+FROM verification_recovery_outbox
+GROUP BY status
+ORDER BY status;
+
+SELECT
+    id,
+    user_id,
+    status,
+    attempt_count,
+    available_at,
+    locked_until,
+    last_error
+FROM verification_recovery_outbox
+WHERE status <> 'completed'
+ORDER BY created_at;
+```
+
+A pending job is waiting for its `available_at` time. A processing job with an expired `locked_until` is eligible for reclaim. Repeated errors should be investigated before manually changing the row; the worker retries automatically and preserves the last error/attempt count.
+
 ## Explicit exclusions
 
 - Do not add resend cooldown/rate limits until product/security policy is defined.
