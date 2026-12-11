@@ -53,7 +53,7 @@ impl VerificationRecoveryOutbox for PostgresVerificationRecoveryOutbox {
             "#,
         )
         .bind(lease_token)
-        .bind(lease_seconds)
+        .bind(lease_seconds as f64)
         .fetch_optional(&self.pool)
         .await
         .map_err(super::db_err("verification_recovery.claim_next"))?;
@@ -101,7 +101,7 @@ impl VerificationRecoveryOutbox for PostgresVerificationRecoveryOutbox {
         )
         .bind(user_id)
         .bind(lease_token)
-        .bind(lease_seconds)
+        .bind(lease_seconds as f64)
         .fetch_optional(&self.pool)
         .await
         .map_err(super::db_err("verification_recovery.claim_for_user"))?;
