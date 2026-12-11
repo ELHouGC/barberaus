@@ -54,14 +54,13 @@ Command: `cd server && cargo test`
 
 The compiler also reported seven dead-code warnings (including the unused registered-at helper and currently unmounted follow-barber types/handler/application method and unused access/barber error variants) and one unused `validator` dependency warning. These are observations for later reference/cleanup, not additional work included in PR #6.
 
-### A1 resend verification — latest user verification before final recovery edits
+### A1 resend verification — latest user verification
 
-- The user ran `cd server && cargo test` on the resend/provider-mapping implementation: **49 passed, 0 failed**. This includes the five resend service tests and the three Resend-adapter error-classification tests.
-- The user ran `cd client && npm run build` on the resend-screen implementation: the location-settings plugin build and Vite production build succeeded (142 modules transformed).
-- The current branch subsequently added two HTTP problem-classification tests and the targeted signup recovery UI/error code. Those latest changes still need a fresh local `cargo test` and client build; the earlier successful run is not claimed for the current head.
-- The compiler still reported the existing seven dead-code warnings and unused `validator` dependency warning in the prior run.
-- Formatting is intentionally deferred to a later repository-wide pass; the current rustfmt differences are not a blocker for this PR.
-- The user confirmed that the new one-pending-code migration has been applied locally.
+- Latest user-run `cd server && cargo test`: **51 passed, 0 failed**, including the five resend service tests, three Resend-adapter error-classification tests, and two HTTP problem-classification tests.
+- Latest user-run `cd client && npm run build`: the location-settings plugin build, `vue-tsc -b`, and Vite production build succeeded; Vite transformed 142 modules.
+- The user confirmed that migration `20261210193000_one_pending_email_verification_per_user.sql` has been applied locally.
+- End-to-end resend and provider-failure flows remain deliberately deferred.
+- Formatting is intentionally deferred to a later repository-wide pass.
 
 ### Client
 
