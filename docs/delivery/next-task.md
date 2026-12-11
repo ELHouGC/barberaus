@@ -1,8 +1,8 @@
 # Next Task — Signup and Verification Recovery
 
-**Current branch:** `fix/a1-resend-verification`  
-**Current PR:** [PR #7 — Explicit email verification resend](https://github.com/ELHouGC/barberaus/pull/7)  
-**Status:** Backend resend, verification-screen resend, and a targeted signup recovery path for provider delivery outages are implemented. PR #7 remains open and unmerged.
+**Current branch:** `feat/verification-recovery-outbox`  
+**Current PR:** [PR #8 — Transactional verification recovery](https://github.com/ELHouGC/barberaus/pull/8) (draft, stacked on [PR #7](https://github.com/ELHouGC/barberaus/pull/7))  
+**Status:** PR #7 contains resend/signup-provider recovery. R1–R5 transactional verification/profile recovery is implemented on this branch. Neither PR has been merged.
 
 ## Completed resend slice
 
