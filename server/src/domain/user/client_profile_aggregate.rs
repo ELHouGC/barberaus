@@ -30,6 +30,10 @@ pub enum ClientProfileCommand {
     InitializeProfile {
         client_id: Uuid,
     },
+    /// Recovery command: succeeds without appending when already initialized.
+    EnsureProfileInitialized {
+        client_id: Uuid,
+    },
     UpdateAvatar {
         user_id: String,
         avatar_url: String,
@@ -75,6 +79,18 @@ impl Aggregate for ClientProfileAggregate {
                     self,
                 )
                 .await;
+            }
+            ClientProfileCommand::EnsureProfileInitialized { client_id } => {
+                if !self.is_initialized {
+                    sink.write(
+                        ClientProfileEvent::ClientProfileInitialized {
+                            client_id,
+                            created_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
             }
             ClientProfileCommand::UpdateAvatar {
                 avatar_url,
@@ -212,6 +228,35 @@ mod tests {
 
     use super::{ClientProfileAggregate, ClientProfileCommand};
     use crate::domain::user::events::ClientProfileEvent;
+
+    #[tokio::test]
+    async fn ensure_profile_initialized_is_idempotent() {
+        let client_id = Uuid::new_v4();
+        let aggregate_id = client_id.to_string();
+        let store = MemStore::<ClientProfileAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::EnsureProfileInitialized { client_id },
+        )
+        .await
+        .unwrap();
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::EnsureProfileInitialized { client_id },
+        )
+        .await
+        .unwrap();
+
+        let events = store.load_events(&aggregate_id).await.unwrap();
+        assert_eq!(events.len(), 1);
+        assert!(matches!(
+            &events[0].payload,
+            ClientProfileEvent::ClientProfileInitialized { client_id: found, .. }
+                if *found == client_id
+        ));
+    }
 
     #[tokio::test]
     async fn style_preference_command_appends_unique_resolved_styles() {
