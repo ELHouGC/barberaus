@@ -53,7 +53,11 @@ mod tests {
     use crate::{
         application::{
             auth_app::AuthApp,
-            ports::verification_recovery_outbox::VerificationRecoveryOutbox,
+            services::avatar_asset_cleanup::AvatarAssetCleanupService,
+            ports::{
+                avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+                verification_recovery_outbox::VerificationRecoveryOutbox,
+            },
             services::{
                 email_verification::{EmailSender, EmailVerificationService},
                 verification_recovery::VerificationRecoveryService,
@@ -67,6 +71,7 @@ mod tests {
             jwt::Claims,
             persistence::{
                 pg_auth_repository::PgUserAuthRepository,
+                pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
                 pg_email_verification_repository::PostgresEmailVerificationRepo,
                 pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
             },
@@ -121,20 +126,29 @@ mod tests {
             email_verification,
             Arc::clone(&verification_recovery),
         );
+        let cloudinary = Arc::new(crate::application::services::cloudinary_service::CloudinaryService::from_credentials(
+            "test-cloud".to_string(),
+            "test-key".to_string(),
+            "test-secret".to_string(),
+        ));
         let client_profile_app = Arc::new(crate::application::client_profile_app::ClientProfileApp::new(
             client_cqrs,
-            Arc::new(crate::application::services::cloudinary_service::CloudinaryService::from_credentials(
-                "test-cloud".to_string(),
-                "test-key".to_string(),
-                "test-secret".to_string(),
-            )),
+            Arc::clone(&cloudinary),
             client_view_repo,
+        ));
+        let avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox> =
+            Arc::new(PostgresAvatarAssetCleanupOutbox::new(db_pool.clone()));
+        let avatar_asset_cleanup = Arc::new(AvatarAssetCleanupService::new(
+            db_pool,
+            avatar_cleanup_outbox,
+            cloudinary,
         ));
 
         AppState {
             auth_app,
             client_profile_app,
             verification_recovery,
+            avatar_asset_cleanup,
             redis_pool,
             config: Config {
                 jwt_secret: "test-secret".to_string(),
