@@ -17,10 +17,42 @@ pub(crate) async fn open_location_settings<R: Runtime>(
     #[cfg(desktop)]
     {
         let _ = app;
+        Err("Opening device settings is only supported on mobile.".to_string())
+    }
+}
 
-        Err(
-            "Opening device settings is only supported on mobile."
-                .to_string(),
-        )
+#[command]
+pub(crate) async fn request_location_permission<R: Runtime>(
+    app: AppHandle<R>,
+) -> std::result::Result<bool, String> {
+    #[cfg(mobile)]
+    {
+        app.location_settings()
+            .request_location_permission()
+            .map_err(|error| error.to_string())
+    }
+
+    #[cfg(desktop)]
+    {
+        let _ = app;
+        Err("Location permissions are only available on mobile.".to_string())
+    }
+}
+
+#[command]
+pub(crate) async fn is_location_services_enabled<R: Runtime>(
+    app: AppHandle<R>,
+) -> std::result::Result<bool, String> {
+    #[cfg(mobile)]
+    {
+        app.location_settings()
+            .is_location_services_enabled()
+            .map_err(|error| error.to_string())
+    }
+
+    #[cfg(desktop)]
+    {
+        let _ = app;
+        Err("Location Services are only available on mobile.".to_string())
     }
 }
