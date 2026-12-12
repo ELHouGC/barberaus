@@ -11,8 +11,8 @@ use crate::{
             AvatarAssetCleanupJob, AvatarAssetCleanupOutbox,
         },
         services::cloudinary_service::CloudinaryService,
-    transport::dto::avatar_url::{AvatarPolicy, AvatarUrl},
     },
+    transport::dto::avatar_url::{AvatarPolicy, AvatarUrl},
 };
 
 const CLAIM_LEASE_SECONDS: i64 = 300;
