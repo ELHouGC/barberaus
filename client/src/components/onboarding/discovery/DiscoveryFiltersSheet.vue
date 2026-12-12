@@ -35,92 +35,14 @@
           @input="emit('update:manual-city', ($event.target as HTMLInputElement).value)"
           @keydown.enter="emit('apply-location')"
         />
-
-        <p class="text-xs leading-5 text-tx-muted">
-          Type at least 3 characters to search for a place. You don't need to enable location access.
-        </p>
-
-        <div
-          v-if="selectedLocationSuggestion"
-          class="rounded-xl border border-brand/30 bg-brand/5 p-3"
-        >
-          <span class="block text-[10px] font-bold uppercase tracking-[0.12em] text-brand">Selected area</span>
-          <span class="mt-1 block text-sm font-semibold text-tx-primary">
-            {{ suggestionTitle(selectedLocationSuggestion) }}
-          </span>
-          <span class="mt-1 block text-xs leading-5 text-tx-secondary">
-            {{ selectedLocationSuggestion.display_name }}
-          </span>
-          <button
-            type="button"
-            class="mt-2 text-xs font-semibold text-brand underline"
-            @click="emit('clear-location-selection')"
-          >
-            Choose a different result
-          </button>
-        </div>
-
-        <div
-          v-else-if="locationSearchStatus === 'searching'"
-          role="status"
-          class="rounded-xl border border-border-subtle bg-app-bg px-3 py-3 text-xs text-tx-secondary"
-        >
-          Searching places…
-        </div>
-
-        <div
-          v-else-if="locationSearchStatus === 'results' && locationSuggestions.length > 0"
-          class="overflow-hidden rounded-xl border border-border-subtle bg-app-bg"
-        >
-          <button
-            v-for="suggestion in locationSuggestions"
-            :key="`${suggestion.latitude}:${suggestion.longitude}`"
-            type="button"
-            class="block w-full border-b border-border-subtle px-3 py-3 text-left last:border-b-0 hover:bg-[#27272A]"
-            @click="emit('select-location', suggestion)"
-          >
-            <span class="block text-sm font-semibold text-tx-primary">
-              {{ suggestionTitle(suggestion) }}
-            </span>
-            <span class="mt-1 block text-xs leading-5 text-tx-secondary">
-              {{ suggestion.display_name }}
-            </span>
-          </button>
-        </div>
-
-        <p
-          v-else-if="locationSearchStatus === 'results'"
-          role="status"
-          class="rounded-xl border border-border-subtle bg-app-bg px-3 py-3 text-xs text-tx-secondary"
-        >
-          No matching places found. You can still use the text as a manual search area.
-        </p>
-
-        <p
-          v-else-if="locationSearchStatus === 'unavailable'"
-          role="alert"
-          class="rounded-xl border border-warning-border bg-warning-bg px-3 py-3 text-xs text-warning-text"
-        >
-          Place search is temporarily unavailable. You can still use the area as text.
-        </p>
-
-        <p
-          v-if="locationSearchStatus === 'searching' || locationSearchStatus === 'results' || selectedLocationSuggestion"
-          class="text-center text-[10px] text-tx-muted"
-        >
-          Search data ©
-          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline">
-            OpenStreetMap contributors
-          </a>
-        </p>
-
+        <p class="text-xs leading-5 text-tx-muted">This sets your search area manually. It does not determine GPS coordinates.</p>
         <button
           type="button"
           class="h-12 w-full rounded-xl bg-brand text-sm font-bold text-app-bg disabled:opacity-50"
           :disabled="!manualCity.trim()"
           @click="emit('apply-location')"
         >
-          {{ selectedLocationSuggestion ? 'Use selected area' : 'Use area manually' }}
+          Use this area
         </button>
       </div>
 
@@ -214,10 +136,6 @@
 
 <script setup lang="ts">
 import type { FilterSheet, SearchRadiusKm } from '@/types/discovery'
-import type {
-  LocationSearchStatus,
-  LocationSearchSuggestion,
-} from '@/transport/location.contracts'
 
 const props = defineProps<{
   activeSheet: Exclude<FilterSheet, null>
@@ -228,9 +146,6 @@ const props = defineProps<{
   draftServices: string[]
   draftAvailableOnly: boolean
   services: readonly string[]
-  locationSuggestions: LocationSearchSuggestion[]
-  locationSearchStatus: LocationSearchStatus
-  selectedLocationSuggestion: LocationSearchSuggestion | null
 }>()
 
 const emit = defineEmits<{
@@ -238,8 +153,6 @@ const emit = defineEmits<{
   (event: 'apply'): void
   (event: 'reset'): void
   (event: 'apply-location'): void
-  (event: 'select-location', suggestion: LocationSearchSuggestion): void
-  (event: 'clear-location-selection'): void
   (event: 'toggle-service', service: string): void
   (event: 'update:manual-city', value: string): void
   (event: 'update:draft-radius', value: SearchRadiusKm): void
@@ -249,14 +162,5 @@ const emit = defineEmits<{
 
 function includes(section: 'distance' | 'rating' | 'services' | 'availability') {
   return props.activeSheet === 'all' || props.activeSheet === section
-}
-
-function suggestionTitle(suggestion: LocationSearchSuggestion) {
-  return (
-    suggestion.name ||
-    suggestion.locality ||
-    suggestion.display_name.split(',')[0]?.trim() ||
-    suggestion.display_name
-  )
 }
 </script>
