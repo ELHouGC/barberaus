@@ -15,6 +15,7 @@ pub struct ClientProfileAggregate {
     pub client_id: Option<Uuid>,
     pub is_initialized: bool,
     pub avatar_url: Option<String>,
+    pub avatar_crop_coordinates: Option<CropCoordinates>,
     pub onboarding_completed: bool,
     pub city: Option<String>,
     pub search_radius_km: i32,
@@ -105,14 +106,21 @@ impl Aggregate for ClientProfileAggregate {
                     return Err(ClientDomainError::InvalidAvatarUrl);
                 }
 
-                sink.write(
-                    ClientProfileEvent::AvatarUpdated {
-                        avatar_url,
-                        crop_coordinates,
-                    },
-                    self,
-                )
-                .await;
+                // A client may retry after the event committed but its HTTP
+                // response was lost. Re-appending identical metadata would only
+                // create a duplicate historical event.
+                if self.avatar_url.as_deref() != Some(avatar_url.as_str())
+                    || self.avatar_crop_coordinates.as_ref() != Some(&crop_coordinates)
+                {
+                    sink.write(
+                        ClientProfileEvent::AvatarUpdated {
+                            avatar_url,
+                            crop_coordinates,
+                        },
+                        self,
+                    )
+                    .await;
+                }
             }
             ClientProfileCommand::RemoveAvatar => {
                 if !self.is_initialized {
@@ -189,11 +197,16 @@ impl Aggregate for ClientProfileAggregate {
                 self.client_id = Some(client_id);
                 self.is_initialized = true;
             }
-            ClientProfileEvent::AvatarUpdated { avatar_url, .. } => {
+            ClientProfileEvent::AvatarUpdated {
+                avatar_url,
+                crop_coordinates,
+            } => {
                 self.avatar_url = Some(avatar_url);
+                self.avatar_crop_coordinates = Some(crop_coordinates);
             }
             ClientProfileEvent::AvatarRemoved { .. } => {
                 self.avatar_url = None;
+                self.avatar_crop_coordinates = None;
             }
             ClientProfileEvent::StylePreferencesUpdated {
                 selected_styles, ..
