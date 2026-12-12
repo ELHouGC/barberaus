@@ -220,12 +220,15 @@ async function loadCollections(): Promise<void> {
       return
     }
 
+    const firstCollection = collections.value[0]
+    if (!firstCollection) return
+
     const currentIsActive = collections.value.some(
       (collection) => collection.collection_key === activeCategory.value,
     )
     const category = currentIsActive
       ? activeCategory.value
-      : collections.value[0].collection_key
+      : firstCollection.collection_key
 
     if (!currentIsActive) {
       onboardingStore.setStyleCategory(category)
