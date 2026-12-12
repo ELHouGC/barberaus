@@ -34,16 +34,24 @@ class LocationSettingsPlugin: Plugin, CLLocationManagerDelegate {
         DispatchQueue.main.async {
             let status = self.locationManager.authorizationStatus
 
+            // iOS reports .denied when the device-wide Location Services
+            // switch is off. In that state iOS can't present the app-specific
+            // authorization sheet until the user enables the global switch.
+            guard CLLocationManager.locationServicesEnabled() else {
+                invoke.resolve("services-disabled")
+                return
+            }
+
             switch status {
             case .notDetermined:
                 self.pendingPermissionInvokes.append(invoke)
                 self.locationManager.requestWhenInUseAuthorization()
             case .authorizedAlways, .authorizedWhenInUse:
-                invoke.resolve(true)
+                invoke.resolve("granted")
             case .denied, .restricted:
-                invoke.resolve(false)
+                invoke.resolve("denied")
             @unknown default:
-                invoke.resolve(false)
+                invoke.resolve("denied")
             }
         }
     }
