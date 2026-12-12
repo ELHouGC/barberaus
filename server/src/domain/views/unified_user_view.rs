@@ -205,11 +205,12 @@ mod tests {
 
     #[test]
     fn avatar_removed_projection_clears_the_saved_avatar() {
+        let asset_id = Uuid::new_v4();
         let mut view = UnifiedUserView {
             client_profile: Some(ClientProfileViewSection {
                 is_initialized: true,
                 avatar: Some(crate::domain::views::unified_user_view::ClientProfileAvatar {
-                    asset_id: Uuid::new_v4(),
+                    asset_id,
                     avatar_url: Some("https://res.cloudinary.com/test/image/upload/avatar.jpg".to_string()),
                     crop_cordinate: Default::default(),
                 }),
@@ -217,10 +218,7 @@ mod tests {
             }),
             ..Default::default()
         };
-        let asset_id = Uuid::new_v4();
         let removed_at = Utc::now();
-        let mut view = view;
-        view.client_profile.as_mut().unwrap().avatar.as_mut().unwrap().asset_id = asset_id;
         let event = EventEnvelope::<ClientProfileAggregate> {
             aggregate_id: Uuid::new_v4().to_string(),
             sequence: 2,

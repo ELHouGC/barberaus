@@ -133,6 +133,8 @@ pub struct FollowBarberRequest {
 
 #[cfg(test)]
 mod style_preference_tests {
+    use uuid::Uuid;
+
     use super::{
         ClientProfileResponse, StylePreferencesResponse, UpdateStylePreferencesRequest,
     };
