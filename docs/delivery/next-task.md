@@ -1,8 +1,9 @@
-# Next Task — Signup and Verification Recovery
+# Delivery Handoff — Verification Recovery and Profile Lifecycle
 
-**Current branch:** `feat/verification-recovery-outbox`  
-**Current PR:** [PR #8 — Transactional verification recovery](https://github.com/ELHouGC/barberaus/pull/8) (draft, stacked on [PR #7](https://github.com/ELHouGC/barberaus/pull/7))  
-**Status:** PR #7 contains resend/signup-provider recovery. R1–R5 transactional verification/profile recovery is implemented on this branch. Neither PR has been merged.
+**Current branch:** `feat/a2-avatar-lifecycle`  
+**Working base:** `feat/verification-recovery-outbox`  
+**Current review chain:** [PR #7](https://github.com/ELHouGC/barberaus/pull/7) merged; [PR #8](https://github.com/ELHouGC/barberaus/pull/8) remains open/draft; A2 is being prepared as the next stacked change.  
+**Current task:** A2 — finish persisted avatar re-crop, removal, upload/save retry, and skip-state correctness.
 
 ## Completed resend slice
 
@@ -18,12 +19,13 @@
 
 ## Verification record
 
-- Latest user-run `cd server && cargo test`: **51 passed, 0 failed**. This includes the two HTTP problem-classification tests for email-provider versus generic dependency outages.
-- Latest user-run `cd client && npm run build`: location-settings plugin build, `vue-tsc -b`, and Vite production build all succeeded (142 modules transformed).
-- The user confirmed applying migration `20261210193000_one_pending_email_verification_per_user.sql` locally.
-- End-to-end resend and provider-failure verification is intentionally deferred until later, as requested.
+- User-run `cd server && cargo test` on the R1–R5 branch: **54 passed, 0 failed, 0 ignored**.
+- User-run `cd client && npm run build` on the R1–R5 branch: location-settings plugin build, `vue-tsc -b`, and Vite production build succeeded (144 modules transformed).
+- The user confirmed applying `20261210193000_one_pending_email_verification_per_user.sql` and `20261211160000_verification_recovery_outbox.sql` locally.
+- A controlled one-time failure after `EmailVerified` was persisted caused attempt 1 to retry after two seconds. The worker completed on attempt 2; the outbox row is `completed`; both `EmailVerified` and `ClientProfileInitialized` exist exactly once; both required `user_views` properties read `true`.
+- Worker restart, expired-lease reclamation, concurrent claims, projection-fault replay, and client pending-screen E2E are deliberately deferred to the final E2E verification pass.
 - Repository formatting remains deferred to the planned formatting pass.
-- Do not merge PR #7 without explicit approval.
+- PR #7 is merged. PR #8 remains open/draft and unmerged.
 
 ## Signup and verification failure matrix — source inspection
 
@@ -55,8 +57,8 @@ The previous blanket mapping of every Resend SDK error to `AppError::Internal` c
 ## R1–R5 — Transactional verification recovery
 
 **Implementation branch:** `feat/verification-recovery-outbox`  
-**Base:** `fix/a1-resend-verification` (stacked after PR #7)  
-**Status:** R1–R5 implementation is committed on this branch. The user has not yet run the latest server tests, client build, or the new database migration.
+**Base:** `fix/a1-resend-verification` (merged to main through PR #7)  
+**Status:** Server tests, frontend production build, outbox migration, and the injected failure/retry scenario are verified locally by the user. Remaining worker lifecycle and full client E2E scenarios are deferred to the final E2E pass.
 
 ### R1 — Atomic activation and outbox insert
 
@@ -95,30 +97,17 @@ The previous blanket mapping of every Resend SDK error to `AppError::Internal` c
 - The screen polls profile state every five seconds, offers a manual retry, and returns to onboarding/feed only when the persisted profile becomes ready.
 - The English and French copy clarifies that the recovery request is saved on the server and can continue after the app is closed.
 
-### Verification still required
+### Remaining E2E verification — deferred by product owner
 
-The GitHub connector can write and inspect repository files but cannot execute the project's Windows toolchain or PostgreSQL migration in the user's environment. Do not claim a build or database integration test from source inspection alone.
+The following checks are intentionally postponed until the final E2E pass:
+1. Worker restart with a pending job.
+2. Reclaiming a genuinely expired processing lease.
+3. Two live worker instances claiming concurrently.
+4. Projection-persistence failure followed by QueryReplay repair.
+5. Client /profile-recovery automatically transitioning when the projection becomes ready.
+6. Complete verification → profile recovery → onboarding flow on Android and browser as applicable.
 
-Run on the implementation branch:
-
-```powershell
-cd server
-cargo test
-
-cd ../client
-npm run build
-```
-
-Then apply migration `20261211160000_verification_recovery_outbox.sql` locally and exercise:
-1. Normal verification through the immediate fast path.
-2. A forced failure after the activation/outbox commit; verify login can proceed and the worker completes the job.
-3. Restart the server while a job is pending or leased; confirm it is reclaimed and completed.
-4. A failure after `EmailVerified` append and after `ClientProfileInitialized` append; confirm retries do not duplicate events.
-5. A failed projection update followed by replay; confirm `user_views` contains both required sections.
-6. Two worker instances claiming jobs concurrently; confirm one lease owner per job.
-7. The client pending screen transitioning automatically to onboarding/feed after the profile view becomes ready.
-
-No E2E result is claimed until these scenarios have been exercised against PostgreSQL and the actual client.
+The previously executed injected failure after EmailVerified is the one verified real-PostgreSQL recovery case. Do not present the deferred cases as passed.
 
 ### Operational inspection
 
@@ -156,3 +145,45 @@ A pending job is waiting for its `available_at` time. A processing job with an e
 - Do not change existing CQRS events or aggregate semantics without an explicit design decision.
 - No GitHub Actions workflow by default.
 - No PR merge without explicit approval.
+
+
+## A2 — Profile restore and avatar lifecycle
+
+**Implementation branch:** `feat/a2-avatar-lifecycle`  
+**Base:** `feat/verification-recovery-outbox`  
+**Status:** Implementation in progress; local Cargo/npm verification is still required.
+
+### Existing baseline
+
+- Authenticated profile GET and startup/login/verification restoration already exist.
+- Profile responses include avatar source URL and crop coordinates.
+- The frontend previously restored the original source URL without applying saved crop metadata to its display URL.
+
+### A2 changes on this branch
+
+- Preserve separate fields for the original Cloudinary source asset URL and the crop-transformed display URL.
+- Render the saved crop from the persisted crop rectangle using a Cloudinary `c_crop` delivery transformation.
+- Re-crop an existing asset from its original URL and persist the new crop metadata without re-uploading the image.
+- Add `AvatarRemoved` to the client-profile event stream, `RemoveAvatar` to the aggregate command, and a projection handler that clears the avatar.
+- Expose authenticated `DELETE /api/v1/client/avatar`.
+- Make upload/save/removal failures retryable. If Cloudinary has returned a successful asset URL but saving profile metadata fails, retry only the metadata write and reuse that URL.
+- Skipping the avatar step discards unsaved edits without deleting an already-persisted avatar from local profile state.
+- Add aggregate/projection and unauthenticated-delete route tests.
+
+### A2 boundary
+
+Avatar removal currently removes the reference from the Barberaus aggregate and profile projection. It does **not** destroy the remote Cloudinary asset. A durable provider-side deletion/cleanup policy remains a separate decision; do not claim remote object deletion.
+
+### A2 local checks
+
+Run on the A2 branch:
+
+```powershell
+cd server
+cargo test
+
+cd ../client
+npm run build
+```
+
+The final E2E pass should cover first upload, profile reload/crop rendering, re-cropping without a second upload, removal persistence, failed metadata-save retry, failed removal retry, and skip preserving an existing saved avatar.
