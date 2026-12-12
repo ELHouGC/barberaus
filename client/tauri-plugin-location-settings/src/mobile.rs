@@ -37,7 +37,7 @@ impl<R: Runtime> LocationSettings<R> {
 
     /// Requests the operating-system location permission without checking
     /// whether device-wide Location Services are enabled.
-    pub fn request_location_permission(&self) -> crate::Result<bool> {
+    pub fn request_location_permission(&self) -> crate::Result<String> {
         self.0
             .run_mobile_plugin("requestLocationPermission", ())
             .map_err(Into::into)
