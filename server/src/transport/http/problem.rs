@@ -84,6 +84,11 @@ fn classify(err: &AppError) -> Spec {
                 "ACCOUNT_ALREADY_VERIFIED",
                 "Account already verified",
             ),
+            ConflictKind::AvatarAssetPendingDeletion => spec(
+                S::CONFLICT,
+                "AVATAR_ASSET_PENDING_DELETION",
+                "Avatar asset is no longer available",
+            ),
         },
         AppError::ConcurrentModification => spec(
             S::CONFLICT,
