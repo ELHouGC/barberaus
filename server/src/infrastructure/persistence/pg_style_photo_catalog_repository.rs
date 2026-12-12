@@ -98,6 +98,7 @@ impl StylePhotoCatalogRepository for PostgresStylePhotoCatalogRepository {
                 photo.image_url,
                 photo.alt_text,
                 membership.sort_order
+            HAVING COUNT(DISTINCT tag.tag_key) > 0
             ORDER BY membership.sort_order, photo.photo_id
             "#,
         )
@@ -154,6 +155,7 @@ impl StylePhotoCatalogRepository for PostgresStylePhotoCatalogRepository {
                 WHERE membership.photo_id = photo.photo_id
             )
             GROUP BY photo.photo_id
+            HAVING COUNT(DISTINCT tag.tag_key) > 0
             "#,
         )
         .bind(photo_ids)
