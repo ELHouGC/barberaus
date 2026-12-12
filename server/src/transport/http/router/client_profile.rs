@@ -135,13 +135,14 @@ mod tests {
             client_cqrs,
             Arc::clone(&cloudinary),
             client_view_repo,
+            avatar_cleanup_outbox,
         ));
         let avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox> =
             Arc::new(PostgresAvatarAssetCleanupOutbox::new(db_pool.clone()));
         let avatar_asset_cleanup = Arc::new(AvatarAssetCleanupService::new(
             db_pool,
-            avatar_cleanup_outbox,
-            cloudinary,
+            Arc::clone(&avatar_cleanup_outbox),
+            cloudinary.clone(),
         ));
 
         AppState {
