@@ -305,21 +305,27 @@ mod tests {
         )
         .await
         .unwrap();
-        cqrs.execute(
-            &aggregate_id,
-            ClientProfileCommand::UpdateAvatar {
-                user_id: aggregate_id.clone(),
-                avatar_url: "https://res.cloudinary.com/test/image/upload/v1/clients/avatar.jpg".to_string(),
-                crop_coordinates: crate::domain::user::value_objects::CropCoordinates {
-                    x: 0,
-                    y: 0,
-                    width: 100,
-                    height: 100,
+        let avatar_url =
+            "https://res.cloudinary.com/test/image/upload/v1/clients/avatar.jpg".to_string();
+        let crop_coordinates = crate::domain::user::value_objects::CropCoordinates {
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 100,
+        };
+
+        for _ in 0..2 {
+            cqrs.execute(
+                &aggregate_id,
+                ClientProfileCommand::UpdateAvatar {
+                    user_id: aggregate_id.clone(),
+                    avatar_url: avatar_url.clone(),
+                    crop_coordinates: crop_coordinates.clone(),
                 },
-            },
-        )
-        .await
-        .unwrap();
+            )
+            .await
+            .unwrap();
+        }
 
         cqrs.execute(&aggregate_id, ClientProfileCommand::RemoveAvatar)
             .await
