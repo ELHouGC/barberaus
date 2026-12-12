@@ -165,8 +165,9 @@ A pending job is waiting for its `available_at` time. A processing job with an e
 - Render the saved crop from the persisted crop rectangle using a Cloudinary `c_crop` delivery transformation.
 - Re-crop an existing asset from its original URL and persist the new crop metadata without re-uploading the image. Identical avatar URL/crop updates are idempotent in the aggregate, so a retry after an uncertain HTTP response does not append a duplicate event.
 - Add `AvatarRemoved` to the client-profile event stream, `RemoveAvatar` to the aggregate command, and a projection handler that clears the avatar.
+- When `UpdateAvatar` replaces a different source URL, the new `AvatarUpdated` event includes the old URL as an optional backwards-compatible `previous_avatar_url`; the database trigger schedules that detached old asset. Initial upload, same-asset crop change, and same-value retry do not create an unnecessary cleanup job.
 - Expose authenticated `DELETE /api/v1/client/avatar`.
-- Add migration `20261212143000_avatar_asset_cleanup_outbox.sql`. An `AFTER INSERT` trigger on `events` creates the cleanup job in the same PostgreSQL transaction as `AvatarRemoved`, so a crash after the event commit cannot lose the deletion request.
+- Add migration `20261212143000_avatar_asset_cleanup_outbox.sql`. An `AFTER INSERT` trigger on `events` creates the cleanup job in the same PostgreSQL transaction as `AvatarRemoved` or an `AvatarUpdated` replacement carrying `previous_avatar_url`, so a crash after the event commit cannot lose the deletion request. Initial uploads and crop-only changes do not enqueue cleanup.
 - Add an independent backend cleanup worker started at server boot. It leases jobs with `FOR UPDATE SKIP LOCKED`, retries provider failures with exponential backoff capped at 15 minutes, and reclaims expired leases after restart.
 - Sign Cloudinary's server-side `image/destroy` Upload API request from the backend secret; include `invalidate=true` to request CDN invalidation. The API secret remains server-side.
 - Derive the public ID only from the original owner-scoped URL after re-validating the cloud name, resource type, delivery type and owner folder. Never accept a client-supplied public ID.
@@ -194,7 +195,7 @@ npm run build
 
 Apply migration `20261212143000_avatar_asset_cleanup_outbox.sql` on the A2 branch before starting the updated backend.
 
-The final E2E pass should cover first upload, profile reload/crop rendering, re-cropping without a second upload, removal persistence, transactional outbox row creation from `AvatarRemoved`, backend Cloudinary destroy success, provider failure/retry, worker restart/expired-lease reclamation, duplicate delivery/not-found idempotency, reattaching the same asset before cleanup, failed metadata-save retry, failed removal retry, and skip preserving an existing saved avatar. Cloudinary test credentials must point at a disposable test cloud or isolated test folder.
+The final E2E pass should cover first upload, profile reload/crop rendering, re-cropping without a second upload, removal and replacement persistence, transactional outbox row creation from `AvatarRemoved` and replacement `AvatarUpdated` events, backend Cloudinary destroy success, provider failure/retry, worker restart/expired-lease reclamation, duplicate delivery/not-found idempotency, reattaching the same asset before cleanup, failed metadata-save retry, failed removal retry, and skip preserving an existing saved avatar. Cloudinary test credentials must point at a disposable test cloud or isolated test folder.
 
 ### Avatar cleanup operational inspection
 
