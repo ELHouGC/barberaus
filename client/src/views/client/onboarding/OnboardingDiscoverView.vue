@@ -17,6 +17,8 @@
         :location-status="locationStatus"
         :suggested-location="suggestedLocation"
         :location-search-suggestions="locationSearchSuggestions"
+        :location-search-status="locationSearchStatus"
+        :selected-location-suggestion="selectedLocationSuggestion"
         @update:query="handleManualCityChange"
         @change-area="beginLocationChange"
         @detect-location="detectLocation"
