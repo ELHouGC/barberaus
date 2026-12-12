@@ -1,10 +1,15 @@
 # Delivery Handoff — BarberOS Onboarding
 
-**Current branch:** `feat/mobile-startup-loading-screen`  
-**Base:** `main` (A1 PR #8 and A2 PR #9 are merged)  
-**Current PR:** [PR #12 — Native Android startup splash and WebView loading fallback](https://github.com/ELHouGC/barberaus/pull/12), open as draft.  
-**Current task:** Add the Android platform-native launch splash, then hand off to a branded WebView loading shell while session/profile restoration completes.
-**Latest confirmed local checks:** User confirmed `cargo check` and `npm run build` on the final A2 branch. Those checks have not yet been run for the current A3 branch.
+**Current branch:** `feat/location-search-suggestions`  
+**Base:** `main` at `09600e46b503169cc342e71487e43762eca6033d` (PR #13 merged)  
+**Current PR:** [PR #15 — Manual location suggestions with country hint](https://github.com/ELHouGC/barberaus/pull/15), open for review.  
+**Current task:** Add manual place autocomplete for users who decline geolocation, using the same configured local Nominatim instance. Use trusted network country as an optional initial search hint, without preventing global search.  
+**Current implementation shape:** Authenticated `POST /api/v1/me/location/search`; debounced UI in the existing Choose your area sheet; explicit selection and confirmation; free-text fallback remains coordinate-free. Network country comes only from trusted Cloudflare `CF-IPCountry` when explicitly enabled by server configuration.  
+**Scope exclusions:** No location/radius persistence (A4.2), no real barber suggestions, no barber self-onboarding, no shop features, no UI redesign beyond the existing search sheet.  
+**Verification status:** Implementation is committed on PR #15. Cargo tests, Cargo check, frontend type-check/build, and Android E2E have not yet been run for this change.  
+**Production coverage note:** Current local Nominatim import is Algeria-only. Country detection does not add worldwide map data; a global dataset/deployment/update strategy is a separate production infrastructure decision.  
+**Review rule:** Open a focused PR; do not merge without explicit product-owner approval.
+
 
 ## Completed resend slice
 

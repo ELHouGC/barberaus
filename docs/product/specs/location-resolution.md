@@ -4,9 +4,14 @@
 
 ## User outcome
 
-After the client explicitly requests device location, Barberaus resolves the coordinates through its configured, self-hosted Nominatim service. The application presents a human-readable area and requires the user to confirm it before using it as the current onboarding search area.
+A client can set their search area in either of two ways:
 
-## Request and response
+1. Request device location, have Barberaus reverse-resolve it through the configured self-hosted Nominatim service, then explicitly confirm the suggested area.
+2. Decline device location access, type a city or area, receive matching place suggestions, select one, and explicitly confirm it.
+
+The manual search path does not request location permission. A free-text fallback remains available when the user does not select a geocoded result.
+
+## Reverse request and response
 
 Authenticated endpoint:
 
@@ -30,20 +35,57 @@ Successful response data contains:
 - `region`: state or region.
 - `country` and `country_code`.
 
-A missing result is returned as `LOCATION_NOT_FOUND`. Missing configuration, timeout, or upstream failure is returned as `SERVICE_UNAVAILABLE`; raw upstream details are not exposed to the client.
+A missing reverse result is returned as `LOCATION_NOT_FOUND`. Missing configuration, timeout, or upstream failure is returned as `SERVICE_UNAVAILABLE`; raw upstream details are not exposed to the client.
 
-## Runtime configuration
+## Text-search request and response
 
-Set `NOMINATIM_BASE_URL` in the Rust API environment. For the API running on the host while Nominatim runs in the Compose container, use `http://127.0.0.1:8081`. For an API running inside the same Compose network, use `http://nominatim:8080`.
+Authenticated endpoint:
 
-The application must not call the public Nominatim service directly. Coordinates are sent to the configured local Nominatim service from the authenticated POST request. The Rust API does not write them to its own application logs or database; because Nominatim receives latitude/longitude as query parameters, its HTTP access logs may contain them and must follow the same access and retention controls as other location data.
+`POST /api/v1/me/location/search`
+
+Request body:
+
+```json
+{
+  "query": "Bab El Oued, Algiers"
+}
+```
+
+- The query is trimmed and must contain 3–100 characters.
+- The client waits 400 ms after typing stops before requesting suggestions.
+- The backend uses the configured local Nominatim `/search` endpoint with `format=jsonv2`, `addressdetails=1`, and a maximum of five results.
+- Results contain an optional place name, display name, WGS84 centroid coordinates, locality, district, region, country, and country code.
+- Results without a usable display name or finite in-range coordinates are discarded.
+- A successful search with no matches returns an empty array, not a not-found error.
+- The search is not restricted to Algeria in application code. Its available geographic coverage is determined by the data imported into the configured Nominatim instance.
+
+## Network-country hint
+
+The API can use the Cloudflare `CF-IPCountry` header as an initial country hint when the service is deployed behind Cloudflare.
+
+- It is disabled by default. Enable it with `TRUST_CLOUDFLARE_IP_COUNTRY=true` only when the API origin is protected so requests cannot bypass Cloudflare and forge the header.
+- The header is normalized as a two-letter ISO 3166-1 alpha-2 code. Unknown (`XX`), Tor (`T1`), malformed, or absent values are ignored.
+- The backend first asks Nominatim for matches restricted to that country. If there are no matches, it retries the query without a country restriction. This provides a useful local-first default without making an international search impossible.
+- Nominatim's `countrycodes` parameter is a hard result filter, not a soft ranking preference. The unrestricted fallback is therefore intentional.
+- This is an IP/network-derived estimate only. It is a search optimization hint, never a substitute for user confirmation, device GPS, or a source of exact coordinates.
+- When the API is not behind Cloudflare, leave this setting disabled. A different trusted edge country signal or a server-side GeoIP database can be added when the production ingress is selected; do not trust arbitrary client-supplied country codes.
 
 ## Confirmation and boundaries
 
-- GPS coordinates are requested only after the user taps the location action.
+- GPS coordinates are requested only after the user taps the device-location action.
 - A reverse-geocoded result is only a suggestion until the user taps **Use this area**.
-- On confirmation, the current onboarding store receives the selected display locality and coordinates.
-- Manual city entry remains text-only and clears coordinates; it is not silently geocoded.
+- Text search does not request device location permission.
+- A text-search result is only a suggestion until the user selects it and taps **Use selected area**. The selected place's returned centroid coordinates and a concise place label are then placed in the transient onboarding store.
+- If the user uses the free-text fallback without selecting a result, the text is stored in the transient onboarding city field and any previous coordinates are cleared. Do not invent coordinates for an un-geocoded string.
+- Search suggestions are protected by authentication, debounced on the client, limited to five results, and stale responses must not overwrite results for newer input.
 - The current city, coordinates, and radius remain transient Pinia state in A4.1. Durable profile storage and restoration belong to A4.2.
 - Barber suggestions still use the existing demo data in this slice. Real barber suggestions and persisted follow state are later A4 work.
-- The UI displays OpenStreetMap contributor attribution when showing the resolved result.
+- The UI displays OpenStreetMap contributor attribution when showing reverse-geocoded or text-search results.
+
+## Runtime configuration and global coverage
+
+Set `NOMINATIM_BASE_URL` in the Rust API environment. For the API running on the host while Nominatim runs in the Compose container, use `http://127.0.0.1:8081`. For an API running inside the same Compose network, use `http://nominatim:8080`.
+
+The application calls only the configured self-hosted Nominatim instance. The current development Nominatim import is Algeria-only; adding country detection does not make other countries searchable. Whole-world production coverage requires an explicit Nominatim data/deployment strategy (planet import or appropriately maintained regional instances), sufficient storage/compute, and an update process. This is infrastructure scope, not part of the autocomplete UI slice.
+
+Because Nominatim receives reverse coordinates and text-search query strings, its HTTP access logs may contain this input and must follow the same access and retention controls as other location data. The API does not persist these request values in Barberaus application data.

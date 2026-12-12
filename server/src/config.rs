@@ -18,6 +18,8 @@ pub struct Config {
     pub jwt_secret: String,
     pub environment: AppEnvironment,
     pub nominatim_base_url: Option<String>,
+    /// Trust CF-IPCountry only when requests are guaranteed to pass through Cloudflare.
+    pub trust_cloudflare_ip_country: bool,
 }
 
 impl Config {
@@ -39,10 +41,15 @@ impl Config {
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty());
 
+        let trust_cloudflare_ip_country = std::env::var("TRUST_CLOUDFLARE_IP_COUNTRY")
+            .map(|value| value.trim().eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+
         Self {
             jwt_secret,
             environment: AppEnvironment::from_env(),
             nominatim_base_url,
+            trust_cloudflare_ip_country,
         }
     }
 }

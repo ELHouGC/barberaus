@@ -1,8 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    application::error::{AppError, Violation},
-    application::ports::location_resolver::ResolvedLocation,
+    application::{
+        error::{AppError, Violation},
+        ports::location_resolver::{LocationSuggestion, ResolvedLocation},
+    },
 };
 
 #[derive(Debug, Deserialize)]
@@ -31,6 +33,28 @@ impl ReverseLocationRequest {
     }
 }
 
+#[derive(Debug, Deserialize)]
+pub struct SearchLocationRequest {
+    pub query: String,
+}
+
+impl SearchLocationRequest {
+    pub fn validate(mut self) -> Result<Self, AppError> {
+        let query = self.query.trim();
+        let query_length = query.chars().count();
+
+        if !(3..=100).contains(&query_length) {
+            return Err(AppError::Validation(vec![Violation {
+                pointer: "/query".to_string(),
+                key: "validation.invalid_location_query",
+            }]));
+        }
+
+        self.query = query.to_string();
+        Ok(self)
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct ReverseLocationResponse {
     pub display_name: String,
@@ -45,6 +69,35 @@ impl From<ResolvedLocation> for ReverseLocationResponse {
     fn from(location: ResolvedLocation) -> Self {
         Self {
             display_name: location.display_name,
+            locality: location.locality,
+            district: location.district,
+            region: location.region,
+            country: location.country,
+            country_code: location.country_code,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct LocationSearchSuggestionResponse {
+    pub name: Option<String>,
+    pub display_name: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub locality: Option<String>,
+    pub district: Option<String>,
+    pub region: Option<String>,
+    pub country: Option<String>,
+    pub country_code: Option<String>,
+}
+
+impl From<LocationSuggestion> for LocationSearchSuggestionResponse {
+    fn from(location: LocationSuggestion) -> Self {
+        Self {
+            name: location.name,
+            display_name: location.display_name,
+            latitude: location.latitude,
+            longitude: location.longitude,
             locality: location.locality,
             district: location.district,
             region: location.region,
@@ -100,5 +153,31 @@ mod tests {
         }
         .validate()
         .is_err());
+    }
+
+    #[test]
+    fn trims_valid_location_search_queries() {
+        let request = SearchLocationRequest {
+            query: "  Algiers  ".to_string(),
+        }
+        .validate()
+        .unwrap();
+
+        assert_eq!(request.query, "Algiers");
+    }
+
+    #[test]
+    fn rejects_location_search_queries_outside_length_bounds() {
+        let too_long = "a".repeat(101);
+
+        for query in ["", "  ", "Al", too_long.as_str()] {
+            assert!(
+                SearchLocationRequest {
+                    query: query.to_string(),
+                }
+                .validate()
+                .is_err()
+            );
+        }
     }
 }

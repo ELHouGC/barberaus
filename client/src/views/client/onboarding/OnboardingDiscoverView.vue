@@ -93,17 +93,22 @@
         :active-sheet="activeSheet"
         :title="activeSheetTitle"
         :manual-city="manualCity"
+        :location-suggestions="locationSearchSuggestions"
+        :location-search-status="locationSearchStatus"
+        :selected-location-suggestion="selectedLocationSuggestion"
         :draft-radius="draftFilters.draftRadius.value"
         :draft-min-rating="draftFilters.draftMinRating.value"
         :draft-services="draftFilters.draftServices.value"
         :draft-available-only="draftFilters.draftAvailableOnly.value"
         :services="availableServices"
-        @close="closeFilter"
+        @close="handleCloseFilter"
         @apply="applyFilters"
         @reset="resetFilters"
         @apply-location="handleManualLocationApply"
+        @select-location="selectLocationSuggestion"
+        @clear-location-selection="clearSelectedLocationSuggestion"
         @toggle-service="toggleDraftService"
-        @update:manual-city="manualCity = $event"
+        @update:manual-city="handleManualCityChange"
         @update:draft-radius="draftFilters.draftRadius.value = $event"
         @update:draft-min-rating="draftFilters.draftMinRating.value = $event"
         @update:draft-available-only="draftFilters.draftAvailableOnly.value = $event"
@@ -134,7 +139,11 @@ import { useBarberFilters, availableServices } from '@/composables/discovery/use
 import { demoBarbers } from '@/data/demoBarbers'
 import { getCurrentDeviceLocation } from '@/composables/useLocation'
 import { locationApi } from '@/transport/location.api'
-import type { ReverseLocationResponse } from '@/transport/location.contracts'
+import type {
+  LocationSearchSuggestion,
+  LocationSearchStatus,
+  ReverseLocationResponse,
+} from '@/transport/location.contracts'
 import { openLocationSettings } from 'tauri-plugin-location-settings-api'
 import { useOnboardingStore } from '@/stores/onboarding.store'
 import type { DemoBarber, LocationStatus } from '@/types/discovery'
@@ -165,6 +174,11 @@ const locationServicesDialogOpen = ref(false)
 const locationStatus = ref<LocationStatus>('idle')
 const suggestedLocation = ref<ReverseLocationResponse | null>(null)
 const pendingCoordinates = ref<{ latitude: number; longitude: number } | null>(null)
+const locationSearchSuggestions = ref<LocationSearchSuggestion[]>([])
+const locationSearchStatus = ref<LocationSearchStatus>('idle')
+const selectedLocationSuggestion = ref<LocationSearchSuggestion | null>(null)
+let locationSearchTimeout: ReturnType<typeof setTimeout> | undefined
+let locationSearchRequestId = 0
 const isOpeningLocationSettings = ref(false)
 const locationSettingsError = ref<string | null>(null)
 const selectedBarber = ref<DemoBarber | null>(null)
@@ -179,6 +193,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', handleVisibilityChange)
+  if (locationSearchTimeout) clearTimeout(locationSearchTimeout)
+  locationSearchRequestId += 1
   if (toastTimeout) clearTimeout(toastTimeout)
 })
 
@@ -256,8 +272,108 @@ function handleVisibilityChange() {
   if (locationStatus.value === 'disabled') void detectLocation()
 }
 
+function handleManualCityChange(value: string) {
+  manualCity.value = value
+  selectedLocationSuggestion.value = null
+  locationSearchSuggestions.value = []
+  locationSearchStatus.value = 'idle'
+
+  if (locationSearchTimeout) clearTimeout(locationSearchTimeout)
+
+  // Invalidate an in-flight request immediately so stale results cannot
+  // replace suggestions for the user's newer input.
+  const requestId = ++locationSearchRequestId
+  const query = value.trim()
+
+  if (query.length < 3) {
+    locationSearchStatus.value = 'idle'
+    return
+  }
+
+  locationSearchTimeout = setTimeout(() => {
+    void searchLocationSuggestions(query, requestId)
+  }, 400)
+}
+
+async function searchLocationSuggestions(query: string, requestId: number) {
+  locationSearchStatus.value = 'searching'
+
+  try {
+    const response = await locationApi.search({ query })
+
+    if (
+      requestId !== locationSearchRequestId ||
+      manualCity.value.trim() !== query
+    ) {
+      return
+    }
+
+    if (!response.success) {
+      locationSearchSuggestions.value = []
+      locationSearchStatus.value = 'unavailable'
+      return
+    }
+
+    locationSearchSuggestions.value = response.data
+    locationSearchStatus.value = 'results'
+  } catch (error) {
+    if (requestId !== locationSearchRequestId) return
+    console.warn('[onboarding] Location search failed:', error)
+    locationSearchSuggestions.value = []
+    locationSearchStatus.value = 'unavailable'
+  }
+}
+
+function selectLocationSuggestion(suggestion: LocationSearchSuggestion) {
+  selectedLocationSuggestion.value = suggestion
+  locationSearchSuggestions.value = []
+  locationSearchStatus.value = 'results'
+}
+
+function clearSelectedLocationSuggestion() {
+  selectedLocationSuggestion.value = null
+  handleManualCityChange(manualCity.value)
+}
+
+function clearLocationSearchState() {
+  if (locationSearchTimeout) {
+    clearTimeout(locationSearchTimeout)
+    locationSearchTimeout = undefined
+  }
+
+  locationSearchRequestId += 1
+  locationSearchSuggestions.value = []
+  selectedLocationSuggestion.value = null
+  locationSearchStatus.value = 'idle'
+}
+
+function handleCloseFilter() {
+  clearLocationSearchState()
+  closeFilter()
+}
+
 function handleManualLocationApply() {
+  const selected = selectedLocationSuggestion.value
+
+  if (selected) {
+    // This is the selected place centroid, not a device GPS position.
+    const city =
+      selected.name ||
+      selected.locality ||
+      selected.display_name.split(',')[0]?.trim() ||
+      selected.display_name
+
+    onboardingStore.setCity(city)
+    onboardingStore.setCoordinates(selected.latitude, selected.longitude)
+    clearLocationSearchState()
+    closeFilter()
+    return
+  }
+
+  // Preserve a free-text fallback when the user doesn't select a result.
+  // setCity intentionally clears stale coordinates.
   if (applyManualLocation()) {
+    clearLocationSearchState()
     suggestedLocation.value = null
     pendingCoordinates.value = null
     locationStatus.value = 'idle'
