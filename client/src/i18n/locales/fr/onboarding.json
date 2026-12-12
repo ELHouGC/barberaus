@@ -1,0 +1,20 @@
+{
+  "styleDna": {
+    "title": "Créez votre identité capillaire",
+    "description": "Choisissez au moins trois styles pour personnaliser votre fil selon vos goûts.",
+    "categoryLabel": "Catégorie de coiffure",
+    "galleryPrompt": "Choisissez les styles qui vous ressemblent",
+    "loadingCollections": "Chargement des catégories…",
+    "loadingPhotos": "Chargement des styles…",
+    "collectionsError": "Impossible de charger les catégories.",
+    "photosError": "Impossible de charger les styles de cette catégorie.",
+    "emptyCatalog": "Aucun exemple de style n'est disponible pour le moment.",
+    "emptyCollection": "Aucun style n'est disponible dans cette catégorie.",
+    "retry": "Réessayer",
+    "saveError": "Impossible d'enregistrer vos préférences. Vos sélections sont conservées ; réessayez.",
+    "saving": "Enregistrement des préférences…",
+    "retrySave": "Réessayer l'enregistrement",
+    "continue": "Continuer vers la localisation",
+    "selectAtLeastThree": "Choisissez au moins 3 styles ({count}/3 sélectionnés)"
+  }
+}
