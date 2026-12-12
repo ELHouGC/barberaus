@@ -12,11 +12,13 @@ use crate::{
             email_verification::{EmailSender, EmailVerificationService},
             style_photo_catalog::StylePhotoCatalogService,
             verification_recovery::VerificationRecoveryService,
+            location_resolution::LocationResolutionService,
         },
         ports::{
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
             style_photo_catalog_repository::StylePhotoCatalogRepository,
             verification_recovery_outbox::VerificationRecoveryOutbox,
+            location_resolver::LocationResolver,
         },
     },
     config::{AppEnvironment, Config},
@@ -24,6 +26,7 @@ use crate::{
     infrastructure::{
         argon2_password_hasher::Argon2PasswordHasher,
         email_sender::{ConsoleEmailSender, ResendEmailSender},
+        nominatim::reverse_geocoder::NominatimReverseGeocoder,
         persistence::{
             pg_auth_repository::PgUserAuthRepository,
             pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
@@ -41,6 +44,7 @@ pub struct AppState {
     pub style_photo_catalog: Arc<StylePhotoCatalogService>,
     pub verification_recovery: Arc<VerificationRecoveryService>,
     pub avatar_asset_cleanup: Arc<AvatarAssetCleanupService>,
+    pub location_resolution: Arc<LocationResolutionService>,
     pub redis_pool: RedisPool,
     pub config: Config,
 }
@@ -111,6 +115,18 @@ impl AppState {
         let style_photo_catalog =
             Arc::new(StylePhotoCatalogService::new(style_catalog_repository));
 
+        let location_resolver: Option<Arc<dyn LocationResolver>> = config
+            .nominatim_base_url
+            .as_deref()
+            .map(|base_url| {
+                Arc::new(
+                    NominatimReverseGeocoder::new(base_url)
+                        .expect("NOMINATIM_BASE_URL must be a valid HTTP(S) URL"),
+                ) as Arc<dyn LocationResolver>
+            });
+        let location_resolution =
+            Arc::new(LocationResolutionService::new(location_resolver));
+
         let client_profile_app = Arc::new(ClientProfileApp::new(
             client_profile_cqrs_framework,
             cloudinary_service,
@@ -125,6 +141,7 @@ impl AppState {
             style_photo_catalog,
             verification_recovery,
             avatar_asset_cleanup,
+            location_resolution,
             redis_pool,
             config,
         }

@@ -13,8 +13,10 @@
       <SearchAreaCard
         :city="onboardingStore.city"
         :location-status="locationStatus"
+        :suggested-location="suggestedLocation"
         @change-area="openFilter('location')"
         @detect-location="detectLocation"
+        @use-suggested-location="confirmSuggestedLocation"
       />
 
       <div class="mt-7 flex items-end justify-between gap-4">
@@ -131,6 +133,8 @@ import SearchAreaCard from '@/components/onboarding/discovery/SearchAreaCard.vue
 import { useBarberFilters, availableServices } from '@/composables/discovery/useBarberFilters'
 import { demoBarbers } from '@/data/demoBarbers'
 import { getCurrentDeviceLocation } from '@/composables/useLocation'
+import { locationApi } from '@/transport/location.api'
+import type { ReverseLocationResponse } from '@/transport/location.contracts'
 import { openLocationSettings } from 'tauri-plugin-location-settings-api'
 import { useOnboardingStore } from '@/stores/onboarding.store'
 import type { DemoBarber, LocationStatus } from '@/types/discovery'
@@ -159,6 +163,8 @@ const {
 
 const locationServicesDialogOpen = ref(false)
 const locationStatus = ref<LocationStatus>('idle')
+const suggestedLocation = ref<ReverseLocationResponse | null>(null)
+const pendingCoordinates = ref<{ latitude: number; longitude: number } | null>(null)
 const isOpeningLocationSettings = ref(false)
 const locationSettingsError = ref<string | null>(null)
 const selectedBarber = ref<DemoBarber | null>(null)
@@ -179,6 +185,8 @@ onBeforeUnmount(() => {
 async function detectLocation() {
   if (locationStatus.value === 'requesting') return
 
+  suggestedLocation.value = null
+  pendingCoordinates.value = null
   locationStatus.value = 'requesting'
 
   try {
@@ -200,11 +208,25 @@ async function detectLocation() {
       return
     }
 
-    onboardingStore.setCoordinates(result.latitude, result.longitude)
+    const resolved = await locationApi.reverseGeocode({
+      latitude: result.latitude,
+      longitude: result.longitude,
+    })
+
+    if (!resolved.success) {
+      locationStatus.value = 'unresolved'
+      return
+    }
+
+    pendingCoordinates.value = {
+      latitude: result.latitude,
+      longitude: result.longitude,
+    }
+    suggestedLocation.value = resolved.data
     locationStatus.value = 'success'
   } catch (error) {
-    console.error('[onboarding] Location detection failed:', error)
-    locationStatus.value = 'unavailable'
+    console.error('[onboarding] Location resolution failed:', error)
+    locationStatus.value = 'unresolved'
   }
 }
 
@@ -235,7 +257,36 @@ function handleVisibilityChange() {
 }
 
 function handleManualLocationApply() {
-  if (applyManualLocation()) locationStatus.value = 'idle'
+  if (applyManualLocation()) {
+    suggestedLocation.value = null
+    pendingCoordinates.value = null
+    locationStatus.value = 'idle'
+  }
+}
+
+function confirmSuggestedLocation() {
+  const suggestion = suggestedLocation.value
+  const coordinates = pendingCoordinates.value
+  if (!suggestion || !coordinates) return
+
+  const city =
+    suggestion.locality ||
+    suggestion.district ||
+    suggestion.region ||
+    suggestion.country ||
+    suggestion.display_name
+
+  // setCity intentionally clears stale coordinates, so set the confirmed
+  // GPS coordinates immediately afterwards.
+  onboardingStore.setCity(city)
+  onboardingStore.setCoordinates(
+    coordinates.latitude,
+    coordinates.longitude,
+  )
+
+  suggestedLocation.value = null
+  pendingCoordinates.value = null
+  locationStatus.value = 'idle'
 }
 
 function openBarberProfile(barber: DemoBarber) {

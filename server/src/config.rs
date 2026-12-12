@@ -17,6 +17,7 @@ impl AppEnvironment {
 pub struct Config {
     pub jwt_secret: String,
     pub environment: AppEnvironment,
+    pub nominatim_base_url: Option<String>,
 }
 
 impl Config {
@@ -33,9 +34,15 @@ impl Config {
             "JWT_SECRET must be at least 32 bytes for HS256"
         );
 
+        let nominatim_base_url = std::env::var("NOMINATIM_BASE_URL")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
         Self {
             jwt_secret,
             environment: AppEnvironment::from_env(),
+            nominatim_base_url,
         }
     }
 }

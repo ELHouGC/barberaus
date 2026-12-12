@@ -59,6 +59,7 @@ pub enum VerificationError {
 pub enum Resource {
     User,
     BarberProfile,
+    Location,
 }
 #[derive(Debug)]
 pub enum ConflictKind {
