@@ -67,6 +67,10 @@ pub enum ClientProfileEvent {
     AvatarUpdated {
         avatar_url: String,
         crop_coordinates: CropCoordinates,
+        /// Previous source asset to remove when this update replaces an avatar.
+        /// Optional for backwards compatibility with already persisted events.
+        #[serde(default)]
+        previous_avatar_url: Option<String>,
     }, // (x, y, width, height)
     AvatarRemoved {
         avatar_url: String,
