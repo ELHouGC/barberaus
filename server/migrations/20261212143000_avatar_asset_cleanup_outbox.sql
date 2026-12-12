@@ -1,11 +1,46 @@
--- Durable Cloudinary cleanup for client avatars.
+-- Saved avatar photo library and durable Cloudinary deletion.
 --
--- AvatarRemoved and avatar-replacement AvatarUpdated events enqueue cleanup
--- atomically with the event-store insert. The worker may therefore safely rely
--- on the cleanup row after a process crash.
+-- Replacing a profile photo adds/selects a new saved asset. The previous asset
+-- remains available in avatar_assets. Only AvatarRemoved schedules permanent
+-- remote deletion, atomically with the event-store insert.
+
+CREATE TABLE IF NOT EXISTS avatar_assets (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,
+    asset_url TEXT NOT NULL,
+    crop_x INTEGER NOT NULL DEFAULT 0 CHECK (crop_x >= 0),
+    crop_y INTEGER NOT NULL DEFAULT 0 CHECK (crop_y >= 0),
+    crop_width INTEGER NOT NULL CHECK (crop_width > 0),
+    crop_height INTEGER NOT NULL CHECK (crop_height > 0),
+    status TEXT NOT NULL DEFAULT 'available'
+        CHECK (status IN ('available', 'deletion_pending', 'deleted', 'deletion_failed')),
+    is_selected BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at TIMESTAMPTZ,
+    UNIQUE (user_id, asset_url),
+    CHECK (
+        (status = 'available')
+        OR (is_selected = FALSE)
+    ),
+    CHECK (
+        (status = 'deleted' AND deleted_at IS NOT NULL)
+        OR (status <> 'deleted' AND deleted_at IS NULL)
+    )
+);
+
+-- There can be only one selected, non-deleted avatar per account.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_avatar_assets_one_selected_per_user
+    ON avatar_assets (user_id)
+    WHERE is_selected = TRUE AND status = 'available';
+
+CREATE INDEX IF NOT EXISTS idx_avatar_assets_library
+    ON avatar_assets (user_id, created_at DESC)
+    WHERE status = 'available';
 
 CREATE TABLE IF NOT EXISTS avatar_asset_cleanup_outbox (
     id BIGSERIAL PRIMARY KEY,
+    asset_id UUID NOT NULL REFERENCES avatar_assets(id) ON DELETE RESTRICT,
     user_id UUID NOT NULL,
     source_event_sequence BIGINT NOT NULL,
     asset_url TEXT NOT NULL,
@@ -19,6 +54,7 @@ CREATE TABLE IF NOT EXISTS avatar_asset_cleanup_outbox (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ,
+    UNIQUE (asset_id),
     UNIQUE (user_id, source_event_sequence),
     CHECK (
         (status = 'processing' AND lease_token IS NOT NULL AND locked_until IS NOT NULL)
@@ -39,42 +75,75 @@ CREATE INDEX IF NOT EXISTS idx_avatar_cleanup_claim
 CREATE INDEX IF NOT EXISTS idx_avatar_cleanup_user
     ON avatar_asset_cleanup_outbox (user_id, source_event_sequence DESC);
 
--- Serialize avatar mutations with cleanup. The worker takes the same
--- transaction-scoped advisory lock while it verifies the last avatar event
--- and calls Cloudinary, preventing a concurrent re-attach during deletion.
+-- Serialize profile avatar mutations with remote deletion. The worker takes
+-- the same transaction-scoped advisory lock before checking and deleting.
 CREATE OR REPLACE FUNCTION lock_client_profile_avatar_mutations()
-RETURNS TRIGGER AS $
+RETURNS TRIGGER AS $$
 DECLARE
-    updated_asset_url TEXT;
+    asset_uuid UUID;
+    incoming_url TEXT;
+    existing_user_id UUID;
+    existing_url TEXT;
+    existing_status TEXT;
+    existing_selected BOOLEAN;
 BEGIN
-    IF NEW.aggregate_type = 'ClientProfile' THEN
-        IF NEW.event_type IN ('AvatarUpdated', 'AvatarRemoved') THEN
-            PERFORM pg_advisory_xact_lock(hashtext(NEW.aggregate_id), 73129);
+    IF NEW.aggregate_type <> 'ClientProfile' THEN
+        RETURN NEW;
+    END IF;
+
+    IF NEW.event_type NOT IN ('AvatarUpdated', 'AvatarRemoved') THEN
+        RETURN NEW;
+    END IF;
+
+    PERFORM pg_advisory_xact_lock(hashtext(NEW.aggregate_id), 73129);
+
+    IF NEW.event_type = 'AvatarUpdated' THEN
+        asset_uuid := (NEW.payload->'AvatarUpdated'->>'asset_id')::UUID;
+        incoming_url := NEW.payload->'AvatarUpdated'->>'avatar_url';
+
+        IF asset_uuid IS NULL OR NULLIF(incoming_url, '') IS NULL THEN
+            RAISE EXCEPTION 'AvatarUpdated requires asset_id and avatar_url';
         END IF;
 
-        -- Close the race where an update starts before a removal commits but
-        -- reaches the event store after its cleanup job was created. A URL
-        -- already queued/being deleted/deleted must be uploaded again to get a
-        -- new Cloudinary public ID before it can be attached to the profile.
-        IF NEW.event_type = 'AvatarUpdated' THEN
-            updated_asset_url := NEW.payload->'AvatarUpdated'->>'avatar_url';
+        SELECT user_id, asset_url, status
+        INTO existing_user_id, existing_url, existing_status
+        FROM avatar_assets
+        WHERE id = asset_uuid;
 
-            IF EXISTS (
-                SELECT 1
-                FROM avatar_asset_cleanup_outbox
-                WHERE user_id = NEW.aggregate_id::UUID
-                  AND asset_url = updated_asset_url
-                  AND status IN ('pending', 'processing', 'completed')
-            ) THEN
-                RAISE EXCEPTION 'avatar asset is pending or has completed remote deletion'
+        IF FOUND THEN
+            IF existing_user_id <> NEW.aggregate_id::UUID
+                OR existing_url <> incoming_url
+                OR existing_status <> 'available'
+            THEN
+                RAISE EXCEPTION 'Avatar asset identity does not match an available saved asset'
                     USING ERRCODE = '23514';
             END IF;
+        ELSIF EXISTS (
+            SELECT 1 FROM avatar_assets
+            WHERE user_id = NEW.aggregate_id::UUID
+              AND asset_url = incoming_url
+        ) THEN
+            RAISE EXCEPTION 'Cloudinary URL already belongs to a different saved asset ID'
+                USING ERRCODE = '23514';
+        END IF;
+    ELSE
+        asset_uuid := (NEW.payload->'AvatarRemoved'->>'asset_id')::UUID;
+
+        SELECT status, is_selected
+        INTO existing_status, existing_selected
+        FROM avatar_assets
+        WHERE id = asset_uuid
+          AND user_id = NEW.aggregate_id::UUID;
+
+        IF NOT FOUND OR existing_status <> 'available' OR existing_selected IS DISTINCT FROM TRUE THEN
+            RAISE EXCEPTION 'AvatarRemoved must target the currently selected saved asset'
+                USING ERRCODE = '23514';
         END IF;
     END IF;
 
     RETURN NEW;
 END;
-$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS trg_lock_client_profile_avatar_mutations ON events;
 CREATE TRIGGER trg_lock_client_profile_avatar_mutations
@@ -82,85 +151,81 @@ BEFORE INSERT ON events
 FOR EACH ROW
 EXECUTE FUNCTION lock_client_profile_avatar_mutations();
 
--- Payloads use serde's externally-tagged enum representation:
--- AvatarRemoved: {"AvatarRemoved":{"avatar_url":"...","removed_at":"..."}}
--- Avatar replacement: {"AvatarUpdated":{"avatar_url":"new","previous_avatar_url":"old",...}}
-CREATE OR REPLACE FUNCTION enqueue_avatar_asset_cleanup()
-RETURNS TRIGGER AS $
+-- Keep the asset library as a transactional read model of avatar events.
+-- AvatarUpdated inserts a new asset or updates/selects an existing asset
+-- (the latter is used for crop changes and future library selection).
+CREATE OR REPLACE FUNCTION apply_client_profile_avatar_asset_event()
+RETURNS TRIGGER AS $$
 DECLARE
-    removed_asset_url TEXT;
+    asset_uuid UUID;
+    asset_url_value TEXT;
+    crop_x_value INTEGER;
+    crop_y_value INTEGER;
+    crop_width_value INTEGER;
+    crop_height_value INTEGER;
 BEGIN
     IF NEW.aggregate_type <> 'ClientProfile' THEN
         RETURN NEW;
     END IF;
 
-    IF NEW.event_type = 'AvatarRemoved' THEN
-        removed_asset_url := NEW.payload->'AvatarRemoved'->>'avatar_url';
+    IF NEW.event_type = 'AvatarUpdated' THEN
+        asset_uuid := (NEW.payload->'AvatarUpdated'->>'asset_id')::UUID;
+        asset_url_value := NEW.payload->'AvatarUpdated'->>'avatar_url';
+        crop_x_value := (NEW.payload->'AvatarUpdated'->'crop_coordinates'->>'x')::INTEGER;
+        crop_y_value := (NEW.payload->'AvatarUpdated'->'crop_coordinates'->>'y')::INTEGER;
+        crop_width_value := (NEW.payload->'AvatarUpdated'->'crop_coordinates'->>'width')::INTEGER;
+        crop_height_value := (NEW.payload->'AvatarUpdated'->'crop_coordinates'->>'height')::INTEGER;
 
-        IF removed_asset_url IS NULL OR removed_asset_url = '' THEN
-            RAISE EXCEPTION 'AvatarRemoved event must contain avatar_url';
-        END IF;
-    ELSIF NEW.event_type = 'AvatarUpdated' THEN
-        -- Initial upload has no previous asset. Replacing an image writes the
-        -- source URL being detached into previous_avatar_url.
-        removed_asset_url := NULLIF(
-            NEW.payload->'AvatarUpdated'->>'previous_avatar_url',
-            ''
-        );
-    ELSE
-        RETURN NEW;
-    END IF;
+        UPDATE avatar_assets
+        SET is_selected = FALSE, updated_at = NOW()
+        WHERE user_id = NEW.aggregate_id::UUID
+          AND is_selected = TRUE
+          AND id <> asset_uuid;
 
-    IF removed_asset_url IS NOT NULL THEN
-        INSERT INTO avatar_asset_cleanup_outbox (
-            user_id,
-            source_event_sequence,
-            asset_url
+        INSERT INTO avatar_assets (
+            id, user_id, asset_url, crop_x, crop_y, crop_width, crop_height,
+            status, is_selected
         )
         VALUES (
-            NEW.aggregate_id::UUID,
-            NEW.sequence,
-            removed_asset_url
+            asset_uuid, NEW.aggregate_id::UUID, asset_url_value,
+            crop_x_value, crop_y_value, crop_width_value, crop_height_value,
+            'available', TRUE
         )
-        ON CONFLICT (user_id, source_event_sequence) DO NOTHING;
+        ON CONFLICT (id) DO UPDATE
+        SET crop_x = EXCLUDED.crop_x,
+            crop_y = EXCLUDED.crop_y,
+            crop_width = EXCLUDED.crop_width,
+            crop_height = EXCLUDED.crop_height,
+            is_selected = TRUE,
+            updated_at = NOW();
+
+    ELSIF NEW.event_type = 'AvatarRemoved' THEN
+        asset_uuid := (NEW.payload->'AvatarRemoved'->>'asset_id')::UUID;
+
+        UPDATE avatar_assets
+        SET status = 'deletion_pending',
+            is_selected = FALSE,
+            updated_at = NOW()
+        WHERE id = asset_uuid
+          AND user_id = NEW.aggregate_id::UUID
+          AND status = 'available';
+
+        INSERT INTO avatar_asset_cleanup_outbox (
+            asset_id, user_id, source_event_sequence, asset_url
+        )
+        SELECT id, user_id, NEW.sequence, asset_url
+        FROM avatar_assets
+        WHERE id = asset_uuid
+          AND user_id = NEW.aggregate_id::UUID
+        ON CONFLICT (asset_id) DO NOTHING;
     END IF;
 
     RETURN NEW;
 END;
-$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_enqueue_avatar_asset_cleanup ON events;
-CREATE TRIGGER trg_enqueue_avatar_asset_cleanup
+DROP TRIGGER IF EXISTS trg_apply_client_profile_avatar_asset_event ON events;
+CREATE TRIGGER trg_apply_client_profile_avatar_asset_event
 AFTER INSERT ON events
 FOR EACH ROW
-EXECUTE FUNCTION enqueue_avatar_asset_cleanup();
-
--- Backfill asset removals for both explicit removals and replacements that
--- may predate this migration. Older AvatarUpdated events have no
--- previous_avatar_url field and safely produce no cleanup row.
-INSERT INTO avatar_asset_cleanup_outbox (user_id, source_event_sequence, asset_url)
-SELECT
-    aggregate_id::UUID,
-    sequence,
-    removed_asset_url
-FROM (
-    SELECT
-        aggregate_id,
-        sequence,
-        payload->'AvatarRemoved'->>'avatar_url' AS removed_asset_url
-    FROM events
-    WHERE aggregate_type = 'ClientProfile'
-      AND event_type = 'AvatarRemoved'
-
-    UNION ALL
-
-    SELECT
-        aggregate_id,
-        sequence,
-        payload->'AvatarUpdated'->>'previous_avatar_url' AS removed_asset_url
-    FROM events
-    WHERE aggregate_type = 'ClientProfile'
-      AND event_type = 'AvatarUpdated'
-) AS detached_assets
-WHERE NULLIF(removed_asset_url, '') IS NOT NULL
-ON CONFLICT (user_id, source_event_sequence) DO NOTHING;
+EXECUTE FUNCTION apply_client_profile_avatar_asset_event();

@@ -45,6 +45,7 @@ pub struct ClientProfileViewSection {
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
 
 pub struct ClientProfileAvatar {
+    pub asset_id: Uuid,
     pub avatar_url: Option<String>,
     pub crop_cordinate: CropCoordinates,
 }
@@ -134,21 +135,27 @@ impl View<ClientProfileAggregate> for UnifiedUserView {
                 self.updated_at = Some(*created_at);
             }
             ClientProfileEvent::AvatarUpdated {
+                asset_id,
                 avatar_url,
                 crop_coordinates,
-                ..
             } => {
                 if let Some(profile) = &mut self.client_profile {
                     profile.avatar = Some(ClientProfileAvatar {
+                        asset_id: *asset_id,
                         avatar_url: Some(avatar_url.clone()),
                         crop_cordinate: crop_coordinates.clone(),
                     });
                 }
             }
 
-            ClientProfileEvent::AvatarRemoved { removed_at, .. } => {
+            ClientProfileEvent::AvatarRemoved {
+                asset_id,
+                removed_at,
+            } => {
                 if let Some(profile) = &mut self.client_profile {
-                    profile.avatar = None;
+                    if profile.avatar.as_ref().is_some_and(|avatar| avatar.asset_id == *asset_id) {
+                        profile.avatar = None;
+                    }
                 }
                 self.updated_at = Some(*removed_at);
             }
@@ -202,6 +209,7 @@ mod tests {
             client_profile: Some(ClientProfileViewSection {
                 is_initialized: true,
                 avatar: Some(crate::domain::views::unified_user_view::ClientProfileAvatar {
+                    asset_id: Uuid::new_v4(),
                     avatar_url: Some("https://res.cloudinary.com/test/image/upload/avatar.jpg".to_string()),
                     crop_cordinate: Default::default(),
                 }),

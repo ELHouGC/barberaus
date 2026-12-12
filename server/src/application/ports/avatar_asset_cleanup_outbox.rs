@@ -7,6 +7,7 @@ use super::repo_error::RepoError;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AvatarAssetCleanupJob {
     pub id: i64,
+    pub asset_id: Uuid,
     pub user_id: Uuid,
     pub source_event_sequence: i64,
     pub asset_url: String,
@@ -15,9 +16,7 @@ pub struct AvatarAssetCleanupJob {
 
 #[async_trait]
 pub trait AvatarAssetCleanupOutbox: Send + Sync {
-    /// True while this exact asset has a pending, processing or completed
-    /// cleanup. Re-uploading/reusing it would point the profile at a deleted
-    /// Cloudinary object.
+    /// Blocks reuse of a Cloudinary URL whose saved asset is being or has been deleted.
     async fn is_asset_scheduled_for_deletion(
         &self,
         user_id: Uuid,
@@ -30,11 +29,20 @@ pub trait AvatarAssetCleanupOutbox: Send + Sync {
         lease_seconds: i64,
     ) -> Result<Option<AvatarAssetCleanupJob>, RepoError>;
 
-    async fn mark_completed(&self, job_id: i64, lease_token: Uuid)
-        -> Result<bool, RepoError>;
+    async fn mark_completed(
+        &self,
+        job_id: i64,
+        asset_id: Uuid,
+        lease_token: Uuid,
+    ) -> Result<bool, RepoError>;
 
-    async fn mark_skipped(&self, job_id: i64, lease_token: Uuid, reason: &str)
-        -> Result<bool, RepoError>;
+    async fn mark_skipped(
+        &self,
+        job_id: i64,
+        asset_id: Uuid,
+        lease_token: Uuid,
+        reason: &str,
+    ) -> Result<bool, RepoError>;
 
     async fn schedule_retry(
         &self,

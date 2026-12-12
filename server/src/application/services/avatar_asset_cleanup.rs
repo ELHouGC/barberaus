@@ -1,7 +1,6 @@
 use std::{sync::Arc, time::Duration as StdDuration};
 
 use chrono::{Duration as ChronoDuration, Utc};
-use serde_json::Value;
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
@@ -24,13 +23,11 @@ const AVATAR_MUTATION_LOCK_NAMESPACE: i32 = 73129;
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum CleanupOutcome {
     Deleted,
-    SkippedBecauseReattached,
     SkippedInvalidAsset(String),
 }
 
-/// Deletes removed avatar assets from Cloudinary through a durable PostgreSQL
-/// outbox. AvatarRemoved and outbox insertion share the event-store transaction
-/// through a database trigger, so process failure cannot lose the cleanup task.
+/// Deletes only assets explicitly marked deletion_pending. Replacements merely
+/// change avatar_assets.is_selected and leave the previous saved photo intact.
 pub struct AvatarAssetCleanupService {
     pool: PgPool,
     outbox: Arc<dyn AvatarAssetCleanupOutbox>,
@@ -83,57 +80,42 @@ impl AvatarAssetCleanupService {
         job: AvatarAssetCleanupJob,
         lease_token: Uuid,
     ) -> Result<(), String> {
-        match self.destroy_if_unreferenced(&job).await {
+        match self.destroy_explicitly_deleted_asset(&job).await {
             Ok(CleanupOutcome::Deleted) => {
                 let completed = self
                     .outbox
-                    .mark_completed(job.id, lease_token)
+                    .mark_completed(job.id, job.asset_id, lease_token)
                     .await
                     .map_err(|error| error.to_string())?;
                 if completed {
                     tracing::info!(
                         user_id = %job.user_id,
+                        asset_id = %job.asset_id,
                         event_sequence = job.source_event_sequence,
                         attempts = job.attempt_count,
-                        "Cloudinary avatar asset deleted"
+                        "Cloudinary avatar asset permanently deleted"
                     );
                 } else {
                     tracing::warn!(
                         job_id = job.id,
-                        "Avatar cleanup completed after its lease was lost"
-                    );
-                }
-            }
-            Ok(CleanupOutcome::SkippedBecauseReattached) => {
-                let skipped = self
-                    .outbox
-                    .mark_skipped(
-                        job.id,
-                        lease_token,
-                        "asset is referenced by the latest AvatarUpdated event",
-                    )
-                    .await
-                    .map_err(|error| error.to_string())?;
-                if skipped {
-                    tracing::info!(
-                        user_id = %job.user_id,
-                        event_sequence = job.source_event_sequence,
-                        "Skipped Cloudinary deletion because the asset was reattached"
+                        asset_id = %job.asset_id,
+                        "Avatar cleanup completed remotely after its lease or asset state changed"
                     );
                 }
             }
             Ok(CleanupOutcome::SkippedInvalidAsset(reason)) => {
                 let skipped = self
                     .outbox
-                    .mark_skipped(job.id, lease_token, &reason)
+                    .mark_skipped(job.id, job.asset_id, lease_token, &reason)
                     .await
                     .map_err(|error| error.to_string())?;
                 if skipped {
                     tracing::error!(
                         user_id = %job.user_id,
+                        asset_id = %job.asset_id,
                         event_sequence = job.source_event_sequence,
                         reason = %reason,
-                        "Skipped Cloudinary cleanup because the stored avatar URL failed ownership validation"
+                        "Skipped Cloudinary cleanup because the saved asset URL failed ownership validation"
                     );
                 }
             }
@@ -154,6 +136,7 @@ impl AvatarAssetCleanupService {
                 if rescheduled {
                     tracing::error!(
                         user_id = %job.user_id,
+                        asset_id = %job.asset_id,
                         event_sequence = job.source_event_sequence,
                         attempt = job.attempt_count,
                         retry_after_seconds = delay,
@@ -167,10 +150,10 @@ impl AvatarAssetCleanupService {
         Ok(())
     }
 
-    /// Verify the event-sourced current avatar and perform deletion while
-    /// holding the same PostgreSQL advisory lock used by AvatarUpdated and
-    /// AvatarRemoved event inserts. This closes the re-attach/delete race.
-    async fn destroy_if_unreferenced(
+    /// The advisory lock serializes delete processing with avatar changes.
+    /// The selected flag and deletion_pending status are written by the event
+    /// trigger in the same transaction as AvatarRemoved.
+    async fn destroy_explicitly_deleted_asset(
         &self,
         job: &AvatarAssetCleanupJob,
     ) -> Result<CleanupOutcome, String> {
@@ -188,54 +171,52 @@ impl AvatarAssetCleanupService {
             .await
             .map_err(|error| format!("could not acquire avatar mutation lock: {error}"))?;
 
-        let latest = sqlx::query(
+        let row = sqlx::query(
             r#"
-            SELECT event_type, payload
-            FROM events
-            WHERE aggregate_type = 'ClientProfile'
-              AND aggregate_id = $1
-              AND event_type IN ('AvatarUpdated', 'AvatarRemoved')
-            ORDER BY sequence DESC
-            LIMIT 1
+            SELECT asset_url, status, is_selected
+            FROM avatar_assets
+            WHERE id = $1 AND user_id = $2
+            FOR UPDATE
             "#,
         )
-        .bind(&aggregate_id)
+        .bind(job.asset_id)
+        .bind(job.user_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(|error| format!("could not inspect latest avatar event: {error}"))?;
+        .map_err(|error| format!("could not inspect saved avatar asset: {error}"))?
+        .ok_or_else(|| "saved avatar asset no longer exists".to_string())?;
 
-        let Some(latest) = latest else {
-            return Err("no avatar mutation event exists for cleanup job".to_string());
-        };
+        let asset_url: String = row
+            .try_get("asset_url")
+            .map_err(|error| format!("could not read saved avatar URL: {error}"))?;
+        let status: String = row
+            .try_get("status")
+            .map_err(|error| format!("could not read saved avatar status: {error}"))?;
+        let is_selected: bool = row
+            .try_get("is_selected")
+            .map_err(|error| format!("could not read saved avatar selection: {error}"))?;
 
-        let event_type: String = latest
-            .try_get("event_type")
-            .map_err(|error| format!("could not read latest avatar event type: {error}"))?;
-        let payload: Value = latest
-            .try_get("payload")
-            .map_err(|error| format!("could not read latest avatar event payload: {error}"))?;
-
-        let currently_referenced = event_type == "AvatarUpdated"
-            && payload
-                .get("AvatarUpdated")
-                .and_then(|event| event.get("avatar_url"))
-                .and_then(Value::as_str)
-                == Some(job.asset_url.as_str());
-
-        if currently_referenced {
-            tx.commit()
-                .await
-                .map_err(|error| format!("could not finish avatar cleanup check: {error}"))?;
-            return Ok(CleanupOutcome::SkippedBecauseReattached);
+        if status != "deletion_pending" {
+            return Err(format!(
+                "cleanup job points to asset {} in unexpected state {status}",
+                job.asset_id
+            ));
+        }
+        if is_selected {
+            return Err(format!(
+                "refusing to delete selected avatar asset {}",
+                job.asset_id
+            ));
         }
 
-        // Validate before issuing a destructive provider request. Legacy or
-        // corrupted event data must never widen the deletion scope.
+        // Re-validate at the destructive boundary. The database stores only
+        // URLs that passed request validation, but a corrupted row must not
+        // widen the Cloudinary deletion scope.
         let policy = AvatarPolicy {
             cloud_name: &self.cloudinary.cloud_name,
             owner: job.user_id,
         };
-        if let Err(error) = AvatarUrl::parse(&job.asset_url, &policy) {
+        if let Err(error) = AvatarUrl::parse(&asset_url, &policy) {
             tx.commit()
                 .await
                 .map_err(|commit_error| format!("could not finish invalid avatar cleanup check: {commit_error}"))?;
@@ -244,11 +225,11 @@ impl AvatarAssetCleanupService {
             )));
         }
 
-        // Do not release the advisory lock between checking the event stream
-        // and calling Cloudinary. A concurrent profile update will wait until
-        // the remote deletion finishes, then append its own event.
+        // Keep the per-user mutation lock through the remote call. A profile
+        // update cannot re-select this deletion-pending asset while it is being
+        // removed. A retry after a crash is safe: Cloudinary not-found is success.
         self.cloudinary
-            .destroy_avatar(&job.asset_url, job.user_id)
+            .destroy_avatar(&asset_url, job.user_id)
             .await?;
 
         tx.commit()
@@ -278,10 +259,10 @@ mod tests {
     }
 
     #[test]
-    fn cleanup_outcomes_are_explicit() {
+    fn cleanup_outcomes_only_include_real_deletion_or_invalid_saved_asset() {
         assert_ne!(
             CleanupOutcome::Deleted,
-            CleanupOutcome::SkippedBecauseReattached
+            CleanupOutcome::SkippedInvalidAsset("invalid".to_string())
         );
     }
 }

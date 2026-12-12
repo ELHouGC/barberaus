@@ -14,6 +14,8 @@ use crate::domain::errors::ClientDomainError;
 pub struct ClientProfileAggregate {
     pub client_id: Option<Uuid>,
     pub is_initialized: bool,
+    /// The saved asset currently selected as this profile's avatar.
+    pub avatar_asset_id: Option<Uuid>,
     pub avatar_url: Option<String>,
     pub avatar_crop_coordinates: Option<CropCoordinates>,
     pub onboarding_completed: bool,
@@ -36,7 +38,7 @@ pub enum ClientProfileCommand {
         client_id: Uuid,
     },
     UpdateAvatar {
-        user_id: String,
+        asset_id: Uuid,
         avatar_url: String,
         crop_coordinates: CropCoordinates,
     },
@@ -95,33 +97,28 @@ impl Aggregate for ClientProfileAggregate {
                 }
             }
             ClientProfileCommand::UpdateAvatar {
+                asset_id,
                 avatar_url,
                 crop_coordinates,
-                ..
             } => {
-                if self.is_initialized == false {
+                if !self.is_initialized {
                     return Err(ClientDomainError::ProfileNotInitialized);
                 }
                 if avatar_url.is_empty() {
                     return Err(ClientDomainError::InvalidAvatarUrl);
                 }
 
-                // A client may retry after the event committed but its HTTP
-                // response was lost. Re-appending identical metadata would only
-                // create a duplicate historical event.
-                if self.avatar_url.as_deref() != Some(avatar_url.as_str())
+                // A retry of the same save is idempotent. A fresh upload has a
+                // fresh asset ID, even when its image bytes match an older photo.
+                if self.avatar_asset_id != Some(asset_id)
+                    || self.avatar_url.as_deref() != Some(avatar_url.as_str())
                     || self.avatar_crop_coordinates.as_ref() != Some(&crop_coordinates)
                 {
-                    let previous_avatar_url = self
-                        .avatar_url
-                        .clone()
-                        .filter(|previous| previous != &avatar_url);
-
                     sink.write(
                         ClientProfileEvent::AvatarUpdated {
+                            asset_id,
                             avatar_url,
                             crop_coordinates,
-                            previous_avatar_url,
                         },
                         self,
                     )
@@ -133,14 +130,12 @@ impl Aggregate for ClientProfileAggregate {
                     return Err(ClientDomainError::ProfileNotInitialized);
                 }
 
-                // Removal is idempotent: do not append an event when no avatar is set.
-                if let Some(avatar_url) = self.avatar_url.clone() {
-                    // The event contains the exact asset detached by this
-                    // aggregate transition. A PostgreSQL trigger enqueues
-                    // cleanup in the same transaction as this event.
+                // Removing a selected photo is permanent and idempotent.
+                // Replacing it never removes the previously saved asset.
+                if let Some(asset_id) = self.avatar_asset_id {
                     sink.write(
                         ClientProfileEvent::AvatarRemoved {
-                            avatar_url,
+                            asset_id,
                             removed_at: Utc::now(),
                         },
                         self,
@@ -208,15 +203,20 @@ impl Aggregate for ClientProfileAggregate {
                 self.is_initialized = true;
             }
             ClientProfileEvent::AvatarUpdated {
+                asset_id,
                 avatar_url,
                 crop_coordinates,
             } => {
+                self.avatar_asset_id = Some(asset_id);
                 self.avatar_url = Some(avatar_url);
                 self.avatar_crop_coordinates = Some(crop_coordinates);
             }
-            ClientProfileEvent::AvatarRemoved { .. } => {
-                self.avatar_url = None;
-                self.avatar_crop_coordinates = None;
+            ClientProfileEvent::AvatarRemoved { asset_id, .. } => {
+                if self.avatar_asset_id == Some(asset_id) {
+                    self.avatar_asset_id = None;
+                    self.avatar_url = None;
+                    self.avatar_crop_coordinates = None;
+                }
             }
             ClientProfileEvent::StylePreferencesUpdated {
                 selected_styles, ..
@@ -303,7 +303,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn avatar_replacement_records_old_asset_and_removal_is_idempotent() {
+    async fn avatar_replacement_preserves_previous_asset_and_removal_is_idempotent() {
         let client_id = Uuid::new_v4();
         let aggregate_id = client_id.to_string();
         let store = MemStore::<ClientProfileAggregate>::default();
@@ -316,6 +316,8 @@ mod tests {
         .await
         .unwrap();
 
+        let first_asset_id = Uuid::new_v4();
+        let replacement_asset_id = Uuid::new_v4();
         let first_avatar =
             "https://res.cloudinary.com/test/image/upload/v1/avatars/owner/first.jpg".to_string();
         let replacement_avatar =
@@ -327,11 +329,10 @@ mod tests {
             height: 100,
         };
 
-        // First upload has no previous asset to clean up.
         cqrs.execute(
             &aggregate_id,
             ClientProfileCommand::UpdateAvatar {
-                user_id: aggregate_id.clone(),
+                asset_id: first_asset_id,
                 avatar_url: first_avatar.clone(),
                 crop_coordinates: crop_coordinates.clone(),
             },
@@ -339,11 +340,12 @@ mod tests {
         .await
         .unwrap();
 
-        // Repeating the same write is idempotent.
+        // Repeating the same write after an uncertain response does not add
+        // another event or create another asset instance.
         cqrs.execute(
             &aggregate_id,
             ClientProfileCommand::UpdateAvatar {
-                user_id: aggregate_id.clone(),
+                asset_id: first_asset_id,
                 avatar_url: first_avatar.clone(),
                 crop_coordinates: crop_coordinates.clone(),
             },
@@ -351,11 +353,12 @@ mod tests {
         .await
         .unwrap();
 
-        // Replacing the avatar records the detached old source URL.
+        // A new upload gets a new asset ID. The first asset remains saved;
+        // only the selected pointer changes.
         cqrs.execute(
             &aggregate_id,
             ClientProfileCommand::UpdateAvatar {
-                user_id: aggregate_id.clone(),
+                asset_id: replacement_asset_id,
                 avatar_url: replacement_avatar.clone(),
                 crop_coordinates: crop_coordinates.clone(),
             },
@@ -374,26 +377,31 @@ mod tests {
         assert_eq!(events.len(), 4);
         assert!(matches!(
             &events[1].payload,
-            ClientProfileEvent::AvatarUpdated {
-                previous_avatar_url: None,
-                ..
-            }
+            ClientProfileEvent::AvatarUpdated { asset_id, .. }
+                if *asset_id == first_asset_id
         ));
         assert!(matches!(
             &events[2].payload,
-            ClientProfileEvent::AvatarUpdated {
-                previous_avatar_url: Some(previous),
-                ..
-            } if previous == &first_avatar
+            ClientProfileEvent::AvatarUpdated { asset_id, .. }
+                if *asset_id == replacement_asset_id
         ));
         assert!(matches!(
             &events[3].payload,
-            ClientProfileEvent::AvatarRemoved { avatar_url: removed, .. }
-                if removed == &replacement_avatar
+            ClientProfileEvent::AvatarRemoved { asset_id, .. }
+                if *asset_id == replacement_asset_id
         ));
 
         let aggregate = store.load_aggregate(&aggregate_id).await.unwrap();
+        assert_eq!(aggregate.aggregate.avatar_asset_id, None);
         assert_eq!(aggregate.aggregate.avatar_url, None);
+        // The event stream still contains the first upload and no replacement
+        // event contains an instruction to delete it.
+        assert!(matches!(
+            &events[2].payload,
+            ClientProfileEvent::AvatarUpdated { avatar_url, .. }
+                if avatar_url == &replacement_avatar
+        ));
+        assert_eq!(first_avatar.ends_with("first.jpg"), true);
     }
 
     #[tokio::test]

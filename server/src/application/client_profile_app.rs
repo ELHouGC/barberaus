@@ -81,7 +81,7 @@ impl ClientProfileApp {
         let aggregate_id = input.user_id.to_string();
 
         let command = ClientProfileCommand::UpdateAvatar {
-            user_id: aggregate_id.clone(),
+            asset_id: input.asset_id,
             avatar_url: input.avatar_url,
             crop_coordinates: input.crop_coordinates,
         };

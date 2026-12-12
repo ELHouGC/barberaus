@@ -10,6 +10,7 @@ use crate::domain::views::unified_user_view::ClientProfileViewSection;
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateAvatarRequest {
+    pub asset_id: Uuid,
     pub avatar_url: String,
     pub crop_coordinates: CropCoordinates,
 }
@@ -49,6 +50,7 @@ pub struct ClientProfileResponse {
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ClientProfileAvatarResponse {
+    pub asset_id: Uuid,
     pub avatar_url: String,
     pub crop_coordinates: CropCoordinates,
 }
@@ -57,6 +59,7 @@ impl From<ClientProfileViewSection> for ClientProfileResponse {
     fn from(profile: ClientProfileViewSection) -> Self {
         let avatar = profile.avatar.and_then(|avatar| {
             Some(ClientProfileAvatarResponse {
+                asset_id: avatar.asset_id,
                 avatar_url: avatar.avatar_url?,
                 crop_coordinates: avatar.crop_cordinate,
             })
@@ -107,6 +110,7 @@ impl UpdateAvatarRequest {
 
         Ok(AvatarUpload {
             user_id: user,
+            asset_id: self.asset_id,
             avatar_url: avatar_url.into_string(),
             crop_coordinates: self.crop_coordinates,
         })
@@ -144,6 +148,7 @@ mod style_preference_tests {
         let response = ClientProfileResponse::from(ClientProfileViewSection {
             is_initialized: true,
             avatar: Some(ClientProfileAvatar {
+                asset_id: Uuid::new_v4(),
                 avatar_url: Some("https://res.cloudinary.com/example/image/upload/avatar.jpg".to_string()),
                 crop_cordinate: CropCoordinates {
                     x: 10,

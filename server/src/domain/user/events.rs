@@ -64,16 +64,16 @@ pub enum ClientProfileEvent {
         client_id: Uuid,
         created_at: DateTime<Utc>,
     },
+    /// Add or select a saved photo as the profile avatar, or update its crop.
+    /// A different asset ID represents a different saved photo instance.
     AvatarUpdated {
+        asset_id: Uuid,
         avatar_url: String,
         crop_coordinates: CropCoordinates,
-        /// Previous source asset to remove when this update replaces an avatar.
-        /// Optional for backwards compatibility with already persisted events.
-        #[serde(default)]
-        previous_avatar_url: Option<String>,
-    }, // (x, y, width, height)
+    },
+    /// Permanently delete the currently selected saved photo.
     AvatarRemoved {
-        avatar_url: String,
+        asset_id: Uuid,
         removed_at: DateTime<Utc>,
     },
     StylePreferencesUpdated {
@@ -93,14 +93,17 @@ fn default_registered_at() -> DateTime<Utc> {
 
 
 #[cfg(test)]
-mod avatar_removal_event_tests {
+mod avatar_event_tests {
     use chrono::Utc;
+    use uuid::Uuid;
 
     use super::ClientProfileEvent;
 
     #[test]
-    fn avatar_updated_serializes_replaced_source_url_for_cleanup_trigger() {
+    fn avatar_updated_serializes_asset_identity_and_selection_metadata() {
+        let asset_id = Uuid::new_v4();
         let event = ClientProfileEvent::AvatarUpdated {
+            asset_id,
             avatar_url: "https://res.cloudinary.com/demo/image/upload/avatars/user/new.jpg".to_string(),
             crop_coordinates: crate::domain::user::value_objects::CropCoordinates {
                 x: 0,
@@ -108,48 +111,28 @@ mod avatar_removal_event_tests {
                 width: 100,
                 height: 100,
             },
-            previous_avatar_url: Some(
-                "https://res.cloudinary.com/demo/image/upload/avatars/user/old.jpg".to_string(),
-            ),
         };
 
         let payload = serde_json::to_value(event).unwrap();
         assert_eq!(
-            payload["AvatarUpdated"]["previous_avatar_url"],
-            "https://res.cloudinary.com/demo/image/upload/avatars/user/old.jpg"
+            payload["AvatarUpdated"]["asset_id"],
+            asset_id.to_string()
         );
+        assert!(payload["AvatarUpdated"].get("previous_avatar_url").is_none());
     }
 
     #[test]
-    fn old_avatar_updated_event_payloads_deserialize_without_cleanup_field() {
-        let payload = serde_json::json!({
-            "AvatarUpdated": {
-                "avatar_url": "https://res.cloudinary.com/demo/image/upload/avatars/user/old.jpg",
-                "crop_coordinates": {"x": 0, "y": 0, "width": 100, "height": 100}
-            }
-        });
-
-        let event: ClientProfileEvent = serde_json::from_value(payload).unwrap();
-        assert!(matches!(
-            event,
-            ClientProfileEvent::AvatarUpdated {
-                previous_avatar_url: None,
-                ..
-            }
-        ));
-    }
-
-    #[test]
-    fn avatar_removed_serializes_the_source_url_for_database_outbox_trigger() {
+    fn avatar_removed_serializes_the_exact_asset_id_for_cleanup_trigger() {
+        let asset_id = Uuid::new_v4();
         let event = ClientProfileEvent::AvatarRemoved {
-            avatar_url: "https://res.cloudinary.com/demo/image/upload/avatars/user/avatar.jpg".to_string(),
+            asset_id,
             removed_at: Utc::now(),
         };
 
         let payload = serde_json::to_value(event).unwrap();
         assert_eq!(
-            payload["AvatarRemoved"]["avatar_url"],
-            "https://res.cloudinary.com/demo/image/upload/avatars/user/avatar.jpg"
+            payload["AvatarRemoved"]["asset_id"],
+            asset_id.to_string()
         );
     }
 }

@@ -29,10 +29,10 @@ impl AvatarAssetCleanupOutbox for PostgresAvatarAssetCleanupOutbox {
             r#"
             SELECT EXISTS (
                 SELECT 1
-                FROM avatar_asset_cleanup_outbox
+                FROM avatar_assets
                 WHERE user_id = $1
                   AND asset_url = $2
-                  AND status IN ('pending', 'processing', 'completed')
+                  AND status IN ('deletion_pending', 'deleted', 'deletion_failed')
             )
             "#,
         )
@@ -75,6 +75,7 @@ impl AvatarAssetCleanupOutbox for PostgresAvatarAssetCleanupOutbox {
             WHERE job.id = candidate.id
             RETURNING
                 job.id,
+                job.asset_id,
                 job.user_id,
                 job.source_event_sequence,
                 job.asset_url,
@@ -89,6 +90,7 @@ impl AvatarAssetCleanupOutbox for PostgresAvatarAssetCleanupOutbox {
 
         Ok(row.map(|row| AvatarAssetCleanupJob {
             id: row.get("id"),
+            asset_id: row.get("asset_id"),
             user_id: row.get("user_id"),
             source_event_sequence: row.get("source_event_sequence"),
             asset_url: row.get("asset_url"),
@@ -99,8 +101,38 @@ impl AvatarAssetCleanupOutbox for PostgresAvatarAssetCleanupOutbox {
     async fn mark_completed(
         &self,
         job_id: i64,
+        asset_id: Uuid,
         lease_token: Uuid,
     ) -> Result<bool, RepoError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(super::db_err("avatar_asset_cleanup.mark_completed.begin"))?;
+
+        let asset_result = sqlx::query(
+            r#"
+            UPDATE avatar_assets
+            SET status = 'deleted',
+                deleted_at = NOW(),
+                updated_at = NOW()
+            WHERE id = $1
+              AND status = 'deletion_pending'
+              AND is_selected = FALSE
+            "#,
+        )
+        .bind(asset_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(super::db_err("avatar_asset_cleanup.mark_completed.asset"))?;
+
+        if asset_result.rows_affected() != 1 {
+            tx.rollback()
+                .await
+                .map_err(super::db_err("avatar_asset_cleanup.mark_completed.rollback"))?;
+            return Ok(false);
+        }
+
         let result = sqlx::query(
             r#"
             UPDATE avatar_asset_cleanup_outbox
@@ -112,26 +144,60 @@ impl AvatarAssetCleanupOutbox for PostgresAvatarAssetCleanupOutbox {
                 locked_until = NULL,
                 last_error = NULL
             WHERE id = $1
+              AND asset_id = $2
               AND status = 'processing'
-              AND lease_token = $2
+              AND lease_token = $3
             "#,
         )
         .bind(job_id)
+        .bind(asset_id)
         .bind(lease_token)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
-        .map_err(super::db_err("avatar_asset_cleanup.mark_completed"))?;
+        .map_err(super::db_err("avatar_asset_cleanup.mark_completed.outbox"))?;
 
-        Ok(result.rows_affected() == 1)
+        if result.rows_affected() != 1 {
+            tx.rollback()
+                .await
+                .map_err(super::db_err("avatar_asset_cleanup.mark_completed.rollback"))?;
+            return Ok(false);
+        }
+
+        tx.commit()
+            .await
+            .map_err(super::db_err("avatar_asset_cleanup.mark_completed.commit"))?;
+        Ok(true)
     }
 
     async fn mark_skipped(
         &self,
         job_id: i64,
+        asset_id: Uuid,
         lease_token: Uuid,
         reason: &str,
     ) -> Result<bool, RepoError> {
         let safe_reason: String = reason.chars().take(2000).collect();
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(super::db_err("avatar_asset_cleanup.mark_skipped.begin"))?;
+
+        sqlx::query(
+            r#"
+            UPDATE avatar_assets
+            SET status = 'deletion_failed',
+                updated_at = NOW()
+            WHERE id = $1
+              AND status = 'deletion_pending'
+              AND is_selected = FALSE
+            "#,
+        )
+        .bind(asset_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(super::db_err("avatar_asset_cleanup.mark_skipped.asset"))?;
+
         let result = sqlx::query(
             r#"
             UPDATE avatar_asset_cleanup_outbox
@@ -141,20 +207,32 @@ impl AvatarAssetCleanupOutbox for PostgresAvatarAssetCleanupOutbox {
                 updated_at = NOW(),
                 lease_token = NULL,
                 locked_until = NULL,
-                last_error = $3
+                last_error = $4
             WHERE id = $1
+              AND asset_id = $2
               AND status = 'processing'
-              AND lease_token = $2
+              AND lease_token = $3
             "#,
         )
         .bind(job_id)
+        .bind(asset_id)
         .bind(lease_token)
         .bind(safe_reason)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
-        .map_err(super::db_err("avatar_asset_cleanup.mark_skipped"))?;
+        .map_err(super::db_err("avatar_asset_cleanup.mark_skipped.outbox"))?;
 
-        Ok(result.rows_affected() == 1)
+        if result.rows_affected() != 1 {
+            tx.rollback()
+                .await
+                .map_err(super::db_err("avatar_asset_cleanup.mark_skipped.rollback"))?;
+            return Ok(false);
+        }
+
+        tx.commit()
+            .await
+            .map_err(super::db_err("avatar_asset_cleanup.mark_skipped.commit"))?;
+        Ok(true)
     }
 
     async fn schedule_retry(

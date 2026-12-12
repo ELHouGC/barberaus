@@ -13,6 +13,7 @@ pub struct CropCoordinates {
 #[derive(Debug, Clone)]
 pub struct AvatarUpload {
     pub user_id: Uuid,
+    pub asset_id: Uuid,
     pub avatar_url: String,
     pub crop_coordinates: CropCoordinates,
 }
