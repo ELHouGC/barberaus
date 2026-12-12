@@ -55,7 +55,9 @@ mod tests {
             auth_app::AuthApp,
             services::{
                 avatar_asset_cleanup::AvatarAssetCleanupService,
+                email_verification::{EmailSender, EmailVerificationService},
                 style_photo_catalog::StylePhotoCatalogService,
+                verification_recovery::VerificationRecoveryService,
             },
             ports::{
                 avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
@@ -64,10 +66,6 @@ mod tests {
                     ResolvedPhotoTags, StyleCollection, StylePhoto, StylePhotoCatalogRepository,
                 },
                 verification_recovery_outbox::VerificationRecoveryOutbox,
-            },
-            services::{
-                email_verification::{EmailSender, EmailVerificationService},
-                verification_recovery::VerificationRecoveryService,
             },
         },
         config::Config,
