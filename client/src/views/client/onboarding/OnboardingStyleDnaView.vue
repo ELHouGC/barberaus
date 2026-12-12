@@ -137,7 +137,7 @@
   </div>
 
   <BottomAction
-    :disabled="!canContinue || collectionsLoading || photosLoading || saving"
+    :disabled="!canContinue || collections.length === 0 || collectionsLoading || photosLoading || saving"
     @click="saveAndContinue"
   >
     {{
@@ -201,6 +201,8 @@ function localized(values: LocalizedText, fallback: string): string {
 }
 
 async function loadCollections(): Promise<void> {
+  // Invalidate any prior photo request while the collection list is refreshed.
+  photoRequestSequence += 1
   collectionsLoading.value = true
   collectionsError.value = false
   activePhotos.value = []
