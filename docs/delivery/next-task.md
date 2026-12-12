@@ -2,7 +2,8 @@
 
 **Current branch:** `feat/a3-db-backed-style-catalog`  
 **Base:** `main` (A1 PR #8 and A2 PR #9 are merged)  
-**Current task:** A3 — finish and verify the PostgreSQL-backed haircut catalog and semantic preference flow.  
+**Current PR:** [PR #10 — PostgreSQL-backed haircut catalog](https://github.com/ELHouGC/barberaus/pull/10), open as draft.  
+**Current task:** A3 — finish and verify the PostgreSQL-backed haircut catalog and semantic preference flow.
 **Latest confirmed local checks:** User confirmed `cargo check` and `npm run build` on the final A2 branch. Those checks have not yet been run for the current A3 branch.
 
 ## Completed resend slice
