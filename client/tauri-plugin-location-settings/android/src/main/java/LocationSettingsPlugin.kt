@@ -59,7 +59,9 @@ class LocationSettingsPlugin(
     private fun locationPermissionCallback(invoke: Invoke) {
         val fineOrCombinedLocation = getPermissionState("location") == PermissionState.GRANTED
         val coarseLocation = getPermissionState("coarseLocation") == PermissionState.GRANTED
-        invoke.resolve(if (fineOrCombinedLocation || coarseLocation) "granted" else "denied")
+        invoke.resolveObject(
+            if (fineOrCombinedLocation || coarseLocation) "granted" else "denied"
+        )
     }
 
     /**
@@ -78,6 +80,6 @@ class LocationSettingsPlugin(
                 locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
         }
 
-        invoke.resolve(enabled)
+        invoke.resolveObject(enabled)
     }
 }
