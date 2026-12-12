@@ -1,4 +1,8 @@
-const COMMANDS: &[&str] = &["open_location_settings"];
+const COMMANDS: &[&str] = &[
+    "open_location_settings",
+    "request_location_permission",
+    "is_location_services_enabled",
+];
 
 fn main() {
     tauri_plugin::Builder::new(COMMANDS)
