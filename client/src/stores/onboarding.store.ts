@@ -15,6 +15,8 @@ export type SearchRadiusKm = 3 | 5 | 10 | 25
 export type AvatarSaveStatus = 'empty' | 'draft' | 'saved'
 
 export interface OnboardingAvatarDraft {
+  /** Stable ID for this particular saved upload. */
+  assetId: string | null
   /** Cloudinary URL used as the editable source asset. */
   assetUrl: string | null
   /** Crop-transformed URL (or a local draft preview) shown in the UI. */
@@ -26,6 +28,7 @@ export interface OnboardingAvatarDraft {
 export const useOnboardingStore = defineStore('onboarding', () => {
   // Avatar metadata
   const avatar = ref<OnboardingAvatarDraft>({
+    assetId: null,
     assetUrl: null,
     previewUrl: null,
     cropCoordinates: null,
@@ -59,17 +62,20 @@ export const useOnboardingStore = defineStore('onboarding', () => {
   )
 
   function setAvatarSaved(
+    assetId: string | null,
     assetUrl: string | null,
     cropCoordinates: CropCoordinates | null,
   ) {
-    avatar.value = assetUrl
+    avatar.value = assetId && assetUrl
       ? {
+          assetId,
           assetUrl,
           previewUrl: cloudinaryAvatarDisplayUrl(assetUrl, cropCoordinates),
           cropCoordinates,
           status: 'saved',
         }
       : {
+          assetId: null,
           assetUrl: null,
           previewUrl: null,
           cropCoordinates: null,
@@ -84,6 +90,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     if (avatar.value.status !== 'draft') {
       avatar.value = profile.avatar
         ? {
+            assetId: profile.avatar.asset_id,
             assetUrl: profile.avatar.avatar_url,
             previewUrl: cloudinaryAvatarDisplayUrl(
               profile.avatar.avatar_url,
@@ -93,6 +100,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
             status: 'saved',
           }
         : {
+            assetId: null,
             assetUrl: null,
             previewUrl: null,
             cropCoordinates: null,
@@ -107,6 +115,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
 
   function clearAvatar() {
     avatar.value = {
+      assetId: null,
       assetUrl: null,
       previewUrl: null,
       cropCoordinates: null,

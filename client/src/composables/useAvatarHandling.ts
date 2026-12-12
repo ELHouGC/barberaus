@@ -9,6 +9,7 @@ export function useAvatarHandling() {
 
   // Keep the original Cloudinary asset separate from the crop-transformed URL
   // used by AvatarPicker. Re-cropping must always start from the original.
+  const persistedAssetId = ref<string | null>(onboardingStore.avatar.assetId)
   const persistedAssetUrl = ref<string | null>(
     onboardingStore.avatar.assetUrl ??
       (onboardingStore.avatar.status === 'saved'
@@ -39,6 +40,7 @@ export function useAvatarHandling() {
     stage,
     alertKey,
     uploadedUrl,
+    uploadedAssetId,
     isLoading,
     executeUpload,
     saveExistingAvatar,
@@ -182,7 +184,12 @@ export function useAvatarHandling() {
     sourceSheetOpen.value = false
   }
 
-  function markAvatarSaved(assetUrl: string | null, crop: CropCoordinates | null) {
+  function markAvatarSaved(
+    assetId: string | null,
+    assetUrl: string | null,
+    crop: CropCoordinates | null,
+  ) {
+    persistedAssetId.value = assetId
     persistedAssetUrl.value = assetUrl
     pendingRawFile.value = null
     cropCandidateFile.value = null
@@ -195,6 +202,7 @@ export function useAvatarHandling() {
   }
 
   function markAvatarRemoved() {
+    persistedAssetId.value = null
     persistedAssetUrl.value = null
     pendingRawFile.value = null
     cropCandidateFile.value = null
@@ -217,6 +225,7 @@ export function useAvatarHandling() {
   })
 
   return {
+    persistedAssetId,
     persistedAssetUrl,
     displayPreviewUrl,
     sourceSheetOpen,
@@ -231,6 +240,7 @@ export function useAvatarHandling() {
     isLoading,
     visibleErrorKey,
     uploadedUrl,
+    uploadedAssetId,
     openCropperForFile,
     closeCropper,
     handleAvatarClick,

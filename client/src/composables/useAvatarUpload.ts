@@ -13,17 +13,18 @@ export type UploadStage =
   | 'error'
 
 type RetryOperation =
-  | { kind: 'upload'; file: Blob | File; crop: CropCoordinates }
-  | { kind: 'save'; url: string; crop: CropCoordinates }
+  | { kind: 'upload'; file: Blob | File; crop: CropCoordinates; assetId: string }
+  | { kind: 'save'; url: string; crop: CropCoordinates; assetId: string }
   | { kind: 'remove' }
 
 export function useAvatarUpload() {
   const stage = ref<UploadStage>('idle')
   const alertKey = ref<string | null>(null)
   const uploadedUrl = ref<string | null>(null)
+  const uploadedAssetId = ref<string | null>(null)
 
-  // Retain the exact failed operation. A save failure after Cloudinary upload
-  // retries only the API write; it must not upload a second asset.
+  // The ID identifies one logical upload. Keep it across retries so an
+  // uncertain API response cannot create a second saved-photo row.
   let retryOperation: RetryOperation | null = null
   let lastCloudinaryUrl: string | null = null
 
@@ -31,10 +32,15 @@ export function useAvatarUpload() {
     ['signing', 'uploading', 'saving', 'removing'].includes(stage.value),
   )
 
-  async function executeUpload(file: Blob | File, crop: CropCoordinates) {
-    retryOperation = { kind: 'upload', file, crop }
+  async function executeUpload(
+    file: Blob | File,
+    crop: CropCoordinates,
+    assetId = crypto.randomUUID(),
+  ) {
+    retryOperation = { kind: 'upload', file, crop, assetId }
     lastCloudinaryUrl = null
     uploadedUrl.value = null
+    uploadedAssetId.value = assetId
     alertKey.value = null
 
     try {
@@ -58,8 +64,9 @@ export function useAvatarUpload() {
         kind: 'save',
         url: lastCloudinaryUrl,
         crop,
+        assetId,
       }
-      await executeSave(lastCloudinaryUrl, crop)
+      await executeSave(assetId, lastCloudinaryUrl, crop)
     } catch (error: unknown) {
       stage.value = 'error'
       alertKey.value =
@@ -69,19 +76,29 @@ export function useAvatarUpload() {
     }
   }
 
-  async function saveExistingAvatar(url: string, crop: CropCoordinates) {
+  async function saveExistingAvatar(
+    assetId: string,
+    url: string,
+    crop: CropCoordinates,
+  ) {
     lastCloudinaryUrl = url
     uploadedUrl.value = url
-    retryOperation = { kind: 'save', url, crop }
+    uploadedAssetId.value = assetId
+    retryOperation = { kind: 'save', url, crop, assetId }
     alertKey.value = null
-    await executeSave(url, crop)
+    await executeSave(assetId, url, crop)
   }
 
-  async function executeSave(url: string, crop: CropCoordinates) {
+  async function executeSave(
+    assetId: string,
+    url: string,
+    crop: CropCoordinates,
+  ) {
     stage.value = 'saving'
 
     try {
       const response = await profileApi.saveAvatar({
+        asset_id: assetId,
         avatar_url: url,
         crop_coordinates: crop,
       })
@@ -89,7 +106,7 @@ export function useAvatarUpload() {
       if (!response.success) {
         stage.value = 'error'
         alertKey.value = response.error.i18n_key
-        retryOperation = { kind: 'save', url, crop }
+        retryOperation = { kind: 'save', url, crop, assetId }
         return
       }
 
@@ -99,7 +116,7 @@ export function useAvatarUpload() {
     } catch {
       stage.value = 'error'
       alertKey.value = 'client.network'
-      retryOperation = { kind: 'save', url, crop }
+      retryOperation = { kind: 'save', url, crop, assetId }
     }
   }
 
@@ -124,6 +141,7 @@ export function useAvatarUpload() {
       stage.value = 'done'
       alertKey.value = null
       uploadedUrl.value = null
+      uploadedAssetId.value = null
       lastCloudinaryUrl = null
       retryOperation = null
     } catch {
@@ -143,13 +161,13 @@ export function useAvatarUpload() {
       case 'upload':
         // The upload may have succeeded before the response was lost.
         if (lastCloudinaryUrl) {
-          await executeSave(lastCloudinaryUrl, operation.crop)
+          await executeSave(operation.assetId, lastCloudinaryUrl, operation.crop)
         } else {
-          await executeUpload(operation.file, operation.crop)
+          await executeUpload(operation.file, operation.crop, operation.assetId)
         }
         return
       case 'save':
-        await executeSave(operation.url, operation.crop)
+        await executeSave(operation.assetId, operation.url, operation.crop)
         return
       case 'remove':
         await executeRemove()
@@ -161,6 +179,7 @@ export function useAvatarUpload() {
     stage,
     alertKey,
     uploadedUrl,
+    uploadedAssetId,
     isLoading,
     executeUpload,
     saveExistingAvatar,
