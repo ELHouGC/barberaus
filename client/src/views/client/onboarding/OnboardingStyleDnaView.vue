@@ -1,4 +1,3 @@
-
 <template>
   <div class="flex flex-1 flex-col px-4 pb-8 pt-5">
     <OnboardingStepHeader
@@ -8,237 +7,182 @@
 
     <div class="mt-7">
       <h1 class="text-2xl font-bold tracking-tight text-tx-primary">
-        Build your Style DNA
+        {{ t('onboarding.styleDna.title') }}
       </h1>
 
       <p class="mt-2 text-sm leading-6 text-tx-secondary">
-        Pick at least three looks and we'll tune your feed around your taste.
+        {{ t('onboarding.styleDna.description') }}
       </p>
     </div>
 
-    <!-- Category tabs -->
-    <div
-      class="mt-8 grid grid-cols-3 rounded-xl border border-border-subtle bg-app-surface p-1"
-      role="tablist"
-      aria-label="Haircut style category"
-    >
+    <template v-if="collectionsLoading">
+      <p class="mt-8 text-sm text-tx-secondary" role="status">
+        {{ t('onboarding.styleDna.loadingCollections') }}
+      </p>
+    </template>
+
+    <template v-else-if="collectionsError">
+      <p class="mt-8 text-sm text-tx-secondary" role="alert">
+        {{ t('onboarding.styleDna.collectionsError') }}
+      </p>
       <button
-        v-for="tab in categories"
-        :key="tab.id"
         type="button"
-        role="tab"
-        :aria-selected="activeCategory === tab.id"
-        :class="[
-          'h-10 rounded-lg text-sm transition',
-          activeCategory === tab.id
-            ? 'bg-brand font-semibold text-app-bg'
-            : 'font-medium text-tx-secondary hover:text-tx-primary',
-        ]"
-        @click="onboardingStore.setStyleCategory(tab.id)"
+        class="mt-3 self-start text-sm font-semibold text-brand underline"
+        @click="loadCollections"
       >
-      
-        {{ tab.label }}
+        {{ t('onboarding.styleDna.retry') }}
       </button>
-    </div>
+    </template>
 
-    <p class="mb-4 mt-7 text-xs font-semibold uppercase tracking-wider text-tx-muted">
-      Tap the looks that feel like you
-    </p>
+    <template v-else-if="collections.length === 0">
+      <p class="mt-8 text-sm text-tx-secondary" role="status">
+        {{ t('onboarding.styleDna.emptyCatalog') }}
+      </p>
+    </template>
 
-    <!-- Inspiration gallery -->
-    <div class="columns-2 gap-3">
-      <button
-        v-for="photo in activePhotos"
-        :key="photo.id"
-        type="button"
-        :aria-pressed="selectedIds.includes(photo.id)"
-        :class="[
-          'relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-2xl border-2 bg-app-surface text-left transition',
-          selectedIds.includes(photo.id)
-            ? 'border-brand'
-            : 'border-transparent hover:border-border-subtle',
-        ]"
-        @click="onboardingStore.toggleStylePhoto(photo.id)"
+    <template v-else>
+      <!-- Category tabs remain the same simple onboarding control. -->
+      <div
+        class="mt-8 grid grid-cols-3 rounded-xl border border-border-subtle bg-app-surface p-1"
+        role="tablist"
+        :aria-label="t('onboarding.styleDna.categoryLabel')"
       >
-        <img
-          :src="photo.src"
-          :alt="photo.alt"
-          class="block h-auto w-full object-cover transition duration-300"
-          loading="lazy"
-        />
-
-        <span
-          v-if="selectedIds.includes(photo.id)"
-          class="absolute inset-0 grid place-items-center bg-black/35"
+        <button
+          v-for="tab in collections"
+          :key="tab.collection_key"
+          type="button"
+          role="tab"
+          :aria-selected="activeCategory === tab.collection_key"
+          :class="[
+            'h-10 rounded-lg text-sm transition',
+            activeCategory === tab.collection_key
+              ? 'bg-brand font-semibold text-app-bg'
+              : 'font-medium text-tx-secondary hover:text-tx-primary',
+          ]"
+          @click="selectCategory(tab.collection_key)"
         >
+          {{ localized(tab.display_name, tab.collection_key) }}
+        </button>
+      </div>
+
+      <p class="mb-4 mt-7 text-xs font-semibold uppercase tracking-wider text-tx-muted">
+        {{ t('onboarding.styleDna.galleryPrompt') }}
+      </p>
+
+      <p v-if="photosLoading" class="text-sm text-tx-secondary" role="status">
+        {{ t('onboarding.styleDna.loadingPhotos') }}
+      </p>
+
+      <div v-else-if="photosError" class="mb-4" role="alert">
+        <p class="text-sm text-tx-secondary">
+          {{ t('onboarding.styleDna.photosError') }}
+        </p>
+        <button
+          type="button"
+          class="mt-3 text-sm font-semibold text-brand underline"
+          @click="loadPhotos(activeCategory)"
+        >
+          {{ t('onboarding.styleDna.retry') }}
+        </button>
+      </div>
+
+      <p
+        v-else-if="activePhotos.length === 0"
+        class="text-sm text-tx-secondary"
+        role="status"
+      >
+        {{ t('onboarding.styleDna.emptyCollection') }}
+      </p>
+
+      <!-- Inspiration gallery: photo IDs are shared across collections. -->
+      <div v-else class="columns-2 gap-3">
+        <button
+          v-for="photo in activePhotos"
+          :key="photo.photo_id"
+          type="button"
+          :aria-pressed="selectedIds.includes(photo.photo_id)"
+          :class="[
+            'relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-2xl border-2 bg-app-surface text-left transition',
+            selectedIds.includes(photo.photo_id)
+              ? 'border-brand'
+              : 'border-transparent hover:border-border-subtle',
+          ]"
+          @click="onboardingStore.toggleStylePhoto(photo.photo_id)"
+        >
+          <img
+            :src="photo.image_url"
+            :alt="localized(photo.alt_text, photo.photo_id)"
+            class="block h-auto w-full object-cover transition duration-300"
+            loading="lazy"
+          />
+
           <span
-            class="grid size-8 place-items-center rounded-full bg-brand font-bold text-app-bg"
-            aria-hidden="true"
+            v-if="selectedIds.includes(photo.photo_id)"
+            class="absolute inset-0 grid place-items-center bg-black/35"
           >
-            ✓
+            <span
+              class="grid size-8 place-items-center rounded-full bg-brand font-bold text-app-bg"
+              aria-hidden="true"
+            >
+              ✓
+            </span>
           </span>
-        </span>
-      </button>
-    </div>
+        </button>
+      </div>
+    </template>
+
+    <p v-if="saveError" class="mt-4 text-sm text-red-500" role="alert">
+      {{ t('onboarding.styleDna.saveError') }}
+    </p>
   </div>
 
   <BottomAction
-    :disabled="!canContinue"
-    @click="emit('next')"
+    :disabled="!canContinue || collectionsLoading || photosLoading || saving"
+    @click="saveAndContinue"
   >
     {{
-      canContinue
-        ? 'Continue to Location'
-        : `Select at least 3 styles (${selectedIds.length}/3 selected)`
+      saving
+        ? t('onboarding.styleDna.saving')
+        : saveError
+          ? t('onboarding.styleDna.retrySave')
+          : canContinue
+            ? t('onboarding.styleDna.continue')
+            : t('onboarding.styleDna.selectAtLeastThree', { count: selectedIds.length })
     }}
   </BottomAction>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import OnboardingStepHeader from '@/components/onboarding/OnboardingStepHeader.vue'
+import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+
 import BottomAction from '@/components/onboarding/BottomAction.vue'
+import OnboardingStepHeader from '@/components/onboarding/OnboardingStepHeader.vue'
 import { useOnboardingStore } from '@/stores/onboarding.store'
-import type { StyleCategory } from '@/stores/onboarding.store'
+import { profileApi } from '@/transport/profile.api'
+import { styleCatalogApi } from '@/transport/style-catalog.api'
+import type {
+  LocalizedText,
+  StyleCollectionResponse,
+  StylePhotoResponse,
+} from '@/transport/style-catalog.contracts'
 
 const emit = defineEmits<{
   (event: 'next'): void
 }>()
 
+const { t, locale } = useI18n()
 const onboardingStore = useOnboardingStore()
 
-const categories: { id: StyleCategory; label: string }[] = [
-  { id: 'gents', label: 'Gents' },
-  { id: 'ladies', label: 'Ladies' },
-  { id: 'all', label: 'All Styles' },
-]
-
-const stylePhotos = {
-  gents: [
-    {
-      id: 'gents-textured-fade',
-      src: 'https://images.unsplash.com/photo-1613772884837-87ba2082e2e3?auto=format&fit=crop&w=800&q=85',
-      alt: 'Textured fade haircut',
-      height: 'h-56',
-    },
-    {
-      id: 'gents-short-crop',
-      src: 'https://images.unsplash.com/photo-1578390432942-d323db577792?auto=format&fit=crop&w=800&q=85',
-      alt: 'Short crop haircut',
-      height: 'h-72',
-    },
-    {
-      id: 'gents-classic-taper',
-      src: 'https://images.unsplash.com/photo-1611420745411-ed8fee30b8fb?auto=format&fit=crop&w=800&q=85',
-      alt: 'Classic tapered haircut',
-      height: 'h-72',
-    },
-    {
-      id: 'gents-clean-fade',
-      src: 'https://images.unsplash.com/photo-1486642100029-66db6e0a97e3?auto=format&fit=crop&w=800&q=85',
-      alt: 'Clean fade and beard',
-      height: 'h-52',
-    },
-    {
-      id: 'gents-modern-cut',
-      src: 'https://images.unsplash.com/photo-1599351431202-1e0f0137899a?auto=format&fit=crop&w=800&q=85',
-      alt: 'Modern haircut',
-      height: 'h-64',
-    },
-    {
-      id: 'gents-curly-top',
-      src: 'https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=800&q=85',
-      alt: 'Curly top haircut',
-      height: 'h-72',
-    },
-  ],
-
-  ladies: [
-    {
-      id: 'ladies-braids',
-      src: 'https://images.unsplash.com/photo-1673470907547-1c0c6a996095?auto=format&fit=crop&w=800&q=85',
-      alt: 'Braided hairstyle',
-      height: 'h-72',
-    },
-    {
-      id: 'ladies-blonde-bob',
-      src: 'https://images.unsplash.com/photo-1648157963892-fa90a04e278b?auto=format&fit=crop&w=800&q=85',
-      alt: 'Blonde bob hairstyle',
-      height: 'h-52',
-    },
-    {
-      id: 'ladies-pixie',
-      src: 'https://images.unsplash.com/photo-1653656120465-ae4eaa59ed33?auto=format&fit=crop&w=800&q=85',
-      alt: 'Pixie hairstyle',
-      height: 'h-56',
-    },
-    {
-      id: 'ladies-buzz',
-      src: 'https://images.unsplash.com/photo-1647338064753-865bc227ebb7?auto=format&fit=crop&w=800&q=85',
-      alt: 'Buzz cut hairstyle',
-      height: 'h-72',
-    },
-    {
-      id: 'ladies-red-layers',
-      src: 'https://images.unsplash.com/photo-1706607599714-472e63e7f4e0?auto=format&fit=crop&w=800&q=85',
-      alt: 'Red layered hairstyle',
-      height: 'h-64',
-    },
-    {
-      id: 'ladies-natural-curls',
-      src: 'https://images.unsplash.com/photo-1604898419914-4d580cf22fea?auto=format&fit=crop&w=800&q=85',
-      alt: 'Natural curly hairstyle',
-      height: 'h-72',
-    },
-  ],
-
-  all: [
-    {
-      id: 'all-braided',
-      src: 'https://images.unsplash.com/photo-1673470907547-1c0c6a996095?auto=format&fit=crop&w=800&q=85',
-      alt: 'Braided hairstyle inspiration',
-      height: 'h-72',
-    },
-    {
-      id: 'all-crop',
-      src: 'https://images.unsplash.com/photo-1578390432942-d323db577792?auto=format&fit=crop&w=800&q=85',
-      alt: 'Short crop hairstyle inspiration',
-      height: 'h-52',
-    },
-    {
-      id: 'all-pixie',
-      src: 'https://images.unsplash.com/photo-1653656120465-ae4eaa59ed33?auto=format&fit=crop&w=800&q=85',
-      alt: 'Pixie hairstyle inspiration',
-      height: 'h-60',
-    },
-    {
-      id: 'all-taper',
-      src: 'https://images.unsplash.com/photo-1611420745411-ed8fee30b8fb?auto=format&fit=crop&w=800&q=85',
-      alt: 'Tapered haircut inspiration',
-      height: 'h-72',
-    },
-    {
-      id: 'all-shaved',
-      src: 'https://images.unsplash.com/photo-1647338064753-865bc227ebb7?auto=format&fit=crop&w=800&q=85',
-      alt: 'Shaved hairstyle inspiration',
-      height: 'h-64',
-    },
-    {
-      id: 'all-long-layers',
-      src: 'https://images.unsplash.com/photo-1644669236339-2aa66ff27920?auto=format&fit=crop&w=800&q=85',
-      alt: 'Long layered hairstyle inspiration',
-      height: 'h-72',
-    },
-  ],
-} satisfies Record<
-  StyleCategory,
-  {
-    id: string
-    src: string
-    alt: string
-    height: string
-  }[]
->
+const collections = ref<StyleCollectionResponse[]>([])
+const activePhotos = ref<StylePhotoResponse[]>([])
+const collectionsLoading = ref(false)
+const collectionsError = ref(false)
+const photosLoading = ref(false)
+const photosError = ref(false)
+const saving = ref(false)
+const saveError = ref(false)
+let photoRequestSequence = 0
 
 const activeCategory = computed(
   () => onboardingStore.selectedStyleCategory,
@@ -248,11 +192,114 @@ const selectedIds = computed(
   () => onboardingStore.selectedStylePhotoIds,
 )
 
-const activePhotos = computed(
-  () => stylePhotos[activeCategory.value],
-)
-
 const canContinue = computed(
   () => onboardingStore.canContinueWithStyles,
 )
+
+function localized(values: LocalizedText, fallback: string): string {
+  return values[locale.value] ?? values.en ?? fallback
+}
+
+async function loadCollections(): Promise<void> {
+  collectionsLoading.value = true
+  collectionsError.value = false
+  activePhotos.value = []
+  photosError.value = false
+
+  try {
+    const response = await styleCatalogApi.getCollections()
+
+    if (!response.success) {
+      collectionsError.value = true
+      collections.value = []
+      return
+    }
+
+    collections.value = response.data
+    if (collections.value.length === 0) {
+      return
+    }
+
+    const currentIsActive = collections.value.some(
+      (collection) => collection.collection_key === activeCategory.value,
+    )
+    const category = currentIsActive
+      ? activeCategory.value
+      : collections.value[0].collection_key
+
+    if (!currentIsActive) {
+      onboardingStore.setStyleCategory(category)
+    }
+
+    await loadPhotos(category)
+  } catch {
+    collectionsError.value = true
+    collections.value = []
+  } finally {
+    collectionsLoading.value = false
+  }
+}
+
+async function loadPhotos(collectionKey: string): Promise<void> {
+  const requestSequence = ++photoRequestSequence
+  photosLoading.value = true
+  photosError.value = false
+  activePhotos.value = []
+
+  try {
+    const response = await styleCatalogApi.getPhotos(collectionKey)
+
+    // Ignore an older request if the user switched category while it was in flight.
+    if (requestSequence !== photoRequestSequence) {
+      return
+    }
+
+    if (response.success) {
+      activePhotos.value = response.data
+    } else {
+      photosError.value = true
+    }
+  } catch {
+    if (requestSequence === photoRequestSequence) {
+      photosError.value = true
+    }
+  } finally {
+    if (requestSequence === photoRequestSequence) {
+      photosLoading.value = false
+    }
+  }
+}
+
+function selectCategory(collectionKey: string): void {
+  if (collectionKey === activeCategory.value) return
+  onboardingStore.setStyleCategory(collectionKey)
+  void loadPhotos(collectionKey)
+}
+
+async function saveAndContinue(): Promise<void> {
+  if (!canContinue.value || saving.value) return
+
+  saving.value = true
+  saveError.value = false
+
+  try {
+    const response = await profileApi.saveStylePreferences([...selectedIds.value])
+
+    if (!response.success) {
+      saveError.value = true
+      return
+    }
+
+    onboardingStore.setPersistedStyleTags(response.data.selected_styles)
+    emit('next')
+  } catch {
+    saveError.value = true
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(() => {
+  void loadCollections()
+})
 </script>
