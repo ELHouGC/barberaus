@@ -8,15 +8,15 @@ Maintain a durable client profile that can be restored on another app launch and
 
 ## Current implementation observations
 
-- Account verification triggers a saga that initializes a client profile.
-- Client profile behavior is represented by a domain aggregate and events.
-- Avatar update is exposed through an authenticated API.
-- Avatar URL and crop metadata are recorded through the client profile flow.
-- The authenticated `GET /api/v1/me/profile` read path is implemented in the current feature branch.
-- The response exposes initialization state, avatar URL/crop coordinates, and semantic selected-style tags from the client-profile projection.
+- Email verification recovery initializes the client profile through the transactional outbox worker.
+- Client profile behavior is represented by a domain aggregate, versioned events, and the shared JSONB user-view projection.
+- Authenticated `GET /api/v1/me/profile` returns initialization state, avatar source URL/crop coordinates, and semantic style tags.
 - The client profile store requests this view after session restoration, login, and email verification.
-- The onboarding store restores the saved avatar but preserves an unsaved local avatar draft.
-- The user view is a JSONB projection.
+- The onboarding store keeps the original Cloudinary asset URL separate from the crop-transformed display URL. This allows persisted crop metadata to be rendered consistently and re-cropping to use the original source image.
+- Updating an existing crop sends the original asset URL and new crop coordinates through the existing avatar update endpoint; it does not upload the same source image again.
+- Avatar removal is represented by `ClientProfileCommand::RemoveAvatar` and `ClientProfileEvent::AvatarRemoved`, exposed through authenticated `DELETE /api/v1/client/avatar`. The event clears the avatar from the projection and aggregate; repeating removal is a no-op.
+- Upload, metadata-save, crop-save, and profile-removal failures retain a retryable operation in the client composable. A metadata save retry reuses the Cloudinary URL already received instead of uploading the asset again.
+- Skipping the avatar onboarding step discards unsaved local edits but does not clear an already-persisted avatar from the client profile store.
 
 ## V1 expectations
 
@@ -38,10 +38,10 @@ The avatar URL and crop coordinates are persisted together. The projection store
 
 The projection also contains city, search radius, and onboarding-completion fields, but current code initializes them to defaults and has no corresponding update events. They are not treated as user-entered persisted settings in this read contract.
 
-## Pending decisions
+## Remaining lifecycle decisions and limits
 
-- Which fields are required and which may be absent.
-- Whether a client can change date of birth or gender.
+- The current removal command detaches the avatar from the Barberaus profile and read model. It does not call Cloudinary's destroy API; deleting remote media and retrying that provider-side cleanup need a separate durable cleanup design.
+- Define whether remote avatar assets should be purged immediately on removal or retained under an explicit retention policy.
 - Profile visibility and privacy rules.
 - Account deletion and data-retention behavior.
 - Whether profile completeness gates onboarding completion.
