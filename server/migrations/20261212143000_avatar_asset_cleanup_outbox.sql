@@ -44,16 +44,38 @@ CREATE INDEX IF NOT EXISTS idx_avatar_cleanup_user
 -- transaction-scoped advisory lock while it verifies the last avatar event
 -- and calls Cloudinary, preventing a concurrent re-attach during deletion.
 CREATE OR REPLACE FUNCTION lock_client_profile_avatar_mutations()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER AS $
+DECLARE
+    updated_asset_url TEXT;
 BEGIN
-    IF NEW.aggregate_type = 'ClientProfile'
-       AND NEW.event_type IN ('AvatarUpdated', 'AvatarRemoved') THEN
-        PERFORM pg_advisory_xact_lock(hashtext(NEW.aggregate_id), 73129);
+    IF NEW.aggregate_type = 'ClientProfile' THEN
+        IF NEW.event_type IN ('AvatarUpdated', 'AvatarRemoved') THEN
+            PERFORM pg_advisory_xact_lock(hashtext(NEW.aggregate_id), 73129);
+        END IF;
+
+        -- Close the race where an update starts before a removal commits but
+        -- reaches the event store after its cleanup job was created. A URL
+        -- already queued/being deleted/deleted must be uploaded again to get a
+        -- new Cloudinary public ID before it can be attached to the profile.
+        IF NEW.event_type = 'AvatarUpdated' THEN
+            updated_asset_url := NEW.payload->'AvatarUpdated'->>'avatar_url';
+
+            IF EXISTS (
+                SELECT 1
+                FROM avatar_asset_cleanup_outbox
+                WHERE user_id = NEW.aggregate_id::UUID
+                  AND asset_url = updated_asset_url
+                  AND status IN ('pending', 'processing', 'completed')
+            ) THEN
+                RAISE EXCEPTION 'avatar asset is pending or has completed remote deletion'
+                    USING ERRCODE = '23514';
+            END IF;
+        END IF;
     END IF;
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS trg_lock_client_profile_avatar_mutations ON events;
 CREATE TRIGGER trg_lock_client_profile_avatar_mutations
