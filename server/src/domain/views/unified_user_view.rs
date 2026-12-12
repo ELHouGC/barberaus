@@ -212,7 +212,10 @@ mod tests {
         let event = EventEnvelope::<ClientProfileAggregate> {
             aggregate_id: Uuid::new_v4().to_string(),
             sequence: 2,
-            payload: ClientProfileEvent::AvatarRemoved { removed_at },
+            payload: ClientProfileEvent::AvatarRemoved {
+                avatar_url: "https://res.cloudinary.com/test/image/upload/avatars/owner/avatar.jpg".to_string(),
+                removed_at,
+            },
             metadata: HashMap::new(),
         };
 
