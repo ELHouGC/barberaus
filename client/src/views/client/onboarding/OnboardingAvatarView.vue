@@ -181,6 +181,7 @@ const {
   sourceSheetOpen,
   cropSource,
   validationErrorKey,
+  avatarDebugMessage,
   pendingRawFile,
   pendingCropData,
   pendingCropUpdate,
