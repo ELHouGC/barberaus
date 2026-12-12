@@ -171,6 +171,7 @@ A pending job is waiting for its `available_at` time. A processing job with an e
 - Sign Cloudinary's server-side `image/destroy` Upload API request from the backend secret; include `invalidate=true` to request CDN invalidation. The API secret remains server-side.
 - Derive the public ID only from the original owner-scoped URL after re-validating the cloud name, resource type, delivery type and owner folder. Never accept a client-supplied public ID.
 - Serialize avatar mutation events and final cleanup through the same PostgreSQL advisory lock. The worker checks the latest event stream and skips deletion when the exact asset has been reattached.
+- Once a removal job exists, reattaching that exact Cloudinary URL is rejected with `AVATAR_ASSET_PENDING_DELETION`; the client must upload the source again to obtain a new remote asset ID. A trigger-level guard under the same advisory lock closes the precheck/event-append race.
 - Make upload/save/removal failures retryable. If Cloudinary has returned a successful asset URL but saving profile metadata fails, retry only the metadata write and reuse that URL.
 - Skipping the avatar step discards unsaved edits without deleting an already-persisted avatar from local profile state.
 - Add aggregate/projection and unauthenticated-delete route tests.
