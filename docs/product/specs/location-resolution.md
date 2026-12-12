@@ -36,7 +36,7 @@ A missing result is returned as `LOCATION_NOT_FOUND`. Missing configuration, tim
 
 Set `NOMINATIM_BASE_URL` in the Rust API environment. For the API running on the host while Nominatim runs in the Compose container, use `http://127.0.0.1:8081`. For an API running inside the same Compose network, use `http://nominatim:8080`.
 
-The application must not call the public Nominatim service directly. Coordinates are sent in the authenticated POST body and are not logged or persisted by this resolution endpoint.
+The application must not call the public Nominatim service directly. Coordinates are sent to the configured local Nominatim service from the authenticated POST request. The Rust API does not write them to its own application logs or database; because Nominatim receives latitude/longitude as query parameters, its HTTP access logs may contain them and must follow the same access and retention controls as other location data.
 
 ## Confirmation and boundaries
 
