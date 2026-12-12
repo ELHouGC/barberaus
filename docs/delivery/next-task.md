@@ -1,9 +1,10 @@
-# Delivery Handoff — Verification Recovery and Profile Lifecycle
+# Delivery Handoff — BarberOS Onboarding
 
-**Current branch:** `feat/a2-avatar-lifecycle`  
-**Working base:** `feat/verification-recovery-outbox`  
-**Current review chain:** [PR #7](https://github.com/ELHouGC/barberaus/pull/7) merged; [PR #8](https://github.com/ELHouGC/barberaus/pull/8) and [PR #9](https://github.com/ELHouGC/barberaus/pull/9) remain open/draft; PR #9 contains A2.  
-**Current task:** A2 — finish persisted avatar re-crop, removal, upload/save retry, and skip-state correctness.
+**Current branch:** `feat/a3-db-backed-style-catalog`  
+**Base:** `main` (A1 PR #8 and A2 PR #9 are merged)  
+**Current PR:** [PR #10 — PostgreSQL-backed haircut catalog](https://github.com/ELHouGC/barberaus/pull/10), open as draft.  
+**Current task:** A3 — finish and verify the PostgreSQL-backed haircut catalog and semantic preference flow.
+**Latest confirmed local checks:** User confirmed `cargo check` and `npm run build` on the final A2 branch. Those checks have not yet been run for the current A3 branch.
 
 ## Completed resend slice
 
@@ -25,7 +26,7 @@
 - A controlled one-time failure after `EmailVerified` was persisted caused attempt 1 to retry after two seconds. The worker completed on attempt 2; the outbox row is `completed`; both `EmailVerified` and `ClientProfileInitialized` exist exactly once; both required `user_views` properties read `true`.
 - Worker restart, expired-lease reclamation, concurrent claims, projection-fault replay, and client pending-screen E2E are deliberately deferred to the final E2E verification pass.
 - Repository formatting remains deferred to the planned formatting pass.
-- PR #7 is merged. PR #8 remains open/draft and unmerged.
+- PR #7, PR #8 and PR #9 are merged.
 
 ## Signup and verification failure matrix — historical pre-R1 audit
 
@@ -147,11 +148,69 @@ A pending job is waiting for its `available_at` time. A processing job with an e
 - No PR merge without explicit approval.
 
 
+## A3 — Database-backed haircut catalog and semantic preferences
+
+**Branch:** `feat/a3-db-backed-style-catalog`  
+**Base:** `main`  
+**Status:** Implementation source is present; no local migration, Cargo, or client build has been run for this branch.
+
+### Product and architecture boundary
+
+- Keep the accepted semantic-preference model: example photos are prompts; semantic tag keys are the durable user preference.
+- Keep `StylePreferencesUpdated`, its payload/version, aggregate state, and profile projection unchanged.
+- Do not persist selected photo IDs in a client aggregate/event/projection or invent selected photos from restored tags.
+- Keep selection local in the onboarding draft. The client submits selected catalog photo IDs when the user completes the Style DNA step; the server resolves them to active semantic tags and invokes the existing append command.
+- Preserve the current three-card UI threshold as a frontend product rule only. Do not introduce a new backend minimum selection rule in A3.
+- The current simple tabbed gallery remains. No catalog-admin UI is part of this task.
+
+### Implemented in the current branch
+
+- Added ordered PostgreSQL migrations for `haircut_style_photos`, `haircut_style_collections`, `haircut_style_photo_collections`, `haircut_style_tags`, and `haircut_style_photo_tags`, plus seed rows for the current Gents, Ladies and All examples.
+- Seeded stable photo IDs, localized English/French alt text and collection names, display order, and photo-to-tag mappings. Shared illustrations reuse one canonical photo ID across collections; the old client-only `all-*` aliases are removed.
+- Added a repository port and PostgreSQL adapter to list active collections/photos and resolve active selected photo IDs to semantic tags.
+- Replaced the static Rust catalog resolver with an injected application service backed by the shared PostgreSQL repository.
+- Added public `GET /api/v1/style-photos/collections` and `GET /api/v1/style-photos?category=...` endpoints. The response includes stable photo IDs, image URLs, localized alt text, and semantic tag keys.
+- Wired the protected `PUT /api/v1/me/style-preferences` path through that repository-backed resolver before the existing CQRS command.
+- Replaced the active Vue hardcoded card arrays with typed catalog API loading, localized text selection, loading/empty/error/retry states, and save-on-continue behavior. Failed saves keep the user's draft selections for retry.
+- Added English/French onboarding copy and kept semantic profile tags separate from transient selected photo IDs.
+
+### Remaining verification and review
+
+Run on this branch after pulling the latest commit:
+
+```powershell
+cd server
+cargo check
+cargo test
+
+# Apply the full migration set to a disposable clean database first.
+# Then verify the migrated schema and seeded catalog.
+
+cd ../client
+npm run build
+```
+
+Verify at minimum:
+1. Clean-database migration applies in order and all three collections have the expected ordered entries.
+2. An already-created development database can apply the two new migrations without changing existing event streams or profile JSONB views.
+3. Each photo maps to its configured tags; shared photo IDs resolve consistently across collections.
+4. Unknown/inactive IDs are rejected; duplicate request IDs are reported as validation errors; overlapping tags are deduplicated and deterministically ordered.
+5. The public collection/photo endpoints return the localized catalog in database order and preserve the existing API response envelope.
+6. The Style DNA screen loads the active server catalog, switches collections without stale responses winning, and displays loading, empty, error and retry states.
+7. Continue sends the selected catalog IDs through the existing PUT endpoint; the server persists only semantic tags with the unchanged `StylePreferencesUpdated` event. Failed requests do not advance the onboarding flow; retrying does not duplicate tags.
+8. After profile reload/restart, semantic tags are restored, and no arbitrary example card is preselected.
+
+The seeded Unsplash URLs were carried forward from the old mock catalog and are **prototype assets**, not approved production content. Review licensing/asset ownership and replace them with approved BarberOS assets before production.
+
+Do not mark A3 complete until local migration, Cargo/client build, and the applicable integration/E2E evidence are reviewed. PR merge still requires explicit product-owner approval.
+
+---
+
 ## A2 — Profile restore and avatar lifecycle
 
-**Implementation branch:** `feat/a2-avatar-lifecycle`  
-**Base:** `feat/verification-recovery-outbox`  
-**Status:** The avatar domain, saved-asset schema, onboarding ID plumbing, and explicit-delete Cloudinary outbox are implemented on the branch. Local Cargo/npm and clean-database migration verification are still required.
+**Implementation branch:** `feat/a2-avatar-lifecycle` (merged through PR #9)  
+**Base:** `main`  
+**Status:** The avatar domain, saved-asset schema, onboarding ID plumbing, and explicit-delete Cloudinary outbox are merged. The user confirmed `cargo check` and `npm run build` on the final A2 stack. Full `cargo test`, clean-database migration verification, and final E2E remain outstanding.
 
 ### Product behavior
 
@@ -195,7 +254,7 @@ cd ../client
 npm run build
 ```
 
-These checks have not yet been run for the revised A2 implementation. The previously verified 54 server tests and frontend build belong to the PR #8 R1–R5 base, not this A2 branch.
+The user confirmed `cargo check` and `npm run build` passed on the final A2 stack. The previously verified 54 server tests and the one injected PostgreSQL recovery scenario belong to the R1–R5 base, not the final A2 stack. A full `cargo test`, clean-database migration reset, and final E2E remain pending.
 
 ### Final E2E checklist — intentionally deferred
 

@@ -10,10 +10,12 @@ use crate::{
             avatar_asset_cleanup::AvatarAssetCleanupService,
             cloudinary_service::CloudinaryService,
             email_verification::{EmailSender, EmailVerificationService},
+            style_photo_catalog::StylePhotoCatalogService,
             verification_recovery::VerificationRecoveryService,
         },
         ports::{
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+            style_photo_catalog_repository::StylePhotoCatalogRepository,
             verification_recovery_outbox::VerificationRecoveryOutbox,
         },
     },
@@ -26,6 +28,7 @@ use crate::{
             pg_auth_repository::PgUserAuthRepository,
             pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
             pg_email_verification_repository::PostgresEmailVerificationRepo,
+            pg_style_photo_catalog_repository::PostgresStylePhotoCatalogRepository,
             pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
         },
     },
@@ -35,6 +38,7 @@ use crate::{
 pub struct AppState {
     pub auth_app: AuthApp,
     pub client_profile_app: Arc<ClientProfileApp>,
+    pub style_photo_catalog: Arc<StylePhotoCatalogService>,
     pub verification_recovery: Arc<VerificationRecoveryService>,
     pub avatar_asset_cleanup: Arc<AvatarAssetCleanupService>,
     pub redis_pool: RedisPool,
@@ -50,7 +54,6 @@ impl AppState {
             AppEnvironment::Production => {
                 let resend_api_key = std::env::var("RESEND_API_KEY")
                     .expect("RESEND_API_KEY must be set in production");
-
                 Arc::new(ResendEmailSender::new(&resend_api_key))
             }
         };
@@ -96,21 +99,30 @@ impl AppState {
         let avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox> =
             Arc::new(PostgresAvatarAssetCleanupOutbox::new(db_pool.clone()));
         let avatar_asset_cleanup = Arc::new(AvatarAssetCleanupService::new(
-            db_pool,
+            db_pool.clone(),
             Arc::clone(&avatar_cleanup_outbox),
             Arc::clone(&cloudinary_service),
         ));
+
+        // Both public catalog reads and protected style preference writes use
+        // this same repository-backed application service.
+        let style_catalog_repository: Arc<dyn StylePhotoCatalogRepository> =
+            Arc::new(PostgresStylePhotoCatalogRepository::new(db_pool));
+        let style_photo_catalog =
+            Arc::new(StylePhotoCatalogService::new(style_catalog_repository));
 
         let client_profile_app = Arc::new(ClientProfileApp::new(
             client_profile_cqrs_framework,
             cloudinary_service,
             client_profile_view_repo,
             avatar_cleanup_outbox,
+            Arc::clone(&style_photo_catalog),
         ));
 
         Self {
             auth_app,
             client_profile_app,
+            style_photo_catalog,
             verification_recovery,
             avatar_asset_cleanup,
             redis_pool,

@@ -1,4 +1,3 @@
-
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
@@ -8,7 +7,7 @@ import type {
 } from '@/transport/profile.contracts'
 import { cloudinaryAvatarDisplayUrl } from '@/utils/cloudinaryAvatarUrl'
 
-export type StyleCategory = 'gents' | 'ladies' | 'all'
+export type StyleCategory = string
 
 export type SearchRadiusKm = 3 | 5 | 10 | 25
 
@@ -35,8 +34,8 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     status: 'empty',
   })
 
-  // Style DNA preferences. The IDs remain local because the current backend
-  // projection stores only semantic tags, which cannot be reversed to card IDs.
+  // Card IDs stay local to the current draft. The profile projection stores
+  // semantic tags only, so restored tags cannot identify the exact images.
   const selectedStyleCategory = ref<StyleCategory>('gents')
   const persistedStyleTags = ref<string[]>([])
   const selectedStylePhotoIds = ref<string[]>([])
@@ -108,9 +107,12 @@ export const useOnboardingStore = defineStore('onboarding', () => {
           }
     }
 
-    // Keep semantic tags separate; do not guess which inspiration cards they
-    // came from and overwrite the user's local selectedStylePhotoIds.
+    // Do not reverse-map semantic tags to arbitrary inspiration photos.
     persistedStyleTags.value = [...profile.selected_styles]
+  }
+
+  function setPersistedStyleTags(tags: string[]) {
+    persistedStyleTags.value = [...tags]
   }
 
   function clearAvatar() {
@@ -195,6 +197,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     canContinueWithLocation,
     setAvatarSaved,
     restorePersistedProfile,
+    setPersistedStyleTags,
     clearAvatar,
     setStyleCategory,
     toggleStylePhoto,

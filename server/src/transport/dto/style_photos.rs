@@ -1,32 +1,23 @@
+use std::collections::BTreeMap;
+
 use crate::application::error::{AppError, Violation};
 use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StyleCategory {
-    Gents,
-    Ladies,
-    All,
-}
+pub type LocalizedText = BTreeMap<String, String>;
 
-impl StyleCategory {
-    pub fn from_query(query: Option<&str>) -> Result<Self, AppError> {
-        let categories: Vec<String> = query
-            .into_iter()
-            .flat_map(|query| url::form_urlencoded::parse(query.as_bytes()))
-            .filter(|(key, _)| key == "category")
-            .map(|(_, value)| value.into_owned())
-            .collect();
+pub fn collection_key_from_query(query: Option<&str>) -> Result<String, AppError> {
+    let values: Vec<String> = query
+        .into_iter()
+        .flat_map(|query| url::form_urlencoded::parse(query.as_bytes()))
+        .filter(|(key, _)| key == "category")
+        .map(|(_, value)| value.into_owned())
+        .collect();
 
-        match categories.as_slice() {
-            [] => Err(category_violation("validation.required")),
-            [category] => match category.as_str() {
-                "gents" => Ok(Self::Gents),
-                "ladies" => Ok(Self::Ladies),
-                "all" => Ok(Self::All),
-                _ => Err(category_violation("validation.unsupported_category")),
-            },
-            _ => Err(category_violation("validation.duplicate")),
-        }
+    match values.as_slice() {
+        [] => Err(category_violation("validation.required")),
+        [collection_key] if !collection_key.trim().is_empty() => Ok(collection_key.clone()),
+        [_] => Err(category_violation("validation.required")),
+        _ => Err(category_violation("validation.duplicate")),
     }
 }
 
@@ -38,58 +29,42 @@ fn category_violation(key: &'static str) -> AppError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StyleCollectionResponse {
+    pub collection_key: String,
+    pub display_name: LocalizedText,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StylePhotoResponse {
-    pub id: String,
-    pub src: String,
-    pub alt: String,
+    pub photo_id: String,
+    pub image_url: String,
+    pub alt_text: LocalizedText,
+    pub tag_keys: Vec<String>,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AppError, StyleCategory};
+    use super::{AppError, collection_key_from_query};
 
     #[test]
-    fn parses_supported_categories() {
+    fn accepts_a_single_collection_key() {
         assert_eq!(
-            StyleCategory::from_query(Some("category=gents")).unwrap(),
-            StyleCategory::Gents
-        );
-        assert_eq!(
-            StyleCategory::from_query(Some("category=ladies")).unwrap(),
-            StyleCategory::Ladies
-        );
-        assert_eq!(
-            StyleCategory::from_query(Some("category=all")).unwrap(),
-            StyleCategory::All
+            collection_key_from_query(Some("category=gents")).unwrap(),
+            "gents"
         );
     }
 
     #[test]
-    fn unsupported_category_is_a_validation_error() {
-        assert_validation_error(
-            StyleCategory::from_query(Some("category=children")),
-            "validation.unsupported_category",
-        );
-    }
-
-    #[test]
-    fn missing_category_is_a_validation_error() {
-        assert_validation_error(StyleCategory::from_query(None), "validation.required");
-        assert_validation_error(
-            StyleCategory::from_query(Some("other=value")),
-            "validation.required",
-        );
-    }
-
-    fn assert_validation_error(
-        result: Result<StyleCategory, AppError>,
-        expected_key: &'static str,
-    ) {
-        let Err(AppError::Validation(violations)) = result else {
-            panic!("expected a standardized validation error");
+    fn missing_or_duplicate_collection_key_is_rejected() {
+        assert!(matches!(
+            collection_key_from_query(None),
+            Err(AppError::Validation(_))
+        ));
+        let Err(AppError::Validation(duplicate)) =
+            collection_key_from_query(Some("category=gents&category=all"))
+        else {
+            panic!("expected a duplicate query error");
         };
-        assert_eq!(violations.len(), 1);
-        assert_eq!(violations[0].pointer, "/category");
-        assert_eq!(violations[0].key, expected_key);
+        assert_eq!(duplicate[0].key, "validation.duplicate");
     }
 }

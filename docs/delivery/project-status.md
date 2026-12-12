@@ -1,11 +1,11 @@
 # Barberaus — Project Status
 
 **Snapshot date:** 2026-12-12  
-**Inspected application baseline:** main at 122988ea370754db1031c7735a05744b4a7f3d73  
+**Inspected application baseline:** main at 20add5eb31bac1098ba93906dd12296455f8a562  
 **Current release focus:** V1 — Client onboarding and profile management  
-**Overall status:** Early-stage; implementation is fragmented. A1 verification recovery has local test/build and one injected PostgreSQL retry case. A2 avatar lifecycle and saved-photo retention are implemented on the feature branch; revised local verification is pending. The agreed objective remains to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
+**Overall status:** Early-stage; implementation is progressing through the V1 client onboarding roadmap. A1 recovery and A2 saved-avatar lifecycle are merged. The user confirmed `cargo check` and `npm run build` on the final A2 stack. A3 database-backed haircut catalog and client integration are under implementation on `feat/a3-db-backed-style-catalog`; migration and local verification remain pending.
 
-> This status combines source inspection with the local results recorded below. The server test suite and client production build have passed on the PR #6 working branch. The authenticated profile-read endpoint has also been exercised against local services. Vue UI hydration, profile-restore lifecycle edge cases, Android/iOS builds, and physical-device behavior are not yet claimed.
+> This status combines source inspection with user-reported local results. The R1–R5 branch previously passed 54 server tests and the client production build; the final A2 stack was subsequently confirmed with `cargo check` and `npm run build`. A3 has not yet been built or tested locally. Full A2/A1 E2E, A3 migration/integration tests, Vue lifecycle edge cases, Android/iOS builds, and physical-device behavior are not yet claimed.
 
 ## Product/platform decisions
 
@@ -23,14 +23,14 @@ The table distinguishes source code presence, active client integration, and dur
 | Capability | Observed state | Persistence/integration notes |
 |---|---|---|
 | Signup and login | Real connected happy paths | Credentials and account state persist across PostgreSQL and CQRS, but failure recovery is incomplete. |
-| Email verification | PR #7 merged; R1–R5 on draft PR #8 | R1–R5 adds atomic activation/outbox insertion, idempotent CQRS ensure commands, a leased `SKIP LOCKED` worker with capped exponential retries, projection verification/replay, a backfill for existing active accounts, and the client pending-profile experience. User verified `cargo test` (54/54), `npm run build` (144 modules), and applied the outbox migration. A controlled failure after `EmailVerified` resulted in a retry and completion on attempt 2; both domain events exist exactly once and both required projection flags are true. Worker restart, lease-reclaim, concurrent-claim, projection fault replay, and complete client E2E tests are deferred until the final E2E pass. PR #8 remains open/draft and unmerged. Resend cooldown/rate limiting and durable email-provider delivery remain separate work. |
+| Email verification | PR #7 and PR #8 merged | R1–R5 adds atomic activation/outbox insertion, idempotent CQRS ensure commands, a leased `SKIP LOCKED` worker with capped exponential retries, projection verification/replay, a backfill for existing active accounts, and the client pending-profile experience. The R1–R5 branch previously passed `cargo test` (54/54), `npm run build` (144 modules), and the outbox migration. A controlled failure after `EmailVerified` resulted in a retry and completion on attempt 2; both domain events exist exactly once and both required projection flags are true. The user later confirmed `cargo check` and `npm run build` on the final A2 stack. Worker restart, lease-reclaim, concurrent-claim, projection fault replay, and complete client E2E tests remain deferred. Resend cooldown/rate limiting and durable email-provider delivery remain separate work. |
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Durable verification recovery implemented; E2E scenarios deferred | Outbox worker idempotently ensures the client-profile event and reconciles the shared read model. One PostgreSQL failure-injection case after `EmailVerified` was recovered on attempt 2 with one event per aggregate. Full restart/concurrency/projection E2E checks are scheduled for the final pass. |
 | Profile read/restore | Backend API verified; client hydration wired | Authenticated GET returns initialization state, avatar source URL/crop metadata, and semantic style tags. Session startup/login/verification restore the profile before onboarding. Saved avatar crop now gets a Cloudinary display transformation while preserving the original source URL for future edits. |
-| Avatar lifecycle | Revised A2 implementation on `feat/a2-avatar-lifecycle`; local verification pending | Onboarding keeps its existing simple replace/remove UI. A new upload gets a distinct asset ID and saved row; replacement deselects but retains the previous photo. Re-crop updates the same asset. Only explicit Remove appends `AvatarRemoved`, marks that asset `deletion_pending`, and atomically creates its cleanup job. The worker performs signed Cloudinary deletion with retries and CDN invalidation. Clean-database migration, Cargo tests, and client build remain pending. Cloudinary backups may retain copies when enabled; CDN invalidation is eventually consistent. |
-| Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; catalog schema is accepted but not implemented. |
-| Haircut preference save | Backend prototype only | API resolves illustrative photo IDs to semantic tags; active client does not call it. Existing CQRS event persists semantic tags only and must remain unchanged. |
-| Haircut preference restore | Partial | Semantic tags are the durable preference; exact selected illustration IDs are intentionally not restored. Client hydration remains to be connected. |
+| Avatar lifecycle | PR #9 merged; user confirmed `cargo check` and `npm run build` | Onboarding keeps its existing simple replace/remove UI. A new upload gets a distinct asset ID and saved row; replacement deselects but retains the previous photo. Re-crop updates the same asset. Only explicit Remove appends `AvatarRemoved`, marks that asset `deletion_pending`, and atomically creates its cleanup job. The worker performs signed Cloudinary deletion with retries and CDN invalidation. Clean-database migration, full Cargo tests, and final E2E remain pending. Cloudinary backups may retain copies when enabled; CDN invalidation is eventually consistent. |
+| Haircut catalog | A3 implementation in progress on `feat/a3-db-backed-style-catalog` | Relational PostgreSQL schema and seeds, repository port/adapter, localized public collection/photo endpoints, and typed client loading are implemented in source. Local migration execution and Cargo/npm verification are pending. Seed images require licensing/asset review before production. |
+| Haircut preference save | A3 source integration implemented; local verification pending | The protected client step submits selected catalog photo IDs. The backend resolves active IDs through PostgreSQL and invokes the existing append command with sorted unique semantic tags. The existing CQRS event/payload remains unchanged and persists tags only. |
+| Haircut preference restore | Semantic-tag hydration already wired; A3 completes save integration | Profile hydration restores semantic `selected_styles` into the onboarding store. Exact selected illustration IDs are intentionally not restored or guessed. |
 | Location permission/GPS | Native code present; app-level flow partial | Client obtains coordinates but holds them in in-memory state; no Barberaus reverse-geocoding API or durable confirmed search-location write yet. |
 | Nominatim | Local runtime healthy; Barberaus integration missing | `server-nominatim-1` is healthy. `/status` returned HTTP 200 `OK`; a `geocodejson` reverse lookup returned an Algeria Feature for the supplied Algiers test coordinate, including locality/district/state/country fields and `country_code=dz`. No Barberaus adapter, API route or client integration yet. |
 | Barber suggestions | Demo UI only today; real profiles are in agreed onboarding scope | Four static demo records currently drive the screen. Initial real profiles will be manually provisioned in the canonical profile/location model; no barber self-onboarding now. |
@@ -153,15 +153,21 @@ Merged changes:
 - [PR #2 — Restore persisted client profile](https://github.com/ELHouGC/barberaus/pull/2): merged as eb8099e7692f328d002b37ae44fcf59c85b42a67.
 - [PR #4 — Implementation audit and onboarding roadmap](https://github.com/ELHouGC/barberaus/pull/4): documentation-only, merged as cf095c315230fbbb468b4ecb9aeeab40a47acbda.
 - [PR #6 — Deduplicate semantic styles in profile projection](https://github.com/ELHouGC/barberaus/pull/6): squash-merged as 122988ea370754db1031c7735a05744b4a7f3d73. A0 is closed. The client build issue was resolved locally by `npm install`; no plugin config change was included.
+- [PR #7 — Resend verification](https://github.com/ELHouGC/barberaus/pull/7): merged.
+- [PR #8 — Transactional verification recovery](https://github.com/ELHouGC/barberaus/pull/8): merged as db19f1bcbf80bfd4780946d7d0fc4ac248c3f508.
+- [PR #9 — Persisted avatar asset lifecycle](https://github.com/ELHouGC/barberaus/pull/9): merged as 20add5eb31bac1098ba93906dd12296455f8a562.
+- [PR #10 — PostgreSQL-backed haircut catalog](https://github.com/ELHouGC/barberaus/pull/10): open as draft for local migration/build/test verification.
 
 No CI workflow has been added.
 
 ## Verification and working rules
 
-- Server `cargo test`: 41 passed, 0 failed on the PR #6 working branch.
-- Client `npm run build`: passed on the latest PR #6 head after `npm install` repaired local package linking and the plugin tsconfig was restored unchanged.
+- Historical baseline: server `cargo test` had 41 passed, 0 failed on the PR #6 working branch.
+- R1–R5 verification: user-reported `cargo test` had 54 passed, 0 failed, and the client production build succeeded (144 modules transformed).
+- Latest A2 verification: the user confirmed `cargo check` and `npm run build` passed on the final A2 stack. A full `cargo test` for that final stack and clean-database migration verification are still pending.
+- A3 verification: database migrations, `cargo check`/`cargo test`, and `npm run build` have not yet been run on `feat/a3-db-backed-style-catalog`.
 - Backend `GET /api/v1/me/profile` is verified against local PostgreSQL/CQRS; startup/login profile hydration is wired and source-checked. Profile initialization occurs during email verification, before onboarding, so account-switch isolation and an uninitialized-profile response are not outstanding A0 acceptance checks. Do not reopen onboarding after a fresh launch: it is one-time and non-resumable.
 - Native Android/iOS build and device tests are separate required evidence.
-- PR #6 merge is verified on `main` at 122988ea370754db1031c7735a05744b4a7f3d73. PR #7 contains the A1 backend resend fix and verification-screen resend action. The user reported 46/46 server tests and confirmed the migration was applied. The frontend build and E2E resend flow remain unverified; PR #7 is still open and unmerged.
+- Main includes PR #7, #8 and #9. PR #8 and PR #9 are merged; A3 remains unmerged pending review and local verification.
 - No GitHub Actions workflows by default; the product owner chose local verification to conserve Actions minutes.
 - Do not merge a PR without explicit product-owner approval.

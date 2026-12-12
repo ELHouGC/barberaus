@@ -53,14 +53,19 @@ mod tests {
     use crate::{
         application::{
             auth_app::AuthApp,
-            services::avatar_asset_cleanup::AvatarAssetCleanupService,
+            services::{
+                avatar_asset_cleanup::AvatarAssetCleanupService,
+                email_verification::{EmailSender, EmailVerificationService},
+                style_photo_catalog::StylePhotoCatalogService,
+                verification_recovery::VerificationRecoveryService,
+            },
             ports::{
                 avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+                repo_error::RepoError,
+                style_photo_catalog_repository::{
+                    ResolvedPhotoTags, StyleCollection, StylePhoto, StylePhotoCatalogRepository,
+                },
                 verification_recovery_outbox::VerificationRecoveryOutbox,
-            },
-            services::{
-                email_verification::{EmailSender, EmailVerificationService},
-                verification_recovery::VerificationRecoveryService,
             },
         },
         config::Config,
@@ -87,6 +92,29 @@ mod tests {
         },
     };
 
+    struct EmptyStyleCatalog;
+
+    #[async_trait::async_trait]
+    impl StylePhotoCatalogRepository for EmptyStyleCatalog {
+        async fn list_active_collections(&self) -> Result<Vec<StyleCollection>, RepoError> {
+            Ok(Vec::new())
+        }
+
+        async fn list_active_photos(
+            &self,
+            _collection_key: &str,
+        ) -> Result<Option<Vec<StylePhoto>>, RepoError> {
+            Ok(None)
+        }
+
+        async fn resolve_active_photo_tags(
+            &self,
+            _photo_ids: &[String],
+        ) -> Result<Vec<ResolvedPhotoTags>, RepoError> {
+            Ok(Vec::new())
+        }
+    }
+
     fn test_state() -> AppState {
         let db_pool = PgPoolOptions::new()
             .connect_lazy("postgres://postgres:postgres@localhost/barberos_test")
@@ -106,8 +134,6 @@ mod tests {
             "noreply@example.com".to_string(),
         ));
 
-        // Keep the test state wired like production: AuthApp and AppState share
-        // the same recovery coordinator, backed by the lazy test PostgreSQL pool.
         let recovery_outbox: Arc<dyn VerificationRecoveryOutbox> =
             Arc::new(PostgresVerificationRecoveryOutbox::new(db_pool.clone()));
         let verification_recovery = Arc::new(VerificationRecoveryService::new(
@@ -133,11 +159,14 @@ mod tests {
         ));
         let avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox> =
             Arc::new(PostgresAvatarAssetCleanupOutbox::new(db_pool.clone()));
+        let style_photo_catalog =
+            Arc::new(StylePhotoCatalogService::new(Arc::new(EmptyStyleCatalog)));
         let client_profile_app = Arc::new(crate::application::client_profile_app::ClientProfileApp::new(
             client_cqrs,
             Arc::clone(&cloudinary),
             client_view_repo,
             Arc::clone(&avatar_cleanup_outbox),
+            Arc::clone(&style_photo_catalog),
         ));
         let avatar_asset_cleanup = Arc::new(AvatarAssetCleanupService::new(
             db_pool,
@@ -148,6 +177,7 @@ mod tests {
         AppState {
             auth_app,
             client_profile_app,
+            style_photo_catalog,
             verification_recovery,
             avatar_asset_cleanup,
             redis_pool,
@@ -206,7 +236,7 @@ mod tests {
                     .method("PUT")
                     .uri("/api/v1/me/style-preferences")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"selected_style_photo_ids":[]}"#))
+                    .body(Body::from(r#"{ "selected_style_photo_ids": [] }"#))
                     .unwrap(),
             )
             .await

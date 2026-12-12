@@ -1,0 +1,20 @@
+{
+  "styleDna": {
+    "title": "Build your Style DNA",
+    "description": "Pick at least three looks and we'll tune your feed around your taste.",
+    "categoryLabel": "Haircut style category",
+    "galleryPrompt": "Tap the looks that feel like you",
+    "loadingCollections": "Loading style categories…",
+    "loadingPhotos": "Loading looks…",
+    "collectionsError": "We couldn't load the style categories.",
+    "photosError": "We couldn't load the looks in this category.",
+    "emptyCatalog": "No style examples are available yet.",
+    "emptyCollection": "There are no looks in this category yet.",
+    "retry": "Try again",
+    "saveError": "Your style preferences couldn't be saved. Your selections are still here; try again.",
+    "saving": "Saving preferences…",
+    "retrySave": "Retry saving preferences",
+    "continue": "Continue to Location",
+    "selectAtLeastThree": "Select at least 3 styles ({count}/3 selected)"
+  }
+}

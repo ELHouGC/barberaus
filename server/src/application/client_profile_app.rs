@@ -1,4 +1,4 @@
-// app/client_profile.rs
+// Application orchestration for the client profile aggregate.
 use cqrs_es::persist::ViewRepository;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -26,6 +26,7 @@ pub struct ClientProfileApp {
     view_repo: Arc<ClientProfileViewRepository>,
     pub cloudinary: Arc<CloudinaryService>,
     avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox>,
+    style_photo_catalog: Arc<StylePhotoCatalogService>,
 }
 
 impl ClientProfileApp {
@@ -34,12 +35,14 @@ impl ClientProfileApp {
         cloudinary: Arc<CloudinaryService>,
         view_repo: Arc<ClientProfileViewRepository>,
         avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox>,
+        style_photo_catalog: Arc<StylePhotoCatalogService>,
     ) -> Self {
         Self {
             cqrs,
             view_repo,
             cloudinary,
             avatar_cleanup_outbox,
+            style_photo_catalog,
         }
     }
 
@@ -104,7 +107,12 @@ impl ClientProfileApp {
         user_id: Uuid,
         selected_photo_ids: Vec<String>,
     ) -> Result<StylePreferencesResponse, AppError> {
-        let selected_styles = StylePhotoCatalogService::resolve_style_ids(&selected_photo_ids)?;
+        // Resolve request IDs against active catalog rows before writing a
+        // domain event. The aggregate receives semantic tags, never photo IDs.
+        let selected_styles = self
+            .style_photo_catalog
+            .resolve_style_ids(&selected_photo_ids)
+            .await?;
         let aggregate_id = user_id.to_string();
 
         self.cqrs
@@ -152,9 +160,7 @@ impl ClientProfileApp {
 
         // 3. Execute the follow command against the client's aggregate.
         let aggregate_id = user_id.to_string();
-
         let command = ClientProfileCommand::FollowBarber { barber_id };
-
         self.cqrs.execute(&aggregate_id, command).await?;
 
         Ok(())
