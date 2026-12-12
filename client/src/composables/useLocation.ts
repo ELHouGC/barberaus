@@ -29,13 +29,21 @@ export async function getCurrentDeviceLocation(): Promise<CurrentLocationResult>
     // Permission comes first. Unlike Tauri geolocation's checkPermissions /
     // requestPermissions commands, this native bridge does not reject when
     // the system-wide Location Services switch is off.
-    const permissionGranted = await requestLocationPermission()
+    const permission = await requestLocationPermission()
 
-    if (!permissionGranted) {
+    if (permission === 'denied') {
       return { status: 'permission-denied' }
     }
 
-    // Only after app authorization do we inspect the separate device switch.
+    // On iOS, global Location Services being off prevents the separate
+    // app-authorization sheet from being presented. The native bridge reports
+    // that separately so the user can enable the system switch first.
+    if (permission === 'services-disabled') {
+      return { status: 'services-disabled' }
+    }
+
+    // On Android the app permission can be granted while the global switch is
+    // off, so inspect the device setting only after the permission request.
     const servicesEnabled = await isLocationServicesEnabled()
 
     if (!servicesEnabled) {
