@@ -69,6 +69,7 @@ pub enum ClientProfileEvent {
         crop_coordinates: CropCoordinates,
     }, // (x, y, width, height)
     AvatarRemoved {
+        avatar_url: String,
         removed_at: DateTime<Utc>,
     },
     StylePreferencesUpdated {
