@@ -3,26 +3,41 @@ import { profileApi } from '@/transport/profile.api'
 import { cloudinaryApi, CloudinaryUploadError } from '@/transport/cloudinary.api'
 import type { CropCoordinates } from '@/transport/profile.contracts'
 
-export type UploadStage = 'idle' | 'signing' | 'uploading' | 'saving' | 'done' | 'error'
+export type UploadStage =
+  | 'idle'
+  | 'signing'
+  | 'uploading'
+  | 'saving'
+  | 'removing'
+  | 'done'
+  | 'error'
+
+type RetryOperation =
+  | { kind: 'upload'; file: Blob | File; crop: CropCoordinates }
+  | { kind: 'save'; url: string; crop: CropCoordinates }
+  | { kind: 'remove' }
 
 export function useAvatarUpload() {
   const stage = ref<UploadStage>('idle')
   const alertKey = ref<string | null>(null)
   const uploadedUrl = ref<string | null>(null)
 
-  // Cache for retry scenarios (if saving fails after Cloudinary upload succeeds)
-  let cachedFile: Blob | File | null = null
-  let cachedCropData: CropCoordinates | null = null
+  // Retain the exact failed operation. A save failure after Cloudinary upload
+  // retries only the API write; it must not upload a second asset.
+  let retryOperation: RetryOperation | null = null
   let lastCloudinaryUrl: string | null = null
 
-  const isLoading = computed(() => ['signing', 'uploading', 'saving'].includes(stage.value))
+  const isLoading = computed(() =>
+    ['signing', 'uploading', 'saving', 'removing'].includes(stage.value),
+  )
 
-  async function executeUpload(fileOrBlob: Blob | File, cropData: CropCoordinates) {
-    cachedFile = fileOrBlob
-    cachedCropData = cropData
+  async function executeUpload(file: Blob | File, crop: CropCoordinates) {
+    retryOperation = { kind: 'upload', file, crop }
+    lastCloudinaryUrl = null
+    uploadedUrl.value = null
     alertKey.value = null
 
- try {
+    try {
       stage.value = 'signing'
       const sigResponse = await profileApi.getSignature()
       if (!sigResponse.success) {
@@ -32,56 +47,114 @@ export function useAvatarUpload() {
       }
 
       stage.value = 'uploading'
-      const cloudinaryResult = await cloudinaryApi.uploadOriginalImage(fileOrBlob, sigResponse.data)
+      const cloudinaryResult = await cloudinaryApi.uploadOriginalImage(
+        file,
+        sigResponse.data,
+      )
       lastCloudinaryUrl = cloudinaryResult.secure_url
       uploadedUrl.value = lastCloudinaryUrl
-      console.log('croping data from useAvatarUpload', cropData)
-      await executeSave(cloudinaryResult.secure_url, cropData)
 
-    } catch (err: any) {
-      stage.value = 'error'
-      // If it's our custom Cloudinary error, use its i18nKey. Otherwise, fallback to network/unexpected error.
-      if (err instanceof CloudinaryUploadError) {
-        alertKey.value = err.i18nKey
-      } else {
-        alertKey.value = 'client.network'
+      retryOperation = {
+        kind: 'save',
+        url: lastCloudinaryUrl,
+        crop,
       }
+      await executeSave(lastCloudinaryUrl, crop)
+    } catch (error: unknown) {
+      stage.value = 'error'
+      alertKey.value =
+        error instanceof CloudinaryUploadError
+          ? error.i18nKey
+          : 'client.network'
     }
   }
 
-  async function executeSave(url: string, cropData: CropCoordinates) {
-    stage.value = 'saving'
-    const saveResponse = await profileApi.saveAvatar({
-      avatar_url: url,
-      crop_coordinates: cropData,
-    })
+  async function saveExistingAvatar(url: string, crop: CropCoordinates) {
+    lastCloudinaryUrl = url
+    uploadedUrl.value = url
+    retryOperation = { kind: 'save', url, crop }
+    alertKey.value = null
+    await executeSave(url, crop)
+  }
 
-    if (!saveResponse.success) {
-      stage.value = 'error'
-      // Handle specific server error codes if needed, otherwise fallback to server i18n_key
-      const { error } = saveResponse
-      
-      if (error.code === 'INVALID_AVATAR_URL') {
-        alertKey.value = error.i18n_key
+  async function executeSave(url: string, crop: CropCoordinates) {
+    stage.value = 'saving'
+
+    try {
+      const response = await profileApi.saveAvatar({
+        avatar_url: url,
+        crop_coordinates: crop,
+      })
+
+      if (!response.success) {
+        stage.value = 'error'
+        alertKey.value = response.error.i18n_key
+        retryOperation = { kind: 'save', url, crop }
         return
       }
 
-      alertKey.value = error.i18n_key
-      return
+      stage.value = 'done'
+      alertKey.value = null
+      retryOperation = null
+    } catch {
+      stage.value = 'error'
+      alertKey.value = 'client.network'
+      retryOperation = { kind: 'save', url, crop }
     }
-
-    stage.value = 'done'
   }
 
-  async function retrySave() {
-    if (!lastCloudinaryUrl || !cachedCropData) {
-      if (cachedFile && cachedCropData) {
-        await executeUpload(cachedFile, cachedCropData)
-      }
-      return
-    }
+  async function removeAvatar() {
+    retryOperation = { kind: 'remove' }
+    alertKey.value = null
+    await executeRemove()
+  }
 
-    await executeSave(lastCloudinaryUrl, cachedCropData)
+  async function executeRemove() {
+    stage.value = 'removing'
+
+    try {
+      const response = await profileApi.removeAvatar()
+      if (!response.success) {
+        stage.value = 'error'
+        alertKey.value = response.error.i18n_key
+        retryOperation = { kind: 'remove' }
+        return
+      }
+
+      stage.value = 'done'
+      alertKey.value = null
+      uploadedUrl.value = null
+      lastCloudinaryUrl = null
+      retryOperation = null
+    } catch {
+      stage.value = 'error'
+      alertKey.value = 'client.network'
+      retryOperation = { kind: 'remove' }
+    }
+  }
+
+  async function retry() {
+    const operation = retryOperation
+    if (!operation) return
+
+    alertKey.value = null
+
+    switch (operation.kind) {
+      case 'upload':
+        // The upload may have succeeded before the response was lost.
+        if (lastCloudinaryUrl) {
+          await executeSave(lastCloudinaryUrl, operation.crop)
+        } else {
+          await executeUpload(operation.file, operation.crop)
+        }
+        return
+      case 'save':
+        await executeSave(operation.url, operation.crop)
+        return
+      case 'remove':
+        await executeRemove()
+        return
+    }
   }
 
   return {
@@ -90,6 +163,8 @@ export function useAvatarUpload() {
     uploadedUrl,
     isLoading,
     executeUpload,
-    retrySave,
+    saveExistingAvatar,
+    removeAvatar,
+    retry,
   }
 }
