@@ -97,7 +97,7 @@ impl AppState {
             Arc::new(PostgresAvatarAssetCleanupOutbox::new(db_pool.clone()));
         let avatar_asset_cleanup = Arc::new(AvatarAssetCleanupService::new(
             db_pool,
-            avatar_cleanup_outbox,
+            Arc::clone(&avatar_cleanup_outbox),
             Arc::clone(&cloudinary_service),
         ));
 
@@ -105,6 +105,7 @@ impl AppState {
             client_profile_cqrs_framework,
             cloudinary_service,
             client_profile_view_repo,
+            avatar_cleanup_outbox,
         ));
 
         Self {
