@@ -123,7 +123,7 @@
           type="button"
           class="location-action"
           :disabled="locationStatus === 'requesting'"
-          @click="openGpsPrompt"
+          @click="emit('detect-location')"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
@@ -140,18 +140,6 @@
         >
           {{ selectedLocationSuggestion ? 'Confirm selected area' : 'Confirm area' }}
         </button>
-      </div>
-
-      <div v-if="gpsPromptVisible" class="gps-panel">
-        <strong>Use your device location?</strong>
-        <p>
-          Barberaus will request location permission and resolve your approximate area.
-          You can still search manually instead.
-        </p>
-        <div class="gps-buttons">
-          <button type="button" class="allow" @click="beginGpsLookup">Continue</button>
-          <button type="button" class="not-now" @click="gpsPromptVisible = false">Not now</button>
-        </div>
       </div>
 
       <div
@@ -183,17 +171,6 @@
       >
         <span>
           Location access wasn’t allowed.
-          <button type="button" class="inline-link" @click="focusSearch">Search manually</button>
-        </span>
-      </div>
-
-      <div
-        v-else-if="locationStatus === 'disabled'"
-        class="gps-status warning"
-        role="status"
-      >
-        <span>
-          Location Services are turned off. Enable them in device settings or continue with manual search.
           <button type="button" class="inline-link" @click="focusSearch">Search manually</button>
         </span>
       </div>
@@ -286,7 +263,6 @@ const emit = defineEmits<{
 const rootElement = ref<HTMLElement | null>(null)
 const inputElement = ref<HTMLInputElement | null>(null)
 const isEditing = ref(!props.city.trim())
-const gpsPromptVisible = ref(false)
 const dropdownOpen = ref(false)
 const focusedSuggestionIndex = ref(-1)
 
@@ -394,7 +370,6 @@ function handleQueryInput(event: Event) {
   emit('update:query', value)
   dropdownOpen.value = value.trim().length >= 3
   focusedSuggestionIndex.value = -1
-  gpsPromptVisible.value = false
 }
 
 function handleInputFocus() {
@@ -477,16 +452,6 @@ function confirmManualLocation() {
   dropdownOpen.value = false
   isEditing.value = false
   emit('confirm-location')
-}
-
-function openGpsPrompt() {
-  dropdownOpen.value = false
-  gpsPromptVisible.value = true
-}
-
-function beginGpsLookup() {
-  gpsPromptVisible.value = false
-  emit('detect-location')
 }
 
 function confirmGpsLocation() {
@@ -772,49 +737,12 @@ input {
   background: #d97706;
 }
 
-.gps-panel {
-  margin-top: 10px;
-  padding: 11px;
-  border: 1px solid #3f3f46;
-  border-radius: 12px;
-  background: #09090b;
-}
 
-.gps-panel strong {
-  font-size: 12px;
-}
 
-.gps-panel p {
-  margin: 4px 0 10px;
-  color: #a1a1aa;
-  font-size: 10px;
-  line-height: 1.5;
-}
 
-.gps-buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
-}
 
-.gps-buttons button {
-  min-height: 35px;
-  border-radius: 9px;
-  font-size: 10px;
-  font-weight: 800;
-}
 
-.allow {
-  border: 0;
-  background: #f59e0b;
-  color: #09090b;
-}
 
-.not-now {
-  border: 1px solid #3f3f46;
-  background: transparent;
-  color: #fafafa;
-}
 
 .gps-suggestion {
   display: grid;
