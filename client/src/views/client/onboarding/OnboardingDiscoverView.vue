@@ -182,6 +182,7 @@ const locationSearchStatus = ref<LocationSearchStatus>('idle')
 const selectedLocationSuggestion = ref<LocationSearchSuggestion | null>(null)
 let locationSearchTimeout: ReturnType<typeof setTimeout> | undefined
 let locationSearchRequestId = 0
+let locationRequestId = 0
 const isOpeningLocationSettings = ref(false)
 const locationSettingsError = ref<string | null>(null)
 const selectedBarber = ref<DemoBarber | null>(null)
@@ -198,12 +199,14 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   if (locationSearchTimeout) clearTimeout(locationSearchTimeout)
   locationSearchRequestId += 1
+  locationRequestId += 1
   if (toastTimeout) clearTimeout(toastTimeout)
 })
 
 async function detectLocation() {
   if (locationStatus.value === 'requesting') return
 
+  const requestId = ++locationRequestId
   clearLocationSearchState()
   suggestedLocation.value = null
   pendingCoordinates.value = null
@@ -211,6 +214,7 @@ async function detectLocation() {
 
   try {
     const result = await getCurrentDeviceLocation()
+    if (requestId !== locationRequestId) return
 
     if (result.status === 'permission-denied') {
       locationStatus.value = 'denied'
@@ -232,6 +236,7 @@ async function detectLocation() {
       latitude: result.latitude,
       longitude: result.longitude,
     })
+    if (requestId !== locationRequestId) return
 
     if (!resolved.success) {
       locationStatus.value = 'unresolved'
@@ -251,6 +256,7 @@ async function detectLocation() {
       resolved.data.display_name
     locationStatus.value = 'success'
   } catch (error) {
+    if (requestId !== locationRequestId) return
     console.error('[onboarding] Location resolution failed:', error)
     locationStatus.value = 'unresolved'
   }
@@ -288,12 +294,11 @@ function handleManualCityChange(value: string) {
   locationSearchSuggestions.value = []
   locationSearchStatus.value = 'idle'
 
-  // Editing the text after a GPS lookup cancels its still-unconfirmed result.
-  if (suggestedLocation.value || pendingCoordinates.value) {
-    suggestedLocation.value = null
-    pendingCoordinates.value = null
-    if (locationStatus.value === 'success') locationStatus.value = 'idle'
-  }
+  // Manual editing wins over an in-flight or still-unconfirmed GPS lookup.
+  locationRequestId += 1
+  suggestedLocation.value = null
+  pendingCoordinates.value = null
+  if (locationStatus.value !== 'idle') locationStatus.value = 'idle'
 
   if (locationSearchTimeout) clearTimeout(locationSearchTimeout)
 
@@ -363,6 +368,7 @@ function useManualLocationText() {
 }
 
 function beginLocationChange() {
+  locationRequestId += 1
   locationQuery.value = onboardingStore.city
   clearLocationSearchState()
   suggestedLocation.value = null
@@ -388,6 +394,7 @@ function handleCloseFilter() {
 }
 
 function handleManualLocationApply() {
+  locationRequestId += 1
   const selected = selectedLocationSuggestion.value
 
   if (selected) {
