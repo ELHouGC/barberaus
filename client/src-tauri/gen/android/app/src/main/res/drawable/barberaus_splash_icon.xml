@@ -3,28 +3,28 @@
     android:height="288dp"
     android:viewportWidth="288"
     android:viewportHeight="288">
-    <!-- Keep the scissors inside Android's 192dp circular safe area. -->
+    <!-- Keep the scissors optically centered and comfortably inside the safe area. -->
     <group
-        android:translateX="57"
-        android:translateY="54"
-        android:scaleX="7.5"
-        android:scaleY="7.5">
+        android:translateX="75"
+        android:translateY="72"
+        android:scaleX="6"
+        android:scaleY="6">
         <path
             android:fillColor="@android:color/transparent"
             android:strokeColor="#F59E0B"
-            android:strokeWidth="1"
+            android:strokeWidth="0.9"
             android:strokeLineCap="round"
             android:pathData="M6,6 m-3,0 a3,3 0,1 0,6 0 a3,3 0,1 0,-6 0" />
         <path
             android:fillColor="@android:color/transparent"
             android:strokeColor="#F59E0B"
-            android:strokeWidth="1"
+            android:strokeWidth="0.9"
             android:strokeLineCap="round"
             android:pathData="M6,18 m-3,0 a3,3 0,1 0,6 0 a3,3 0,1 0,-6 0" />
         <path
             android:fillColor="@android:color/transparent"
             android:strokeColor="#F59E0B"
-            android:strokeWidth="1"
+            android:strokeWidth="0.9"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
             android:pathData="M20,4 L8.12,15.88 M14.47,14.48 L20,20 M8.12,8.12 L12,12" />
