@@ -24,7 +24,7 @@ pub(crate) async fn open_location_settings<R: Runtime>(
 #[command]
 pub(crate) async fn request_location_permission<R: Runtime>(
     app: AppHandle<R>,
-) -> std::result::Result<bool, String> {
+) -> std::result::Result<String, String> {
     #[cfg(mobile)]
     {
         app.location_settings()
