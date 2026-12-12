@@ -64,6 +64,7 @@ pub enum Resource {
 pub enum ConflictKind {
     EmailExists,
     AccountAlreadyVerified,
+    AvatarAssetPendingDeletion,
 }
 
 /// One failing field: JSON pointer + i18n key.
