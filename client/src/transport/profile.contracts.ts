@@ -19,7 +19,6 @@ export interface UpdateAvatarRequest {
   crop_coordinates: CropCoordinates
 }
 
-
 export interface PersistedClientAvatar {
   asset_id: string
   avatar_url: string
@@ -33,5 +32,9 @@ export interface PersistedClientAvatar {
 export interface ClientProfileResponse {
   is_initialized: boolean
   avatar: PersistedClientAvatar | null
+  selected_styles: string[]
+}
+
+export interface StylePreferencesResponse {
   selected_styles: string[]
 }
