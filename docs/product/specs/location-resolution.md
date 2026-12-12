@@ -82,6 +82,20 @@ The API can use the Cloudflare `CF-IPCountry` header as an initial country hint 
 - Barber suggestions still use the existing demo data in this slice. Real barber suggestions and persisted follow state are later A4 work.
 - The UI displays OpenStreetMap contributor attribution when showing reverse-geocoded or text-search results.
 
+## Client UI integration
+
+The location experience is presented inline in the discovery step rather than in the general discovery-filter sheet.
+
+- The editable location card contains the search input, a compact autocomplete dropdown anchored directly below it, a current-location action, and one confirmation action.
+- The suggestion dropdown overlays the content below the input instead of expanding the page layout. It shows up to five results as compact text rows with the place name and contextual Nominatim display name.
+- Loading, no-match, and upstream-unavailable states stay inside the dropdown. The manual text option remains available when no result is selected or place search is unavailable.
+- The keyboard interaction supports ArrowUp/ArrowDown selection, Enter to select the focused result, and Escape to close the dropdown. Touch selection must keep the input stable while the suggestion is tapped.
+- Selecting a Nominatim suggestion does not immediately change the active search area. The user confirms it; only then is its returned centroid and place label placed into transient Pinia state.
+- A manual text confirmation stores the text only and clears prior coordinates so an old verified point cannot be retained accidentally.
+- The current-location action first displays an in-app explanation. Only Continue starts the existing Tauri geolocation permission/retrieval flow. A successful GPS result is reverse-resolved through the same configured Nominatim instance and remains pending until the user confirms it.
+- When Android/iOS Location Services are disabled, the existing location-services dialog can open device Settings through the Tauri location-settings plugin. Returning to the app retries location acquisition.
+- The discovery filters, filter sheet behavior, barber cards, and barber results layout are not part of this location-component redesign and remain unchanged.
+
 ## Runtime configuration and global coverage
 
 Set `NOMINATIM_BASE_URL` in the Rust API environment. For the API running on the host while Nominatim runs in the Compose container, use `http://127.0.0.1:8081`. For an API running inside the same Compose network, use `http://nominatim:8080`.
