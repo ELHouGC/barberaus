@@ -112,10 +112,16 @@ impl Aggregate for ClientProfileAggregate {
                 if self.avatar_url.as_deref() != Some(avatar_url.as_str())
                     || self.avatar_crop_coordinates.as_ref() != Some(&crop_coordinates)
                 {
+                    let previous_avatar_url = self
+                        .avatar_url
+                        .clone()
+                        .filter(|previous| previous != &avatar_url);
+
                     sink.write(
                         ClientProfileEvent::AvatarUpdated {
                             avatar_url,
                             crop_coordinates,
+                            previous_avatar_url,
                         },
                         self,
                     )
