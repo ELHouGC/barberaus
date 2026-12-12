@@ -1,8 +1,7 @@
-// src/i18n/locales/en/index.ts
 // The namespace of each file is decided HERE (file name = namespace).
 import auth from './auth.json'
 import errors from './errors.json'
+import onboarding from './onboarding.json'
 import validation from './validation.json'
- 
-export default { auth, errors, validation }
- 
+
+export default { auth, errors, onboarding, validation }
