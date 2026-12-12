@@ -1,9 +1,9 @@
 # Delivery Handoff — BarberOS Onboarding
 
-**Current branch:** `feat/a3-db-backed-style-catalog`  
+**Current branch:** `feat/mobile-startup-loading-screen`  
 **Base:** `main` (A1 PR #8 and A2 PR #9 are merged)  
-**Current PR:** [PR #10 — PostgreSQL-backed haircut catalog](https://github.com/ELHouGC/barberaus/pull/10), open as draft.  
-**Current task:** A3 — finish and verify the PostgreSQL-backed haircut catalog and semantic preference flow.
+**Current PR:** [PR #12 — Native Android startup splash and WebView loading fallback](https://github.com/ELHouGC/barberaus/pull/12), open as draft.  
+**Current task:** Add the Android platform-native launch splash, then hand off to a branded WebView loading shell while session/profile restoration completes.
 **Latest confirmed local checks:** User confirmed `cargo check` and `npm run build` on the final A2 branch. Those checks have not yet been run for the current A3 branch.
 
 ## Completed resend slice
@@ -307,3 +307,34 @@ ORDER BY job.created_at;
 
 The worker runs inside the API process and resumes from PostgreSQL after restart. It retries provider/network failures indefinitely with a 2-second exponential base capped at 15 minutes; inspect `last_error` before manually changing a job.
 
+
+
+## Current task — Native Android launch splash (PR #12)
+
+**Implementation branch:** `feat/mobile-startup-loading-screen`  
+**Target platform:** Android (the user's current physical-device workflow).
+
+- Added AndroidX `core-splashscreen` 1.2.0, compatible with the app's minSdk 24 and using the Android platform SplashScreen API on Android 12+.
+- Added `Theme.barberaus.Starting` with a dark Barberaus background, custom amber scissors vector icon, and `postSplashScreenTheme` pointing to the existing app theme.
+- Applied the starting theme to the launcher Activity and call `installSplashScreen()` before the Activity's `super.onCreate()`.
+- Kept the static HTML/CSS loading shell as a **WebView bootstrap fallback**, not as a replacement for the native launch splash. The native launch surface transitions into this shell while the existing async session refresh/profile restoration finishes; Vue replaces the shell when the app mounts.
+- No auth/session/router logic or Tauri CSP was changed.
+
+### Required local verification
+
+Run from `client/`:
+
+```powershell
+npm run build
+npm run tauri android dev
+```
+
+Verify on the Samsung Android device:
+1. Cold launch: Android's native launch splash appears first, then the Barberaus WebView loading shell, then ClientFeed after session/profile restoration.
+2. Expired or signed-out session: native splash → WebView loading shell → Login.
+3. Temporary API delay: the loading shell remains visible; no blank/white interval.
+4. Warm resume from background: Android should follow its normal warm-resume behavior; do not expect the cold-start splash on every resume.
+
+**Not yet verified:** local Gradle/Kotlin resource linking, Android device appearance, and the transition timing. Do not merge PR #12 until the user confirms the Android build and device flow.
+
+This PR currently implements the Android native launch experience. It does not claim an iOS native launch-screen customization; iOS requires its own native launch storyboard/assets and device verification.
