@@ -19,6 +19,7 @@ Maintain a durable client profile that can be restored on another app launch and
 - A backend worker claims cleanup jobs with `FOR UPDATE SKIP LOCKED`, verifies the latest avatar event, and calls Cloudinary's signed Upload API destroy endpoint with CDN invalidation enabled. Provider failures are retained with exponential retries; expired leases are reclaimable after process restart.
 - The worker uses an owner-scoped, validated original asset URL to derive the Cloudinary public ID. It does not accept a public ID or delete URL supplied separately by the client.
 - A PostgreSQL advisory lock serializes avatar update/removal event inserts with the worker's final reference check and remote deletion. If the same asset has been reattached before cleanup starts, the job is marked skipped instead of deleting the active image.
+- Once a cleanup job exists, the backend rejects attempts to attach that exact Cloudinary URL again with `AVATAR_ASSET_PENDING_DELETION`; the client is told to upload the source again, which creates a new asset. The database trigger repeats this check under the same advisory lock to close the race between the application check and event append.
 - Upload, metadata-save, crop-save, and profile-removal failures retain a retryable operation in the client composable. A metadata save retry reuses the Cloudinary URL already received instead of uploading the asset again.
 - Skipping the avatar onboarding step discards unsaved local edits but does not clear an already-persisted avatar from the client profile store.
 
