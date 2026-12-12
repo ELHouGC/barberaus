@@ -448,14 +448,12 @@ function clearQuery() {
 function confirmManualLocation() {
   if (!props.query.trim()) return
 
-  gpsPromptVisible.value = false
   dropdownOpen.value = false
   isEditing.value = false
   emit('confirm-location')
 }
 
 function confirmGpsLocation() {
-  gpsPromptVisible.value = false
   dropdownOpen.value = false
   isEditing.value = false
   emit('use-suggested-location')
@@ -463,7 +461,6 @@ function confirmGpsLocation() {
 
 function changeArea() {
   isEditing.value = true
-  gpsPromptVisible.value = false
   dropdownOpen.value = false
   focusedSuggestionIndex.value = -1
   emit('change-area')
