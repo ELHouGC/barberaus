@@ -162,6 +162,7 @@ const emit = defineEmits<{
   (e: 'next'): void
   (e: 'skip'): void
   (e: 'avatar-saved', payload: {
+    assetId: string | null
     assetUrl: string | null
     cropCoordinates: CropCoordinates | null
   }): void
@@ -176,6 +177,7 @@ const cameraLaunchPending = ref(false)
 const cameraErrorMessage = ref<string | null>(null)
 
 const {
+  persistedAssetId,
   persistedAssetUrl,
   displayPreviewUrl,
   sourceSheetOpen,
@@ -190,6 +192,7 @@ const {
   isLoading,
   visibleErrorKey,
   uploadedUrl,
+  uploadedAssetId,
   openCropperForFile,
   handleAvatarClick,
   cancelCropper,
@@ -274,14 +277,19 @@ async function returnToAvatarRoute() {
   }
 }
 
-function finishWithAvatar(assetUrl: string | null, crop: CropCoordinates | null) {
+function finishWithAvatar(
+  assetId: string | null,
+  assetUrl: string | null,
+  crop: CropCoordinates | null,
+) {
   emit('avatar-saved', {
+    assetId,
     assetUrl,
     cropCoordinates: crop ? { ...crop } : null,
   })
 
-  if (assetUrl && crop) {
-    markAvatarSaved(assetUrl, crop)
+  if (assetId && assetUrl && crop) {
+    markAvatarSaved(assetId, assetUrl, crop)
   } else {
     markAvatarRemoved()
   }
@@ -296,23 +304,33 @@ async function handleContinue() {
   if (pendingRemoval.value) {
     await removeAvatar()
     if (alertKey.value || stage.value !== 'done') return
-    finishWithAvatar(null, null)
+    finishWithAvatar(null, null, null)
     return
   }
 
   if (pendingRawFile.value && pendingCropData.value) {
     const crop = { ...pendingCropData.value }
     await executeUpload(pendingRawFile.value, crop)
-    if (alertKey.value || stage.value !== 'done' || !uploadedUrl.value) return
-    finishWithAvatar(uploadedUrl.value, crop)
+    if (
+      alertKey.value ||
+      stage.value !== 'done' ||
+      !uploadedUrl.value ||
+      !uploadedAssetId.value
+    ) return
+    finishWithAvatar(uploadedAssetId.value, uploadedUrl.value, crop)
     return
   }
 
-  if (pendingCropUpdate.value && persistedAssetUrl.value && pendingCropData.value) {
+  if (
+    pendingCropUpdate.value &&
+    persistedAssetId.value &&
+    persistedAssetUrl.value &&
+    pendingCropData.value
+  ) {
     const crop = { ...pendingCropData.value }
-    await saveExistingAvatar(persistedAssetUrl.value, crop)
+    await saveExistingAvatar(persistedAssetId.value, persistedAssetUrl.value, crop)
     if (alertKey.value || stage.value !== 'done') return
-    finishWithAvatar(persistedAssetUrl.value, crop)
+    finishWithAvatar(persistedAssetId.value, persistedAssetUrl.value, crop)
     return
   }
 
@@ -327,17 +345,27 @@ async function handleRetry() {
   if (alertKey.value || stage.value !== 'done') return
 
   if (pendingRemoval.value) {
-    finishWithAvatar(null, null)
+    finishWithAvatar(null, null, null)
     return
   }
 
-  if (uploadedUrl.value && pendingRawFile.value && pendingCropData.value) {
-    finishWithAvatar(uploadedUrl.value, pendingCropData.value)
+  if (
+    uploadedUrl.value &&
+    uploadedAssetId.value &&
+    pendingRawFile.value &&
+    pendingCropData.value
+  ) {
+    finishWithAvatar(uploadedAssetId.value, uploadedUrl.value, pendingCropData.value)
     return
   }
 
-  if (pendingCropUpdate.value && persistedAssetUrl.value && pendingCropData.value) {
-    finishWithAvatar(persistedAssetUrl.value, pendingCropData.value)
+  if (
+    pendingCropUpdate.value &&
+    persistedAssetId.value &&
+    persistedAssetUrl.value &&
+    pendingCropData.value
+  ) {
+    finishWithAvatar(persistedAssetId.value, persistedAssetUrl.value, pendingCropData.value)
   }
 }
 

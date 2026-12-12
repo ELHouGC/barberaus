@@ -44,12 +44,14 @@ const stepListeners = computed(() => {
   return {}
 })
 interface AvatarSavedPayload {
+  assetId: string | null
   assetUrl: string | null
   cropCoordinates: CropCoordinates | null
 }
 
 function handleAvatarSaved(payload: AvatarSavedPayload): void {
   onboardingStore.setAvatarSaved(
+    payload.assetId,
     payload.assetUrl,
     payload.cropCoordinates,
   )
