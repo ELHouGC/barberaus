@@ -135,6 +135,38 @@ impl AvatarUrl {
         &self.0
     }
 
+    /// Public ID used by Cloudinary's image/destroy Upload API.
+    /// The delivery URL contains a version segment (when present) and an
+    /// extension; neither belongs in the public ID.
+    pub fn public_id(&self) -> Result<String, AvatarUrlError> {
+        let url = Url::parse(&self.0).map_err(|_| AvatarUrlError::Malformed)?;
+        let segments: Vec<&str> = url
+            .path_segments()
+            .ok_or(AvatarUrlError::WrongStructure)?
+            .collect();
+        let [_, _, _, rest @ ..] = segments.as_slice() else {
+            return Err(AvatarUrlError::WrongStructure);
+        };
+
+        let rest = match rest {
+            [first, tail @ ..] if is_version_segment(first) => tail,
+            _ => rest,
+        };
+        let [folder, owner, file] = rest else {
+            return Err(AvatarUrlError::WrongStructure);
+        };
+        let (file_stem, extension) = file
+            .rsplit_once('.')
+            .ok_or(AvatarUrlError::BadExtension)?;
+        if file_stem.is_empty()
+            || !ALLOWED_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
+        {
+            return Err(AvatarUrlError::BadExtension);
+        }
+
+        Ok(format!("{folder}/{owner}/{file_stem}"))
+    }
+
     pub fn into_string(self) -> String {
         self.0
     }
@@ -279,6 +311,30 @@ mod tests {
         );
         let parsed = AvatarUrl::parse(&harmless, &policy()).unwrap();
         assert!(!parsed.as_str().contains(".."));
+    }
+
+    #[test]
+    fn public_id_excludes_delivery_version_and_file_extension() {
+        let with_version = good("avatar-123.webp");
+        assert_eq!(
+            AvatarUrl::parse(&with_version, &policy())
+                .unwrap()
+                .public_id()
+                .unwrap(),
+            format!("avatars/{}/avatar-123", owner())
+        );
+
+        let without_version = format!(
+            "https://res.cloudinary.com/{CLOUD}/image/upload/avatars/{}/avatar.png",
+            owner()
+        );
+        assert_eq!(
+            AvatarUrl::parse(&without_version, &policy())
+                .unwrap()
+                .public_id()
+                .unwrap(),
+            format!("avatars/{}/avatar", owner())
+        );
     }
 
     #[test]
