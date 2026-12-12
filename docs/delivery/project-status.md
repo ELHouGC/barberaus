@@ -156,7 +156,7 @@ Merged changes:
 - [PR #7 — Resend verification](https://github.com/ELHouGC/barberaus/pull/7): merged.
 - [PR #8 — Transactional verification recovery](https://github.com/ELHouGC/barberaus/pull/8): merged as db19f1bcbf80bfd4780946d7d0fc4ac248c3f508.
 - [PR #9 — Persisted avatar asset lifecycle](https://github.com/ELHouGC/barberaus/pull/9): merged as 20add5eb31bac1098ba93906dd12296455f8a562.
-- A3 is in progress on `feat/a3-db-backed-style-catalog`; no PR has been opened yet at this snapshot.
+- [PR #10 — PostgreSQL-backed haircut catalog](https://github.com/ELHouGC/barberaus/pull/10): open as draft for local migration/build/test verification.
 
 No CI workflow has been added.
 
