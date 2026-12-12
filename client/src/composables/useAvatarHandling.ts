@@ -2,6 +2,7 @@ import { ref, computed, onBeforeUnmount } from 'vue'
 import { useAvatarUpload } from '@/composables/useAvatarUpload'
 import type { CropCoordinates } from '@/transport/profile.contracts'
 import { useOnboardingStore } from '@/stores/onboarding.store'
+import { cloudinaryAvatarDisplayUrl } from '@/utils/cloudinaryAvatarUrl'
 
 export function useAvatarHandling() {
   const onboardingStore = useOnboardingStore()
@@ -188,7 +189,9 @@ export function useAvatarHandling() {
     pendingCropUpdate.value = false
     pendingRemoval.value = false
     pendingCropData.value = crop ? { ...crop } : null
-    setDisplayPreviewUrl(onboardingStore.avatar.previewUrl)
+    setDisplayPreviewUrl(
+      assetUrl ? cloudinaryAvatarDisplayUrl(assetUrl, crop) : null,
+    )
   }
 
   function markAvatarRemoved() {
