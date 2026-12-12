@@ -59,7 +59,7 @@ class LocationSettingsPlugin(
     private fun locationPermissionCallback(invoke: Invoke) {
         val fineOrCombinedLocation = getPermissionState("location") == PermissionState.GRANTED
         val coarseLocation = getPermissionState("coarseLocation") == PermissionState.GRANTED
-        invoke.resolve(fineOrCombinedLocation || coarseLocation)
+        invoke.resolve(if (fineOrCombinedLocation || coarseLocation) "granted" else "denied")
     }
 
     /**
