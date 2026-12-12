@@ -20,6 +20,31 @@ impl PostgresAvatarAssetCleanupOutbox {
 
 #[async_trait]
 impl AvatarAssetCleanupOutbox for PostgresAvatarAssetCleanupOutbox {
+    async fn is_asset_scheduled_for_deletion(
+        &self,
+        user_id: Uuid,
+        asset_url: &str,
+    ) -> Result<bool, RepoError> {
+        let scheduled: bool = sqlx::query_scalar(
+            r#"
+            SELECT EXISTS (
+                SELECT 1
+                FROM avatar_asset_cleanup_outbox
+                WHERE user_id = $1
+                  AND asset_url = $2
+                  AND status IN ('pending', 'processing', 'completed')
+            )
+            "#,
+        )
+        .bind(user_id)
+        .bind(asset_url)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(super::db_err("avatar_asset_cleanup.is_asset_scheduled_for_deletion"))?;
+
+        Ok(scheduled)
+    }
+
     async fn claim_next(
         &self,
         lease_token: Uuid,
