@@ -65,12 +65,20 @@ class LocationSettingsPlugin: Plugin, CLLocationManagerDelegate {
         let status = manager.authorizationStatus
         guard status != .notDetermined else { return }
 
-        let granted = status == .authorizedAlways || status == .authorizedWhenInUse
+        let result: String
+        if status == .authorizedAlways || status == .authorizedWhenInUse {
+            result = "granted"
+        } else if !CLLocationManager.locationServicesEnabled() {
+            result = "services-disabled"
+        } else {
+            result = "denied"
+        }
+
         let requests = pendingPermissionInvokes
         pendingPermissionInvokes.removeAll()
 
         for request in requests {
-            request.resolve(granted)
+            request.resolve(result)
         }
     }
 }
