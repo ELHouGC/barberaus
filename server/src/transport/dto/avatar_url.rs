@@ -163,8 +163,11 @@ impl AvatarUrl {
         {
             return Err(AvatarUrlError::BadExtension);
         }
+        let decoded_stem = percent_encoding::percent_decode_str(file_stem)
+            .decode_utf8()
+            .map_err(|_| AvatarUrlError::Malformed)?;
 
-        Ok(format!("{folder}/{owner}/{file_stem}"))
+        Ok(format!("{folder}/{owner}/{decoded_stem}"))
     }
 
     pub fn into_string(self) -> String {
