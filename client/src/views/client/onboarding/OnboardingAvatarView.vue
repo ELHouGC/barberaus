@@ -82,7 +82,7 @@
           {{ translate(visibleErrorKey) }}
         </div>
         <button
-          v-if="visibleErrorKey && !isLoading"
+          v-if="alertKey && !isLoading"
           type="button"
           class="mx-auto rounded-lg border border-border-subtle px-4 py-2 text-sm font-semibold text-tx-primary disabled:opacity-60"
           @click="handleRetry"
@@ -181,7 +181,6 @@ const {
   sourceSheetOpen,
   cropSource,
   validationErrorKey,
-  avatarDebugMessage,
   pendingRawFile,
   pendingCropData,
   pendingCropUpdate,
@@ -321,7 +320,7 @@ async function handleContinue() {
 }
 
 async function handleRetry() {
-  if (isLoading.value || !visibleErrorKey.value) return
+  if (isLoading.value || !alertKey.value) return
 
   await retry()
   if (alertKey.value || stage.value !== 'done') return
