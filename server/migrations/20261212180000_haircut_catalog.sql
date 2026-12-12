@@ -10,10 +10,16 @@ CREATE TABLE haircut_style_photos (
     alt_text JSONB NOT NULL
         CHECK (
             jsonb_typeof(alt_text) = 'object'
-            AND jsonb_typeof(alt_text->'en') = 'string'
-            AND jsonb_typeof(alt_text->'fr') = 'string'
-            AND length(trim(alt_text->>'en')) > 0
-            AND length(trim(alt_text->>'fr')) > 0
+            AND COALESCE(
+                jsonb_typeof(alt_text->'en') = 'string'
+                AND length(trim(alt_text->>'en')) > 0,
+                FALSE
+            )
+            AND COALESCE(
+                jsonb_typeof(alt_text->'fr') = 'string'
+                AND length(trim(alt_text->>'fr')) > 0,
+                FALSE
+            )
         ),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
@@ -27,10 +33,16 @@ CREATE TABLE haircut_style_collections (
     display_name JSONB NOT NULL
         CHECK (
             jsonb_typeof(display_name) = 'object'
-            AND jsonb_typeof(display_name->'en') = 'string'
-            AND jsonb_typeof(display_name->'fr') = 'string'
-            AND length(trim(display_name->>'en')) > 0
-            AND length(trim(display_name->>'fr')) > 0
+            AND COALESCE(
+                jsonb_typeof(display_name->'en') = 'string'
+                AND length(trim(display_name->>'en')) > 0,
+                FALSE
+            )
+            AND COALESCE(
+                jsonb_typeof(display_name->'fr') = 'string'
+                AND length(trim(display_name->>'fr')) > 0,
+                FALSE
+            )
         ),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0),
