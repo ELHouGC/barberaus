@@ -5,24 +5,45 @@ import { useOnboardingStore } from '@/stores/onboarding.store'
 
 export function useAvatarHandling() {
   const onboardingStore = useOnboardingStore()
+
+  // Keep the original Cloudinary asset separate from the crop-transformed URL
+  // used by AvatarPicker. Re-cropping must always start from the original.
+  const persistedAssetUrl = ref<string | null>(
+    onboardingStore.avatar.assetUrl ??
+      (onboardingStore.avatar.status === 'saved'
+        ? onboardingStore.avatar.previewUrl
+        : null),
+  )
   const displayPreviewUrl = ref<string | null>(onboardingStore.avatar.previewUrl)
+  const pendingCropData = ref<CropCoordinates | null>(
+    onboardingStore.avatar.cropCoordinates
+      ? { ...onboardingStore.avatar.cropCoordinates }
+      : null,
+  )
+
   const sourceSheetOpen = ref(false)
   const cropSource = ref<string | null>(null)
   const validationErrorKey = ref<string | null>(null)
   const avatarDebugMessage = ref<string | null>(null)
 
   const pendingRawFile = ref<File | null>(null)
-  const pendingCropData = ref<CropCoordinates | null>(
-    onboardingStore.avatar.cropCoordinates
-      ? { ...onboardingStore.avatar.cropCoordinates }
-      : null,
-  )
   const cropCandidateFile = ref<File | null>(null)
+  const pendingCropUpdate = ref(false)
+  const pendingRemoval = ref(false)
 
   const cropSourceObjectUrl = ref<string | null>(null)
   const displayPreviewObjectUrl = ref<string | null>(null)
 
-  const { stage, alertKey, isLoading, executeUpload } = useAvatarUpload()
+  const {
+    stage,
+    alertKey,
+    uploadedUrl,
+    isLoading,
+    executeUpload,
+    saveExistingAvatar,
+    removeAvatar,
+    retry,
+  } = useAvatarUpload()
 
   const visibleErrorKey = computed(
     () => validationErrorKey.value ?? alertKey.value,
@@ -31,9 +52,7 @@ export function useAvatarHandling() {
   function releaseCropSourceObjectUrl(preserveUrl?: string) {
     const url = cropSourceObjectUrl.value
     cropSourceObjectUrl.value = null
-    if (url && url !== preserveUrl) {
-      URL.revokeObjectURL(url)
-    }
+    if (url && url !== preserveUrl) URL.revokeObjectURL(url)
   }
 
   function setDisplayPreviewUrl(url: string | null) {
@@ -55,9 +74,7 @@ export function useAvatarHandling() {
         }
         resolve(reader.result)
       }
-      reader.onerror = () => {
-        reject(reader.error ?? new Error('Failed to read image'))
-      }
+      reader.onerror = () => reject(reader.error ?? new Error('Failed to read image'))
       reader.readAsDataURL(file)
     })
   }
@@ -86,19 +103,20 @@ export function useAvatarHandling() {
     if (isLoading.value) return
     validationErrorKey.value = null
 
-    if (!displayPreviewUrl.value) {
-      sourceSheetOpen.value = true
+    if (pendingRawFile.value) {
+      void openCropperForFile(pendingRawFile.value)
       return
     }
 
-    if (pendingRawFile.value) {
-      openCropperForFile(pendingRawFile.value)
+    if (!persistedAssetUrl.value) {
+      sourceSheetOpen.value = true
       return
     }
 
     releaseCropSourceObjectUrl()
     cropCandidateFile.value = null
-    cropSource.value = displayPreviewUrl.value
+    // Use the original URL, not the crop-transformed preview.
+    cropSource.value = persistedAssetUrl.value
   }
 
   function cancelCropper() {
@@ -122,9 +140,16 @@ export function useAvatarHandling() {
 
     if (candidateFile) {
       pendingRawFile.value = candidateFile
+      pendingCropUpdate.value = false
+      pendingRemoval.value = false
+    } else if (persistedAssetUrl.value) {
+      // Re-cropping an existing asset changes metadata only; no second
+      // Cloudinary upload is needed.
+      pendingCropUpdate.value = true
+      pendingRemoval.value = false
     }
 
-    pendingCropData.value = payload.cropData
+    pendingCropData.value = { ...payload.cropData }
     setDisplayPreviewUrl(payload.previewUrl)
     validationErrorKey.value = null
   }
@@ -133,20 +158,47 @@ export function useAvatarHandling() {
     closeCropper()
     setDisplayPreviewUrl(null)
     pendingRawFile.value = null
-    pendingCropData.value = null
     cropCandidateFile.value = null
+    pendingCropUpdate.value = false
+    pendingCropData.value = null
+    pendingRemoval.value = persistedAssetUrl.value !== null
     validationErrorKey.value = null
     sourceSheetOpen.value = false
   }
 
   function resetState() {
+    // Discard an unsaved edit without touching the persisted profile.
     closeCropper()
-    setDisplayPreviewUrl(null)
     pendingRawFile.value = null
-    pendingCropData.value = null
     cropCandidateFile.value = null
+    pendingCropUpdate.value = false
+    pendingRemoval.value = false
+    pendingCropData.value = onboardingStore.avatar.cropCoordinates
+      ? { ...onboardingStore.avatar.cropCoordinates }
+      : null
+    setDisplayPreviewUrl(onboardingStore.avatar.previewUrl)
     validationErrorKey.value = null
     sourceSheetOpen.value = false
+  }
+
+  function markAvatarSaved(assetUrl: string | null, crop: CropCoordinates | null) {
+    persistedAssetUrl.value = assetUrl
+    pendingRawFile.value = null
+    cropCandidateFile.value = null
+    pendingCropUpdate.value = false
+    pendingRemoval.value = false
+    pendingCropData.value = crop ? { ...crop } : null
+    setDisplayPreviewUrl(onboardingStore.avatar.previewUrl)
+  }
+
+  function markAvatarRemoved() {
+    persistedAssetUrl.value = null
+    pendingRawFile.value = null
+    cropCandidateFile.value = null
+    pendingCropUpdate.value = false
+    pendingRemoval.value = false
+    pendingCropData.value = null
+    setDisplayPreviewUrl(null)
   }
 
   onBeforeUnmount(() => {
@@ -162,6 +214,7 @@ export function useAvatarHandling() {
   })
 
   return {
+    persistedAssetUrl,
     displayPreviewUrl,
     sourceSheetOpen,
     cropSource,
@@ -169,9 +222,12 @@ export function useAvatarHandling() {
     avatarDebugMessage,
     pendingRawFile,
     pendingCropData,
+    pendingCropUpdate,
+    pendingRemoval,
     stage,
     isLoading,
     visibleErrorKey,
+    uploadedUrl,
     openCropperForFile,
     closeCropper,
     handleAvatarClick,
@@ -180,7 +236,12 @@ export function useAvatarHandling() {
     onCropSavedLocally,
     handleRemoveAvatar,
     resetState,
+    markAvatarSaved,
+    markAvatarRemoved,
     executeUpload,
+    saveExistingAvatar,
+    removeAvatar,
+    retry,
     alertKey,
   }
 }
