@@ -39,6 +39,7 @@ pub enum ClientProfileCommand {
         avatar_url: String,
         crop_coordinates: CropCoordinates,
     },
+    RemoveAvatar,
     AppendStylePreferences {
         selected_styles: Vec<String>,
     },
@@ -113,6 +114,22 @@ impl Aggregate for ClientProfileAggregate {
                 )
                 .await;
             }
+            ClientProfileCommand::RemoveAvatar => {
+                if !self.is_initialized {
+                    return Err(ClientDomainError::ProfileNotInitialized);
+                }
+
+                // Removal is idempotent: do not append an event when no avatar is set.
+                if self.avatar_url.is_some() {
+                    sink.write(
+                        ClientProfileEvent::AvatarRemoved {
+                            removed_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
+            }
             ClientProfileCommand::AppendStylePreferences { selected_styles } => {
                 if !self.is_initialized {
                     return Err(ClientDomainError::ProfileNotInitialized);
@@ -174,7 +191,9 @@ impl Aggregate for ClientProfileAggregate {
             }
             ClientProfileEvent::AvatarUpdated { avatar_url, .. } => {
                 self.avatar_url = Some(avatar_url);
-                // Optionally, you can store crop_coordinates in the aggregate if needed
+            }
+            ClientProfileEvent::AvatarRemoved { .. } => {
+                self.avatar_url = None;
             }
             ClientProfileEvent::StylePreferencesUpdated {
                 selected_styles, ..
@@ -201,6 +220,7 @@ impl DomainEvent for ClientProfileEvent {
                 "ClientProfileInitialized".to_string()
             }
             ClientProfileEvent::AvatarUpdated { .. } => "AvatarUpdated".to_string(),
+            ClientProfileEvent::AvatarRemoved { .. } => "AvatarRemoved".to_string(),
             ClientProfileEvent::StylePreferencesUpdated { .. } => {
                 "StylePreferencesUpdated".to_string()
             }
@@ -212,6 +232,7 @@ impl DomainEvent for ClientProfileEvent {
         match self {
             ClientProfileEvent::ClientProfileInitialized { .. } => "1.0".to_string(),
             ClientProfileEvent::AvatarUpdated { .. } => "1.0".to_string(),
+            ClientProfileEvent::AvatarRemoved { .. } => "1.0".to_string(),
             ClientProfileEvent::StylePreferencesUpdated { .. } => "1.0".to_string(),
             ClientProfileEvent::BarberFollowed { .. } => "1.0".to_string(),
         }
@@ -256,6 +277,53 @@ mod tests {
             ClientProfileEvent::ClientProfileInitialized { client_id: found, .. }
                 if *found == client_id
         ));
+    }
+
+    #[tokio::test]
+    async fn avatar_removal_is_idempotent_and_clears_aggregate_state() {
+        let client_id = Uuid::new_v4();
+        let aggregate_id = client_id.to_string();
+        let store = MemStore::<ClientProfileAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::InitializeProfile { client_id },
+        )
+        .await
+        .unwrap();
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::UpdateAvatar {
+                user_id: aggregate_id.clone(),
+                avatar_url: "https://res.cloudinary.com/test/image/upload/v1/clients/avatar.jpg".to_string(),
+                crop_coordinates: crate::domain::user::value_objects::CropCoordinates {
+                    x: 0,
+                    y: 0,
+                    width: 100,
+                    height: 100,
+                },
+            },
+        )
+        .await
+        .unwrap();
+
+        cqrs.execute(&aggregate_id, ClientProfileCommand::RemoveAvatar)
+            .await
+            .unwrap();
+        cqrs.execute(&aggregate_id, ClientProfileCommand::RemoveAvatar)
+            .await
+            .unwrap();
+
+        let events = store.load_events(&aggregate_id).await.unwrap();
+        assert_eq!(events.len(), 3);
+        assert!(matches!(
+            &events[2].payload,
+            ClientProfileEvent::AvatarRemoved { .. }
+        ));
+
+        let aggregate = store.load_aggregate(&aggregate_id).await.unwrap();
+        assert_eq!(aggregate.aggregate.avatar_url, None);
     }
 
     #[tokio::test]
