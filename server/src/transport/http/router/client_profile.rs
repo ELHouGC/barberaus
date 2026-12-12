@@ -11,6 +11,7 @@ use crate::{
             handle_get_upload_signature, handle_remove_avatar_command,
             handle_update_avatar_command,
         },
+        http::handlers::location::handle_reverse_location,
         middlewares::auth::require_auth,
     },
 };
@@ -30,6 +31,7 @@ pub fn create_router(app_state: AppState) -> Router {
             put(handle_append_style_preferences),
         )
         .route("/api/v1/me/profile", get(handle_get_client_profile))
+        .route("/api/v1/me/location/reverse", post(handle_reverse_location))
         .route_layer(middleware::from_fn_with_state(
             app_state.clone(),
             require_auth,
@@ -180,10 +182,12 @@ mod tests {
             style_photo_catalog,
             verification_recovery,
             avatar_asset_cleanup,
+            location_resolution: Arc::new(crate::application::services::location_resolution::LocationResolutionService::new(None)),
             redis_pool,
             config: Config {
                 jwt_secret: "test-secret".to_string(),
                 environment: crate::config::AppEnvironment::Development,
+                nominatim_base_url: None,
             },
         }
     }
@@ -295,4 +299,25 @@ mod tests {
             Err(crate::application::error::AppError::Validation(_))
         ));
     }
+    #[tokio::test]
+    async fn reverse_location_route_rejects_unauthenticated_requests() {
+        let response = create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/me/location/reverse")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"latitude":36.75,"longitude":3.05}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
+
 }

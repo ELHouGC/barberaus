@@ -74,6 +74,9 @@ fn classify(err: &AppError) -> Spec {
         AppError::BarberProfile(d) => barber_profile(d),
 
         AppError::User(d) => user(d),
+        AppError::NotFound(Resource::Location) => {
+            spec(S::NOT_FOUND, "LOCATION_NOT_FOUND", "Location not found")
+        }
         AppError::NotFound(_) => spec(S::NOT_FOUND, "USER_NOT_FOUND", "User not found"),
         AppError::Conflict(k) => match k {
             ConflictKind::EmailExists => {

@@ -31,3 +31,4 @@ export type LocationStatus =
   | 'denied'
   | 'disabled'
   | 'unavailable'
+  | 'unresolved'

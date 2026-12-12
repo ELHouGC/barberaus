@@ -34,6 +34,27 @@
       <span v-else>Use my current location</span>
     </button>
 
+    <div
+      v-if="suggestedLocation"
+      class="mt-3 rounded-xl border border-brand/30 bg-brand/5 p-3"
+    >
+      <span class="block text-[10px] font-bold uppercase tracking-[0.12em] text-brand">Suggested area</span>
+      <span class="mt-1 block text-sm font-semibold text-tx-primary">
+        {{ suggestedLocation.locality || suggestedLocation.district || suggestedLocation.region || suggestedLocation.country || suggestedLocation.display_name }}
+      </span>
+      <span class="mt-1 block text-xs leading-5 text-tx-secondary">{{ suggestedLocation.display_name }}</span>
+      <button
+        type="button"
+        class="mt-3 h-10 w-full rounded-lg bg-brand text-xs font-bold text-app-bg"
+        @click="emit('use-suggested-location')"
+      >
+        Use this area
+      </button>
+      <p class="mt-2 text-center text-[10px] text-tx-muted">
+        © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline">OpenStreetMap contributors</a>
+      </p>
+    </div>
+
     <p
       v-if="locationStatus === 'denied'"
       role="alert"
@@ -48,22 +69,28 @@
     >
       We couldn't get your location. Check your device settings and try again.
     </p>
+    <p v-else-if="locationStatus === 'unresolved'" role="alert" class="mt-3 text-xs leading-5 text-warning-text">
+      We couldn't identify an area from those coordinates. Try again or choose your area manually.
+    </p>
     <p v-else-if="locationStatus === 'success'" role="status" class="mt-3 text-xs text-tx-secondary">
-      Coordinates detected. Your search area still needs to be identified.
+      Review the suggested area and confirm it below.
     </p>
   </section>
 </template>
 
 <script setup lang="ts">
 import type { LocationStatus } from '@/types/discovery'
+import type { ReverseLocationResponse } from '@/transport/location.contracts'
 
 defineProps<{
   city: string
   locationStatus: LocationStatus
+  suggestedLocation: ReverseLocationResponse | null
 }>()
 
 const emit = defineEmits<{
   (event: 'change-area'): void
   (event: 'detect-location'): void
+  (event: 'use-suggested-location'): void
 }>()
 </script>
