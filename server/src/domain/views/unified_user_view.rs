@@ -145,6 +145,13 @@ impl View<ClientProfileAggregate> for UnifiedUserView {
                 }
             }
 
+            ClientProfileEvent::AvatarRemoved { removed_at } => {
+                if let Some(profile) = &mut self.client_profile {
+                    profile.avatar = None;
+                }
+                self.updated_at = Some(*removed_at);
+            }
+
             ClientProfileEvent::StylePreferencesUpdated {
                 selected_styles,
                 updated_at,
@@ -187,6 +194,33 @@ mod tests {
     use crate::domain::user::{
         client_profile_aggregate::ClientProfileAggregate, events::ClientProfileEvent,
     };
+
+    #[test]
+    fn avatar_removed_projection_clears_the_saved_avatar() {
+        let mut view = UnifiedUserView {
+            client_profile: Some(ClientProfileViewSection {
+                is_initialized: true,
+                avatar: Some(crate::domain::views::unified_user_view::ClientProfileAvatar {
+                    avatar_url: Some("https://res.cloudinary.com/test/image/upload/avatar.jpg".to_string()),
+                    crop_cordinate: Default::default(),
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let removed_at = Utc::now();
+        let event = EventEnvelope::<ClientProfileAggregate> {
+            aggregate_id: Uuid::new_v4().to_string(),
+            sequence: 2,
+            payload: ClientProfileEvent::AvatarRemoved { removed_at },
+            metadata: HashMap::new(),
+        };
+
+        view.update(&event);
+
+        assert_eq!(view.client_profile.unwrap().avatar, None);
+        assert_eq!(view.updated_at, Some(removed_at));
+    }
 
     #[test]
     fn style_preference_projection_appends_event_styles_without_duplicates() {
