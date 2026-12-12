@@ -288,6 +288,13 @@ function handleManualCityChange(value: string) {
   locationSearchSuggestions.value = []
   locationSearchStatus.value = 'idle'
 
+  // Editing the text after a GPS lookup cancels its still-unconfirmed result.
+  if (suggestedLocation.value || pendingCoordinates.value) {
+    suggestedLocation.value = null
+    pendingCoordinates.value = null
+    if (locationStatus.value === 'success') locationStatus.value = 'idle'
+  }
+
   if (locationSearchTimeout) clearTimeout(locationSearchTimeout)
 
   // Invalidate an in-flight request immediately so stale results cannot
