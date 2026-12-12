@@ -281,6 +281,15 @@ mod tests {
     }
 
     #[test]
+    fn avatar_asset_pending_deletion_is_a_conflict() {
+        let error = AppError::Conflict(ConflictKind::AvatarAssetPendingDeletion);
+        let spec = classify(&error);
+
+        assert_eq!(spec.status, S::CONFLICT);
+        assert_eq!(spec.code, "AVATAR_ASSET_PENDING_DELETION");
+    }
+
+    #[test]
     fn other_unavailable_dependencies_keep_the_generic_public_error_code() {
         let error = AppError::unavailable(
             "database",
