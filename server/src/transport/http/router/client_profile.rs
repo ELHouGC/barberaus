@@ -120,7 +120,7 @@ mod tests {
         ));
 
         let auth_app = AuthApp::new(
-            Arc::new(PgUserAuthRepository::new(db_pool)),
+            Arc::new(PgUserAuthRepository::new(db_pool.clone())),
             Arc::new(Argon2PasswordHasher),
             user_cqrs,
             email_verification,
