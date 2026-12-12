@@ -151,39 +151,41 @@ A pending job is waiting for its `available_at` time. A processing job with an e
 
 **Implementation branch:** `feat/a2-avatar-lifecycle`  
 **Base:** `feat/verification-recovery-outbox`  
-**Status:** A2 implementation now includes transactional Cloudinary cleanup scheduling and the backend worker; local Cargo/npm and migration verification are still required.
+**Status:** The avatar domain, saved-asset schema, onboarding ID plumbing, and explicit-delete Cloudinary outbox are implemented on the branch. Local Cargo/npm and clean-database migration verification are still required.
 
-### Existing baseline
+### Product behavior
 
-- Authenticated profile GET and startup/login/verification restoration already exist.
-- Profile responses include avatar source URL and crop coordinates.
-- The frontend previously restored the original source URL without applying saved crop metadata to its display URL.
+- Keep the existing onboarding avatar UI and actions. Do not add a photo gallery, management screen, or extra onboarding steps.
+- **Replace** uploads a new photo, gives it a fresh asset ID, selects it, and retains the previously selected photo in the saved library.
+- Re-uploading identical image bytes is a new saved-photo instance. Do not deduplicate by content.
+- **Remove** is an explicit permanent deletion of the currently selected photo. It clears the profile selection and schedules only that asset for Cloudinary deletion.
+- Re-cropping updates metadata for the same asset ID and source URL; it does not upload another copy.
+- Upload/save retry keeps the same logical asset ID. A fresh user-initiated upload receives a new ID.
 
-### A2 changes on this branch
+### A2 implementation on this branch
 
-- Preserve separate fields for the original Cloudinary source asset URL and the crop-transformed display URL.
-- Render the saved crop from the persisted crop rectangle using a Cloudinary `c_crop` delivery transformation.
-- Re-crop an existing asset from its original URL and persist the new crop metadata without re-uploading the image. Identical avatar URL/crop updates are idempotent in the aggregate, so a retry after an uncertain HTTP response does not append a duplicate event.
-- Add `AvatarRemoved` to the client-profile event stream, `RemoveAvatar` to the aggregate command, and a projection handler that clears the avatar.
-- When `UpdateAvatar` replaces a different source URL, the new `AvatarUpdated` event includes the old URL as an optional backwards-compatible `previous_avatar_url`; the database trigger schedules that detached old asset. Initial upload, same-asset crop change, and same-value retry do not create an unnecessary cleanup job.
-- Expose authenticated `DELETE /api/v1/client/avatar`.
-- Add migration `20261212143000_avatar_asset_cleanup_outbox.sql`. An `AFTER INSERT` trigger on `events` creates the cleanup job in the same PostgreSQL transaction as `AvatarRemoved` or an `AvatarUpdated` replacement carrying `previous_avatar_url`, so a crash after the event commit cannot lose the deletion request. Initial uploads and crop-only changes do not enqueue cleanup.
-- Add an independent backend cleanup worker started at server boot. It leases jobs with `FOR UPDATE SKIP LOCKED`, retries provider failures with exponential backoff capped at 15 minutes, and reclaims expired leases after restart.
-- Sign Cloudinary's server-side `image/destroy` Upload API request from the backend secret; include `invalidate=true` to request CDN invalidation. The API secret remains server-side.
-- Derive the public ID only from the original owner-scoped URL after re-validating the cloud name, resource type, delivery type and owner folder. Never accept a client-supplied public ID.
-- Serialize avatar mutation events and final cleanup through the same PostgreSQL advisory lock. The worker checks the latest event stream and skips deletion when the exact asset has been reattached.
-- Once a removal job exists, reattaching that exact Cloudinary URL is rejected with `AVATAR_ASSET_PENDING_DELETION`; the client must upload the source again to obtain a new remote asset ID. A trigger-level guard under the same advisory lock closes the precheck/event-append race.
-- Make upload/save/removal failures retryable. If Cloudinary has returned a successful asset URL but saving profile metadata fails, retry only the metadata write and reuse that URL.
-- Skipping the avatar step discards unsaved edits without deleting an already-persisted avatar from local profile state.
-- Add aggregate/projection and unauthenticated-delete route tests.
+- Keep the original Cloudinary source asset URL separate from the crop-transformed display URL.
+- Render the saved crop from persisted coordinates using a Cloudinary `c_crop` delivery transformation.
+- Add `asset_id` to the avatar upload/save contract and selected-avatar profile response.
+- Maintain `avatar_assets` as the saved-photo library. Each row contains the owner, asset ID, original URL, crop metadata, lifecycle status, selected state, and timestamps. A partial unique index enforces at most one selected available asset per user.
+- `AvatarUpdated` inserts or updates the corresponding saved asset and changes selection. A replaced asset becomes unselected but remains `available`; it is not deleted.
+- `AvatarRemoved` carries the selected asset ID. Its PostgreSQL event trigger marks that exact row `deletion_pending` and inserts the cleanup outbox row in the same transaction.
+- The cleanup outbox references the saved asset, and the worker only destroys an asset in `deletion_pending` state that is not selected. On provider success the asset and outbox completion state are committed together.
+- The worker leases jobs with `FOR UPDATE SKIP LOCKED`, retries provider/network errors with exponential backoff capped at 15 minutes, and reclaims expired leases after restarts.
+- Sign Cloudinary's server-side `image/destroy` Upload API request from the backend secret and request CDN invalidation. Derive the public ID only from the stored URL after re-validating cloud name, resource type, delivery type, and owner folder.
+- A per-user PostgreSQL advisory lock serializes avatar changes and remote deletion. The database trigger validates asset ownership, URL identity, selected status, and deletion eligibility.
+- Make upload/save/removal failures retryable. If Cloudinary has returned an asset URL but saving profile metadata fails, retry only the metadata write using the same asset ID and URL.
+- Skipping onboarding discards unsaved edits without clearing an already-persisted avatar.
 
-### A2 boundary
+### A2 boundary and migration reset
 
-Avatar removal removes the profile reference and transactionally schedules backend Cloudinary deletion. Remote deletion is asynchronous and retries after provider errors; it requests CDN invalidation. Cloudinary backups may retain deleted assets when backups are enabled, and cached CDN copies can take seconds to minutes to disappear. The system does not claim immediate physical erasure from every provider backup/cache.
+The schema migration `20261212143000_avatar_asset_cleanup_outbox.sql` now creates the saved-photo library and the asset-specific deletion outbox. It intentionally has no data-preservation backfill because the development database may be reset at this stage. **Reset the local development database and re-run the full migration set from a clean database before starting this branch.** Do not rely on an old copy of this migration that may have been applied previously.
+
+Cloudinary deletion is asynchronous. Backups may retain deleted assets when provider backups are enabled, and CDN invalidation is eventually consistent; the implementation does not promise immediate erasure from every provider backup/cache.
 
 ### A2 local checks
 
-Run on the A2 branch:
+Run on the A2 branch after the clean migration reset:
 
 ```powershell
 cd server
@@ -193,9 +195,21 @@ cd ../client
 npm run build
 ```
 
-Apply migration `20261212143000_avatar_asset_cleanup_outbox.sql` on the A2 branch before starting the updated backend.
+These checks have not yet been run for the revised A2 implementation. The previously verified 54 server tests and frontend build belong to the PR #8 R1–R5 base, not this A2 branch.
 
-The final E2E pass should cover first upload, profile reload/crop rendering, re-cropping without a second upload, removal and replacement persistence, transactional outbox row creation from `AvatarRemoved` and replacement `AvatarUpdated` events, backend Cloudinary destroy success, provider failure/retry, worker restart/expired-lease reclamation, duplicate delivery/not-found idempotency, reattaching the same asset before cleanup, failed metadata-save retry, failed removal retry, and skip preserving an existing saved avatar. Cloudinary test credentials must point at a disposable test cloud or isolated test folder.
+### Final E2E checklist — intentionally deferred
+
+1. Upload first photo; verify one `avatar_assets` row, selected state, and profile response asset ID.
+2. Replace it with a different photo; verify the first row remains `available` and unselected, the new row is selected, and no cleanup job is created.
+3. Upload the same image bytes again; verify a distinct asset ID/Cloudinary URL and a separate saved row.
+4. Re-crop the selected photo; verify its ID and URL stay unchanged and only crop metadata changes.
+5. Remove the selected photo; verify only that row becomes `deletion_pending`, its outbox row is created atomically, and the profile selection clears.
+6. Verify the worker destroys the exact asset, marks the asset `deleted`, marks the outbox row `completed`, and handles provider not-found idempotently.
+7. Verify provider failure/retry, worker restart, expired-lease reclamation, and concurrent claims.
+8. Verify upload-save failure retry uses the same asset ID and URL; verify remove retry does not create another removal event.
+9. Verify onboarding Skip preserves a previously saved selection and discards only unsaved edits.
+
+Use disposable Cloudinary test credentials or an isolated test folder for destructive E2E scenarios.
 
 ### Avatar cleanup operational inspection
 
@@ -210,24 +224,27 @@ GROUP BY status
 ORDER BY status;
 
 SELECT
-    id,
-    user_id,
-    source_event_sequence,
-    asset_url,
-    status,
-    attempt_count,
-    available_at,
-    locked_until,
-    last_error
-FROM avatar_asset_cleanup_outbox
-WHERE status IN ('pending', 'processing')
-ORDER BY created_at;
+    job.id,
+    job.asset_id,
+    job.user_id,
+    job.source_event_sequence,
+    asset.asset_url,
+    asset.status AS asset_status,
+    job.status AS job_status,
+    job.attempt_count,
+    job.available_at,
+    job.locked_until,
+    job.last_error
+FROM avatar_asset_cleanup_outbox AS job
+JOIN avatar_assets AS asset ON asset.id = job.asset_id
+WHERE job.status IN ('pending', 'processing')
+ORDER BY job.created_at;
 ```
 
 - `pending`: waiting for its due retry time or the next worker poll.
 - `processing`: currently owned by a lease; an expired lease can be reclaimed.
-- `completed`: Cloudinary confirmed deletion, including an idempotent not-found result.
-- `skipped`: the exact asset URL was active again when the worker checked the latest avatar event, so it was deliberately not deleted.
+- `completed`: Cloudinary confirmed deletion (including an idempotent not-found result), and the asset row is `deleted`.
+- `skipped`: the stored asset URL failed owner/cloud validation; the asset is marked `deletion_failed` and requires investigation.
 
-The worker runs inside the API process and resumes from PostgreSQL after restart. It retries provider/network/configuration failures indefinitely with a 2-second exponential base capped at 15 minutes; inspect `last_error` before manually changing a job.
+The worker runs inside the API process and resumes from PostgreSQL after restart. It retries provider/network failures indefinitely with a 2-second exponential base capped at 15 minutes; inspect `last_error` before manually changing a job.
 

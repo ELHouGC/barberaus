@@ -14,13 +14,14 @@ Maintain a durable client profile that can be restored on another app launch and
 - The client profile store requests this view after session restoration, login, and email verification.
 - The onboarding store keeps the original Cloudinary asset URL separate from the crop-transformed display URL. This allows persisted crop metadata to be rendered consistently and re-cropping to use the original source image.
 - Updating an existing crop sends the original asset URL and new crop coordinates through the existing avatar update endpoint; it does not upload the same source image again.
-- Avatar removal is represented by `ClientProfileCommand::RemoveAvatar` and `ClientProfileEvent::AvatarRemoved`, exposed through authenticated `DELETE /api/v1/client/avatar`. The event clears the avatar from the projection and aggregate; repeating removal is a no-op.
-- The PostgreSQL `events` insert trigger creates an `avatar_asset_cleanup_outbox` row in the same transaction as `AvatarRemoved`; the HTTP request does not call Cloudinary directly.
-- Replacing an existing avatar also records `previous_avatar_url` on the new `AvatarUpdated` event. The same PostgreSQL trigger queues the detached source asset in that event transaction; initial uploads and crop-only updates do not enqueue cleanup.
-- A backend worker claims cleanup jobs with `FOR UPDATE SKIP LOCKED`, verifies the latest avatar event, and calls Cloudinary's signed Upload API destroy endpoint with CDN invalidation enabled. Provider failures are retained with exponential retries; expired leases are reclaimable after process restart.
-- The worker uses an owner-scoped, validated original asset URL to derive the Cloudinary public ID. It does not accept a public ID or delete URL supplied separately by the client.
-- A PostgreSQL advisory lock serializes avatar update/removal event inserts with the worker's final reference check and remote deletion. If the same asset has been reattached before cleanup starts, the job is marked skipped instead of deleting the active image.
-- Once a cleanup job exists, the backend rejects attempts to attach that exact Cloudinary URL again with `AVATAR_ASSET_PENDING_DELETION`; the client is told to upload the source again, which creates a new asset. The database trigger repeats this check under the same advisory lock to close the race between the application check and event append.
+- The onboarding interface remains intentionally small: the user can replace the current photo or remove it. A separate photo-library/gallery screen is deferred to later profile work.
+- Every new upload receives a fresh `asset_id` and Cloudinary asset URL. Re-uploading identical image bytes creates another saved photo instance; there is no content-level deduplication. The ID is created once for the logical upload and reused across metadata-save retries.
+- The `avatar_assets` table is the saved-photo library: one row per uploaded asset, including owner, original URL, crop metadata, lifecycle status, and selection state. The aggregate and profile projection expose the one currently selected asset.
+- `AvatarUpdated` adds/selects an asset and updates its crop metadata. Replacing a photo deselects the prior asset but keeps it in `available` state; replacement never creates a deletion job. Re-cropping reuses the same asset ID and URL without re-uploading.
+- Explicit removal is represented by `ClientProfileCommand::RemoveAvatar` and `ClientProfileEvent::AvatarRemoved`, exposed through authenticated `DELETE /api/v1/client/avatar`. It targets the selected asset ID, clears the selected profile reference, and permanently schedules that exact saved asset for remote deletion. Repeating removal is a no-op.
+- Only `AvatarRemoved` inserts an `avatar_asset_cleanup_outbox` row, in the same PostgreSQL transaction as the event and asset-state transition. Replacement and crop-only updates do not enqueue cleanup.
+- A backend worker claims cleanup jobs with `FOR UPDATE SKIP LOCKED`, locks and verifies that the referenced saved asset is `deletion_pending` and not selected, then calls Cloudinary's signed Upload API destroy endpoint with CDN invalidation enabled. Provider failures are retained with exponential retries; expired leases are reclaimable after process restart.
+- The worker re-validates the owner-scoped original URL before deriving the Cloudinary public ID. It does not accept a public ID or deletion URL from the client. A PostgreSQL advisory lock serializes avatar mutations with permanent deletion.
 - Upload, metadata-save, crop-save, and profile-removal failures retain a retryable operation in the client composable. A metadata save retry reuses the Cloudinary URL already received instead of uploading the asset again.
 - Skipping the avatar onboarding step discards unsaved local edits but does not clear an already-persisted avatar from the client profile store.
 
@@ -40,14 +41,14 @@ Do not assume the registration fields are the complete profile schema. Inspect c
 
 The current signup API accepts full name, date of birth, and gender; those identity fields are not added to this client-profile response. The response is limited to fields from the client-profile projection.
 
-The avatar URL and crop coordinates are persisted together. The projection stores `selected_styles` as semantic tags after resolving the submitted photo IDs. The mapping is many-to-many, so the original selected photo IDs cannot be reconstructed reliably. The client keeps returned tags separate from its local selected-card IDs; no reverse mapping is guessed.
+The selected avatar projection contains the saved asset ID, source URL, and crop coordinates. The relational `avatar_assets` library retains all uploaded photos and their selection/deletion state; the profile read endpoint currently returns only the selected photo. The projection also stores `selected_styles` as semantic tags after resolving the submitted photo IDs. The mapping is many-to-many, so the original selected photo IDs cannot be reconstructed reliably. The client keeps returned tags separate from its local selected-card IDs; no reverse mapping is guessed.
 
 The projection also contains city, search radius, and onboarding-completion fields, but current code initializes them to defaults and has no corresponding update events. They are not treated as user-entered persisted settings in this read contract.
 
 ## Remaining lifecycle decisions and limits
 
 - Cloudinary backups, when enabled for the product environment, may retain deleted assets in backup storage. CDN invalidation is requested, but cached copies can take a few seconds to several minutes to expire. Product/account-retention policy should account for those provider-level behaviors.
-- Cleanup is asynchronous and eventually consistent: the profile reference is removed when the API succeeds; Cloudinary deletion is retried in the backend until it succeeds or the same asset is detected as active again.
+- Permanent photo deletion is asynchronous and eventually consistent: the selected profile reference is cleared in the event transaction, the saved asset is marked `deletion_pending`, and Cloudinary deletion is retried by the backend until the provider confirms deletion. Replacing a photo never triggers this path.
 - Define the operational alerting/administration policy for jobs that keep failing after repeated provider or configuration errors. Jobs currently retry indefinitely with bounded backoff and expose attempt count and last error in PostgreSQL.
 - Profile visibility and privacy rules.
 - Account deletion and data-retention behavior.

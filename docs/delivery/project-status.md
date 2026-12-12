@@ -3,7 +3,7 @@
 **Snapshot date:** 2026-12-12  
 **Inspected application baseline:** main at 122988ea370754db1031c7735a05744b4a7f3d73  
 **Current release focus:** V1 — Client onboarding and profile management  
-**Overall status:** Early-stage; implementation is fragmented. A1 verification recovery has local test/build and one injected PostgreSQL retry case; A2 avatar lifecycle implementation is in progress. The agreed objective remains to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
+**Overall status:** Early-stage; implementation is fragmented. A1 verification recovery has local test/build and one injected PostgreSQL retry case. A2 avatar lifecycle and saved-photo retention are implemented on the feature branch; revised local verification is pending. The agreed objective remains to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
 > This status combines source inspection with the local results recorded below. The server test suite and client production build have passed on the PR #6 working branch. The authenticated profile-read endpoint has also been exercised against local services. Vue UI hydration, profile-restore lifecycle edge cases, Android/iOS builds, and physical-device behavior are not yet claimed.
 
@@ -27,7 +27,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Session refresh/logout | Real Redis-backed flow | Client calls refresh on startup and after eligible 401s; refresh rotation is not atomic and cookie parity/security need work. |
 | Client profile creation | Durable verification recovery implemented; E2E scenarios deferred | Outbox worker idempotently ensures the client-profile event and reconciles the shared read model. One PostgreSQL failure-injection case after `EmailVerified` was recovered on attempt 2 with one event per aggregate. Full restart/concurrency/projection E2E checks are scheduled for the final pass. |
 | Profile read/restore | Backend API verified; client hydration wired | Authenticated GET returns initialization state, avatar source URL/crop metadata, and semantic style tags. Session startup/login/verification restore the profile before onboarding. Saved avatar crop now gets a Cloudinary display transformation while preserving the original source URL for future edits. |
-| Avatar lifecycle | A2 implementation in progress on `feat/a2-avatar-lifecycle` | Re-cropping persists crop metadata without re-upload; authenticated DELETE appends `AvatarRemoved`, and replacing an avatar records the detached source URL on `AvatarUpdated`; a PostgreSQL trigger atomically inserts cleanup jobs for both event paths in the same event transaction. A backend worker validates the owner-scoped Cloudinary URL, derives the public ID, sends the signed destroy request with CDN invalidation, retries failures with leases/backoff, and skips assets reattached before deletion. Advisory locking serializes cleanup with avatar updates/removals. Local Cargo/npm and migration verification is pending. Cloudinary backups may retain copies when enabled; CDN invalidation is eventually consistent. |
+| Avatar lifecycle | Revised A2 implementation on `feat/a2-avatar-lifecycle`; local verification pending | Onboarding keeps its existing simple replace/remove UI. A new upload gets a distinct asset ID and saved row; replacement deselects but retains the previous photo. Re-crop updates the same asset. Only explicit Remove appends `AvatarRemoved`, marks that asset `deletion_pending`, and atomically creates its cleanup job. The worker performs signed Cloudinary deletion with retries and CDN invalidation. Clean-database migration, Cargo tests, and client build remain pending. Cloudinary backups may retain copies when enabled; CDN invalidation is eventually consistent. |
 | Haircut catalog | Mockup on both sides | Rust constants and a separate Vue hardcoded list; catalog schema is accepted but not implemented. |
 | Haircut preference save | Backend prototype only | API resolves illustrative photo IDs to semantic tags; active client does not call it. Existing CQRS event persists semantic tags only and must remain unchanged. |
 | Haircut preference restore | Partial | Semantic tags are the durable preference; exact selected illustration IDs are intentionally not restored. Client hydration remains to be connected. |
@@ -101,7 +101,8 @@ Command: `cd client && npm run build`
 - Verification hashes, expiry and use state: PostgreSQL email_verifications.
 - Refresh sessions: Redis, with seven-day TTL.
 - Uploaded avatar bytes: Cloudinary.
-- Avatar URL/crop metadata: client-profile events and user_views projection.
+- Saved asset identity, source URL/crop metadata, selection and deletion lifecycle: `avatar_assets`.
+- Selected avatar ID/URL/crop metadata: client-profile events and `user_views` projection.
 - Semantic haircut tags: client-profile events and user_views only when the prototype preference endpoint is called.
 
 ### Not durably persisted by the active client
