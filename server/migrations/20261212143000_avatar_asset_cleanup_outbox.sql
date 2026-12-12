@@ -1,0 +1,113 @@
+-- Durable Cloudinary cleanup for client avatars.
+--
+-- The AvatarRemoved event and its cleanup command are committed atomically:
+-- the AFTER INSERT trigger writes the cleanup job in the same transaction
+-- as the event-store insert. The worker may therefore safely rely on this row
+-- after a process crash.
+
+CREATE TABLE IF NOT EXISTS avatar_asset_cleanup_outbox (
+    id BIGSERIAL PRIMARY KEY,
+    user_id UUID NOT NULL,
+    source_event_sequence BIGINT NOT NULL,
+    asset_url TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'processing', 'completed', 'skipped')),
+    attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+    available_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    lease_token UUID,
+    locked_until TIMESTAMPTZ,
+    last_error TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ,
+    UNIQUE (user_id, source_event_sequence),
+    CHECK (
+        (status = 'processing' AND lease_token IS NOT NULL AND locked_until IS NOT NULL)
+        OR
+        (status <> 'processing' AND lease_token IS NULL AND locked_until IS NULL)
+    ),
+    CHECK (
+        (status IN ('completed', 'skipped') AND completed_at IS NOT NULL)
+        OR
+        (status IN ('pending', 'processing') AND completed_at IS NULL)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS idx_avatar_cleanup_claim
+    ON avatar_asset_cleanup_outbox (available_at, created_at)
+    WHERE status IN ('pending', 'processing');
+
+CREATE INDEX IF NOT EXISTS idx_avatar_cleanup_user
+    ON avatar_asset_cleanup_outbox (user_id, source_event_sequence DESC);
+
+-- Serialize avatar mutations with cleanup. The worker takes the same
+-- transaction-scoped advisory lock while it verifies the last avatar event
+-- and calls Cloudinary, preventing a concurrent re-attach during deletion.
+CREATE OR REPLACE FUNCTION lock_client_profile_avatar_mutations()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.aggregate_type = 'ClientProfile'
+       AND NEW.event_type IN ('AvatarUpdated', 'AvatarRemoved') THEN
+        PERFORM pg_advisory_xact_lock(hashtext(NEW.aggregate_id), 73129);
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_lock_client_profile_avatar_mutations ON events;
+CREATE TRIGGER trg_lock_client_profile_avatar_mutations
+BEFORE INSERT ON events
+FOR EACH ROW
+EXECUTE FUNCTION lock_client_profile_avatar_mutations();
+
+-- Payload is serde's externally-tagged enum representation:
+-- {"AvatarRemoved":{"avatar_url":"...","removed_at":"..."}}
+CREATE OR REPLACE FUNCTION enqueue_avatar_asset_cleanup()
+RETURNS TRIGGER AS $$
+DECLARE
+    removed_asset_url TEXT;
+BEGIN
+    IF NEW.aggregate_type = 'ClientProfile'
+       AND NEW.event_type = 'AvatarRemoved' THEN
+        removed_asset_url := NEW.payload->'AvatarRemoved'->>'avatar_url';
+
+        IF removed_asset_url IS NULL OR removed_asset_url = '' THEN
+            RAISE EXCEPTION 'AvatarRemoved event must contain avatar_url';
+        END IF;
+
+        INSERT INTO avatar_asset_cleanup_outbox (
+            user_id,
+            source_event_sequence,
+            asset_url
+        )
+        VALUES (
+            NEW.aggregate_id::UUID,
+            NEW.sequence,
+            removed_asset_url
+        )
+        ON CONFLICT (user_id, source_event_sequence) DO NOTHING;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_enqueue_avatar_asset_cleanup ON events;
+CREATE TRIGGER trg_enqueue_avatar_asset_cleanup
+AFTER INSERT ON events
+FOR EACH ROW
+EXECUTE FUNCTION enqueue_avatar_asset_cleanup();
+
+-- Repair jobs for AvatarRemoved events that may predate this migration
+-- (normally empty because the event is introduced with this migration).
+INSERT INTO avatar_asset_cleanup_outbox (user_id, source_event_sequence, asset_url)
+SELECT
+    aggregate_id::UUID,
+    sequence,
+    payload->'AvatarRemoved'->>'avatar_url'
+FROM events
+WHERE aggregate_type = 'ClientProfile'
+  AND event_type = 'AvatarRemoved'
+  AND NULLIF(payload->'AvatarRemoved'->>'avatar_url', '') IS NOT NULL
+ON CONFLICT (user_id, source_event_sequence) DO NOTHING;
