@@ -3,11 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/boot.css" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>client</title>
+    <title>Barberaus</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <!-- This static shell stays visible while main.ts restores the session
+           and profile before Vue mounts the authenticated route. -->
+      <main class="boot-screen" role="status" aria-live="polite">
+        <div class="boot-brand" aria-hidden="true">
+          <span class="boot-brand-mark">
+            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="6" cy="6" r="3" />
+              <circle cx="6" cy="18" r="3" />
+              <path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12" />
+            </svg>
+          </span>
+          <span class="boot-brand-name">Barberaus</span>
+        </div>
+        <span class="boot-spinner" aria-hidden="true"></span>
+        <p class="boot-message">Getting things ready…</p>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
