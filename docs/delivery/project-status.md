@@ -1,9 +1,9 @@
 # Barberaus — Project Status
 
-**Snapshot date:** 2026-12-11  
+**Snapshot date:** 2026-12-12  
 **Inspected application baseline:** main at 122988ea370754db1031c7735a05744b4a7f3d73  
 **Current release focus:** V1 — Client onboarding and profile management  
-**Overall status:** Early-stage; implementation is fragmented. The agreed objective is to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
+**Overall status:** Early-stage; implementation is fragmented. A1 verification recovery has local test/build and one injected PostgreSQL retry case; A2 avatar lifecycle implementation is in progress. The agreed objective remains to finish the complete V1 client onboarding journey before expanding into barber/shop workflows.
 
 > This status combines source inspection with the local results recorded below. The server test suite and client production build have passed on the PR #6 working branch. The authenticated profile-read endpoint has also been exercised against local services. Vue UI hydration, profile-restore lifecycle edge cases, Android/iOS builds, and physical-device behavior are not yet claimed.
 
