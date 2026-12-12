@@ -76,6 +76,7 @@ impl StylePhotoCatalogService {
 
         let resolved_ids: HashSet<&str> = resolved
             .iter()
+            .filter(|photo| !photo.tag_keys.is_empty())
             .map(|photo| photo.photo_id.as_str())
             .collect();
 
@@ -154,6 +155,7 @@ mod tests {
                     let tag_keys: Vec<&str> = match photo_id.as_str() {
                         "fade-photo" => vec!["fade", "short"],
                         "crop-photo" => vec!["crop", "short"],
+                        "untagged-photo" => Vec::new(),
                         _ => return None,
                     };
                     Some(ResolvedPhotoTags {
@@ -196,6 +198,17 @@ mod tests {
             panic!("expected a validation error");
         };
         assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].pointer, "/selected_style_photo_ids/0");
+        assert_eq!(errors[0].key, "validation.unknown_style_photo_id");
+    }
+
+
+    #[tokio::test]
+    async fn photo_without_active_semantic_tags_is_not_selectable() {
+        let ids = vec!["untagged-photo".to_string()];
+        let Err(AppError::Validation(errors)) = service().resolve_style_ids(&ids).await else {
+            panic!("expected a validation error");
+        };
         assert_eq!(errors[0].pointer, "/selected_style_photo_ids/0");
         assert_eq!(errors[0].key, "validation.unknown_style_photo_id");
     }
