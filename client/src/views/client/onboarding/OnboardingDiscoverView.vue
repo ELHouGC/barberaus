@@ -12,11 +12,20 @@
 
       <SearchAreaCard
         :city="onboardingStore.city"
+        :query="locationQuery"
+        :has-verified-coordinates="onboardingStore.latitude !== null && onboardingStore.longitude !== null"
         :location-status="locationStatus"
         :suggested-location="suggestedLocation"
-        @change-area="openFilter('location')"
+        :location-search-suggestions="locationSearchSuggestions"
+        :location-search-status="locationSearchStatus"
+        :selected-location-suggestion="selectedLocationSuggestion"
+        @update:query="handleManualCityChange"
+        @change-area="beginLocationChange"
         @detect-location="detectLocation"
         @use-suggested-location="confirmSuggestedLocation"
+        @select-location-suggestion="selectLocationSuggestion"
+        @use-manual-entry="useManualLocationText"
+        @confirm-location="handleManualLocationApply"
       />
 
       <div class="mt-7 flex items-end justify-between gap-4">
@@ -92,7 +101,7 @@
         v-if="activeSheet"
         :active-sheet="activeSheet"
         :title="activeSheetTitle"
-        :manual-city="manualCity"
+        :manual-city="locationQuery"
         :location-suggestions="locationSearchSuggestions"
         :location-search-status="locationSearchStatus"
         :selected-location-suggestion="selectedLocationSuggestion"
@@ -159,17 +168,16 @@ const {
   activeFilterCount,
   activeFilters,
   draftFilters,
-  manualCity,
   filteredBarbers,
   openFilter,
   closeFilter,
   toggleDraftService,
   applyFilters,
   resetFilters,
-  applyManualLocation,
   isFollowed,
 } = useBarberFilters()
 
+const locationQuery = ref(onboardingStore.city)
 const locationServicesDialogOpen = ref(false)
 const locationStatus = ref<LocationStatus>('idle')
 const suggestedLocation = ref<ReverseLocationResponse | null>(null)
@@ -201,6 +209,7 @@ onBeforeUnmount(() => {
 async function detectLocation() {
   if (locationStatus.value === 'requesting') return
 
+  clearLocationSearchState()
   suggestedLocation.value = null
   pendingCoordinates.value = null
   locationStatus.value = 'requesting'
@@ -239,6 +248,12 @@ async function detectLocation() {
       longitude: result.longitude,
     }
     suggestedLocation.value = resolved.data
+    locationQuery.value =
+      resolved.data.locality ||
+      resolved.data.district ||
+      resolved.data.region ||
+      resolved.data.country ||
+      resolved.data.display_name
     locationStatus.value = 'success'
   } catch (error) {
     console.error('[onboarding] Location resolution failed:', error)
@@ -273,7 +288,7 @@ function handleVisibilityChange() {
 }
 
 function handleManualCityChange(value: string) {
-  manualCity.value = value
+  locationQuery.value = value
   selectedLocationSuggestion.value = null
   locationSearchSuggestions.value = []
   locationSearchStatus.value = 'idle'
@@ -303,7 +318,7 @@ async function searchLocationSuggestions(query: string, requestId: number) {
 
     if (
       requestId !== locationSearchRequestId ||
-      manualCity.value.trim() !== query
+      locationQuery.value.trim() !== query
     ) {
       return
     }
@@ -325,14 +340,37 @@ async function searchLocationSuggestions(query: string, requestId: number) {
 }
 
 function selectLocationSuggestion(suggestion: LocationSearchSuggestion) {
+  if (locationSearchTimeout) {
+    clearTimeout(locationSearchTimeout)
+    locationSearchTimeout = undefined
+  }
+
+  locationSearchRequestId += 1
   selectedLocationSuggestion.value = suggestion
+  locationQuery.value =
+    suggestion.name ||
+    suggestion.locality ||
+    suggestion.display_name.split(',')[0]?.trim() ||
+    suggestion.display_name
   locationSearchSuggestions.value = []
   locationSearchStatus.value = 'results'
 }
 
 function clearSelectedLocationSuggestion() {
   selectedLocationSuggestion.value = null
-  handleManualCityChange(manualCity.value)
+  handleManualCityChange(locationQuery.value)
+}
+
+function useManualLocationText() {
+  clearLocationSearchState()
+}
+
+function beginLocationChange() {
+  locationQuery.value = onboardingStore.city
+  clearLocationSearchState()
+  suggestedLocation.value = null
+  pendingCoordinates.value = null
+  locationStatus.value = 'idle'
 }
 
 function clearLocationSearchState() {
@@ -356,7 +394,7 @@ function handleManualLocationApply() {
   const selected = selectedLocationSuggestion.value
 
   if (selected) {
-    // This is the selected place centroid, not a device GPS position.
+    // These are Nominatim's returned place-centroid coordinates, not device GPS.
     const city =
       selected.name ||
       selected.locality ||
@@ -365,19 +403,26 @@ function handleManualLocationApply() {
 
     onboardingStore.setCity(city)
     onboardingStore.setCoordinates(selected.latitude, selected.longitude)
-    clearLocationSearchState()
-    closeFilter()
-    return
-  }
-
-  // Preserve a free-text fallback when the user doesn't select a result.
-  // setCity intentionally clears stale coordinates.
-  if (applyManualLocation()) {
+    locationQuery.value = city
     clearLocationSearchState()
     suggestedLocation.value = null
     pendingCoordinates.value = null
     locationStatus.value = 'idle'
+    closeFilter()
+    return
   }
+
+  // A free-text area is intentionally not geocoded and must clear old coordinates.
+  const city = locationQuery.value.trim()
+  if (!city) return
+
+  onboardingStore.setCity(city)
+  locationQuery.value = city
+  clearLocationSearchState()
+  suggestedLocation.value = null
+  pendingCoordinates.value = null
+  locationStatus.value = 'idle'
+  closeFilter()
 }
 
 function confirmSuggestedLocation() {
@@ -399,10 +444,12 @@ function confirmSuggestedLocation() {
     coordinates.latitude,
     coordinates.longitude,
   )
+  locationQuery.value = city
 
   suggestedLocation.value = null
   pendingCoordinates.value = null
   locationStatus.value = 'idle'
+  clearLocationSearchState()
 }
 
 function openBarberProfile(barber: DemoBarber) {
