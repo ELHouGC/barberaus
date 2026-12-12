@@ -145,7 +145,7 @@ impl View<ClientProfileAggregate> for UnifiedUserView {
                 }
             }
 
-            ClientProfileEvent::AvatarRemoved { removed_at } => {
+            ClientProfileEvent::AvatarRemoved { removed_at, .. } => {
                 if let Some(profile) = &mut self.client_profile {
                     profile.avatar = None;
                 }
