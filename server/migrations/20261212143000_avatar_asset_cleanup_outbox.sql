@@ -83,21 +83,36 @@ BEFORE INSERT ON events
 FOR EACH ROW
 EXECUTE FUNCTION lock_client_profile_avatar_mutations();
 
--- Payload is serde's externally-tagged enum representation:
--- {"AvatarRemoved":{"avatar_url":"...","removed_at":"..."}}
+-- Payloads use serde's externally-tagged enum representation:
+-- AvatarRemoved: {"AvatarRemoved":{"avatar_url":"...","removed_at":"..."}}
+-- Avatar replacement: {"AvatarUpdated":{"avatar_url":"new","previous_avatar_url":"old",...}}
 CREATE OR REPLACE FUNCTION enqueue_avatar_asset_cleanup()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER AS $
 DECLARE
     removed_asset_url TEXT;
 BEGIN
-    IF NEW.aggregate_type = 'ClientProfile'
-       AND NEW.event_type = 'AvatarRemoved' THEN
+    IF NEW.aggregate_type <> 'ClientProfile' THEN
+        RETURN NEW;
+    END IF;
+
+    IF NEW.event_type = 'AvatarRemoved' THEN
         removed_asset_url := NEW.payload->'AvatarRemoved'->>'avatar_url';
 
         IF removed_asset_url IS NULL OR removed_asset_url = '' THEN
             RAISE EXCEPTION 'AvatarRemoved event must contain avatar_url';
         END IF;
+    ELSIF NEW.event_type = 'AvatarUpdated' THEN
+        -- Initial upload has no previous asset. Replacing an image writes the
+        -- source URL being detached into previous_avatar_url.
+        removed_asset_url := NULLIF(
+            NEW.payload->'AvatarUpdated'->>'previous_avatar_url',
+            ''
+        );
+    ELSE
+        RETURN NEW;
+    END IF;
 
+    IF removed_asset_url IS NOT NULL THEN
         INSERT INTO avatar_asset_cleanup_outbox (
             user_id,
             source_event_sequence,
@@ -113,7 +128,7 @@ BEGIN
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS trg_enqueue_avatar_asset_cleanup ON events;
 CREATE TRIGGER trg_enqueue_avatar_asset_cleanup
@@ -121,15 +136,32 @@ AFTER INSERT ON events
 FOR EACH ROW
 EXECUTE FUNCTION enqueue_avatar_asset_cleanup();
 
--- Repair jobs for AvatarRemoved events that may predate this migration
--- (normally empty because the event is introduced with this migration).
+-- Backfill asset removals for both explicit removals and replacements that
+-- may predate this migration. Older AvatarUpdated events have no
+-- previous_avatar_url field and safely produce no cleanup row.
 INSERT INTO avatar_asset_cleanup_outbox (user_id, source_event_sequence, asset_url)
 SELECT
     aggregate_id::UUID,
     sequence,
-    payload->'AvatarRemoved'->>'avatar_url'
-FROM events
-WHERE aggregate_type = 'ClientProfile'
-  AND event_type = 'AvatarRemoved'
-  AND NULLIF(payload->'AvatarRemoved'->>'avatar_url', '') IS NOT NULL
+    removed_asset_url
+FROM (
+    SELECT
+        aggregate_id,
+        sequence,
+        payload->'AvatarRemoved'->>'avatar_url' AS removed_asset_url
+    FROM events
+    WHERE aggregate_type = 'ClientProfile'
+      AND event_type = 'AvatarRemoved'
+
+    UNION ALL
+
+    SELECT
+        aggregate_id,
+        sequence,
+        payload->'AvatarUpdated'->>'previous_avatar_url' AS removed_asset_url
+    FROM events
+    WHERE aggregate_type = 'ClientProfile'
+      AND event_type = 'AvatarUpdated'
+) AS detached_assets
+WHERE NULLIF(removed_asset_url, '') IS NOT NULL
 ON CONFLICT (user_id, source_event_sequence) DO NOTHING;
