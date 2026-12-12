@@ -35,7 +35,7 @@ export function useAvatarUpload() {
   async function executeUpload(
     file: Blob | File,
     crop: CropCoordinates,
-    assetId = crypto.randomUUID(),
+    assetId: string = crypto.randomUUID(),
   ) {
     retryOperation = { kind: 'upload', file, crop, assetId }
     lastCloudinaryUrl = null
@@ -57,16 +57,17 @@ export function useAvatarUpload() {
         file,
         sigResponse.data,
       )
-      lastCloudinaryUrl = cloudinaryResult.secure_url
-      uploadedUrl.value = lastCloudinaryUrl
+      const cloudinaryUrl = cloudinaryResult.secure_url
+      lastCloudinaryUrl = cloudinaryUrl
+      uploadedUrl.value = cloudinaryUrl
 
       retryOperation = {
         kind: 'save',
-        url: lastCloudinaryUrl,
+        url: cloudinaryUrl,
         crop,
         assetId,
       }
-      await executeSave(assetId, lastCloudinaryUrl, crop)
+      await executeSave(assetId, cloudinaryUrl, crop)
     } catch (error: unknown) {
       stage.value = 'error'
       alertKey.value =
