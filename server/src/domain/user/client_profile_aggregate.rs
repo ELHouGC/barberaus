@@ -303,7 +303,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn avatar_removal_is_idempotent_and_clears_aggregate_state() {
+    async fn avatar_replacement_records_old_asset_and_removal_is_idempotent() {
         let client_id = Uuid::new_v4();
         let aggregate_id = client_id.to_string();
         let store = MemStore::<ClientProfileAggregate>::default();
@@ -315,8 +315,11 @@ mod tests {
         )
         .await
         .unwrap();
-        let avatar_url =
-            "https://res.cloudinary.com/test/image/upload/v1/clients/avatar.jpg".to_string();
+
+        let first_avatar =
+            "https://res.cloudinary.com/test/image/upload/v1/avatars/owner/first.jpg".to_string();
+        let replacement_avatar =
+            "https://res.cloudinary.com/test/image/upload/v1/avatars/owner/replacement.jpg".to_string();
         let crop_coordinates = crate::domain::user::value_objects::CropCoordinates {
             x: 0,
             y: 0,
@@ -324,18 +327,41 @@ mod tests {
             height: 100,
         };
 
-        for _ in 0..2 {
-            cqrs.execute(
-                &aggregate_id,
-                ClientProfileCommand::UpdateAvatar {
-                    user_id: aggregate_id.clone(),
-                    avatar_url: avatar_url.clone(),
-                    crop_coordinates: crop_coordinates.clone(),
-                },
-            )
-            .await
-            .unwrap();
-        }
+        // First upload has no previous asset to clean up.
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::UpdateAvatar {
+                user_id: aggregate_id.clone(),
+                avatar_url: first_avatar.clone(),
+                crop_coordinates: crop_coordinates.clone(),
+            },
+        )
+        .await
+        .unwrap();
+
+        // Repeating the same write is idempotent.
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::UpdateAvatar {
+                user_id: aggregate_id.clone(),
+                avatar_url: first_avatar.clone(),
+                crop_coordinates: crop_coordinates.clone(),
+            },
+        )
+        .await
+        .unwrap();
+
+        // Replacing the avatar records the detached old source URL.
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::UpdateAvatar {
+                user_id: aggregate_id.clone(),
+                avatar_url: replacement_avatar.clone(),
+                crop_coordinates: crop_coordinates.clone(),
+            },
+        )
+        .await
+        .unwrap();
 
         cqrs.execute(&aggregate_id, ClientProfileCommand::RemoveAvatar)
             .await
@@ -345,11 +371,25 @@ mod tests {
             .unwrap();
 
         let events = store.load_events(&aggregate_id).await.unwrap();
-        assert_eq!(events.len(), 3);
+        assert_eq!(events.len(), 4);
+        assert!(matches!(
+            &events[1].payload,
+            ClientProfileEvent::AvatarUpdated {
+                previous_avatar_url: None,
+                ..
+            }
+        ));
         assert!(matches!(
             &events[2].payload,
+            ClientProfileEvent::AvatarUpdated {
+                previous_avatar_url: Some(previous),
+                ..
+            } if previous == &first_avatar
+        ));
+        assert!(matches!(
+            &events[3].payload,
             ClientProfileEvent::AvatarRemoved { avatar_url: removed, .. }
-                if removed == &avatar_url
+                if removed == &replacement_avatar
         ));
 
         let aggregate = store.load_aggregate(&aggregate_id).await.unwrap();
