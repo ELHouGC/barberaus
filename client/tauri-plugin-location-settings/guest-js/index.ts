@@ -8,8 +8,10 @@ export async function openLocationSettings(): Promise<void> {
  * Ask the operating system for location authorization without requiring
  * device-wide Location Services to be enabled first.
  */
-export async function requestLocationPermission(): Promise<boolean> {
-  return await invoke<boolean>(
+export type LocationPermissionResult = 'granted' | 'denied' | 'services-disabled'
+
+export async function requestLocationPermission(): Promise<LocationPermissionResult> {
+  return await invoke<LocationPermissionResult>(
     'plugin:location-settings|request_location_permission',
   )
 }
