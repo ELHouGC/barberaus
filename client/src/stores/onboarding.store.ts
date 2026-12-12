@@ -105,12 +105,6 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     persistedStyleTags.value = [...profile.selected_styles]
   }
 
-  function markAvatarSaved() {
-    if (avatar.value.status !== 'empty') {
-      avatar.value.status = 'saved'
-    }
-  }
-
   function clearAvatar() {
     avatar.value = {
       assetUrl: null,
@@ -192,7 +186,6 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     canContinueWithLocation,
     setAvatarSaved,
     restorePersistedProfile,
-    markAvatarSaved,
     clearAvatar,
     setStyleCategory,
     toggleStylePhoto,
