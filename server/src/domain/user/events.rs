@@ -99,6 +99,47 @@ mod avatar_removal_event_tests {
     use super::ClientProfileEvent;
 
     #[test]
+    fn avatar_updated_serializes_replaced_source_url_for_cleanup_trigger() {
+        let event = ClientProfileEvent::AvatarUpdated {
+            avatar_url: "https://res.cloudinary.com/demo/image/upload/avatars/user/new.jpg".to_string(),
+            crop_coordinates: crate::domain::user::value_objects::CropCoordinates {
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 100,
+            },
+            previous_avatar_url: Some(
+                "https://res.cloudinary.com/demo/image/upload/avatars/user/old.jpg".to_string(),
+            ),
+        };
+
+        let payload = serde_json::to_value(event).unwrap();
+        assert_eq!(
+            payload["AvatarUpdated"]["previous_avatar_url"],
+            "https://res.cloudinary.com/demo/image/upload/avatars/user/old.jpg"
+        );
+    }
+
+    #[test]
+    fn old_avatar_updated_event_payloads_deserialize_without_cleanup_field() {
+        let payload = serde_json::json!({
+            "AvatarUpdated": {
+                "avatar_url": "https://res.cloudinary.com/demo/image/upload/avatars/user/old.jpg",
+                "crop_coordinates": {"x": 0, "y": 0, "width": 100, "height": 100}
+            }
+        });
+
+        let event: ClientProfileEvent = serde_json::from_value(payload).unwrap();
+        assert!(matches!(
+            event,
+            ClientProfileEvent::AvatarUpdated {
+                previous_avatar_url: None,
+                ..
+            }
+        ));
+    }
+
+    #[test]
     fn avatar_removed_serializes_the_source_url_for_database_outbox_trigger() {
         let event = ClientProfileEvent::AvatarRemoved {
             avatar_url: "https://res.cloudinary.com/demo/image/upload/avatars/user/avatar.jpg".to_string(),
