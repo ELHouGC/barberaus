@@ -1,6 +1,6 @@
 use axum::{
     Router, middleware,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 
 use crate::{
@@ -8,7 +8,8 @@ use crate::{
     transport::{
         http::handlers::client_profile::{
             handle_append_style_preferences, handle_get_client_profile,
-            handle_get_upload_signature, handle_update_avatar_command,
+            handle_get_upload_signature, handle_remove_avatar_command,
+            handle_update_avatar_command,
         },
         middlewares::auth::require_auth,
     },
@@ -20,7 +21,10 @@ pub fn create_router(app_state: AppState) -> Router {
             "/api/v1/client/avatar/signature",
             get(handle_get_upload_signature),
         )
-        .route("/api/v1/client/avatar", post(handle_update_avatar_command))
+        .route(
+            "/api/v1/client/avatar",
+            post(handle_update_avatar_command).delete(handle_remove_avatar_command),
+        )
         .route(
             "/api/v1/me/style-preferences",
             put(handle_append_style_preferences),
@@ -146,6 +150,26 @@ mod tests {
                 Request::builder()
                     .method("GET")
                     .uri("/api/v1/me/profile")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
+
+    #[tokio::test]
+    async fn avatar_removal_route_rejects_unauthenticated_requests() {
+        let response = create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri("/api/v1/client/avatar")
                     .body(Body::empty())
                     .unwrap(),
             )
