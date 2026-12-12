@@ -33,6 +33,12 @@ These phases close existing user journeys and the missing pieces required to mak
 | A5 | Native and release configuration | Verify Android/iOS camera, gallery, permissions, session and location behavior; fix placeholder API/app identifiers and capability allowlists; review HTTPS, CORS, cookie policy, privacy and backup configuration | Both target platforms have build/device evidence and release configuration is not development-only |
 | A6 | Obsolete-code quarantine and cleanup | Search imports/references before removing duplicate legacy onboarding/camera components, unused WebSocket code, empty stores and dormant scaffolding | Active V1 paths are clear; dormant/future code is labelled; no required behavior is removed accidentally |
 
+### Current progress — 2026-12-12
+
+- **A1:** PR #7 (resend verification) is merged. R1–R5 recovery is implemented on PR #8; user-run server tests (54/54), client production build (144 modules), outbox migration, and one real PostgreSQL injected-failure retry case have passed. Worker restart/lease/concurrency, projection-replay fault injection, and complete client E2E are deferred to the final E2E pass. PR #8 remains open/draft.
+- **A2:** In progress on `feat/a2-avatar-lifecycle`, stacked on the R1–R5 branch. Work covers persisted crop display, re-cropping without re-upload, profile avatar removal, retry of upload/save/remove operations, and preserving existing saved avatar state when skipping. Local Cargo/npm verification is pending. Remote Cloudinary asset destruction is not included; only the Barberaus profile reference is removed.
+- Do not mark A1 or A2 complete until the respective remaining acceptance checks have been run and reviewed. No PR merge without explicit approval.
+
 ### A0 — Baseline rules
 
 - The source audit snapshot was main at ddbe618d06f7d5037f3df4261537a6a803318e9e. The current main now includes PR #3 (module structure, merged as a5337d5c0099c7f599b9064132f910018e11210b) and PR #2 (profile read/restore, merged as eb8099e7692f328d002b37ae44fcf59c85b42a67).
