@@ -74,7 +74,7 @@ impl AppState {
         let user_cqrs = Arc::new(user_cqrs);
 
         let verification_recovery = Arc::new(VerificationRecoveryService::new(
-            db_pool,
+            db_pool.clone(),
             outbox_repo,
             Arc::clone(&user_cqrs),
             Arc::clone(&client_profile_cqrs_framework),
