@@ -194,3 +194,38 @@ npm run build
 Apply migration `20261212143000_avatar_asset_cleanup_outbox.sql` on the A2 branch before starting the updated backend.
 
 The final E2E pass should cover first upload, profile reload/crop rendering, re-cropping without a second upload, removal persistence, transactional outbox row creation from `AvatarRemoved`, backend Cloudinary destroy success, provider failure/retry, worker restart/expired-lease reclamation, duplicate delivery/not-found idempotency, reattaching the same asset before cleanup, failed metadata-save retry, failed removal retry, and skip preserving an existing saved avatar. Cloudinary test credentials must point at a disposable test cloud or isolated test folder.
+
+### Avatar cleanup operational inspection
+
+```sql
+SELECT
+    status,
+    COUNT(*) AS jobs,
+    MAX(attempt_count) AS highest_attempt_count,
+    MIN(created_at) AS oldest_job
+FROM avatar_asset_cleanup_outbox
+GROUP BY status
+ORDER BY status;
+
+SELECT
+    id,
+    user_id,
+    source_event_sequence,
+    asset_url,
+    status,
+    attempt_count,
+    available_at,
+    locked_until,
+    last_error
+FROM avatar_asset_cleanup_outbox
+WHERE status IN ('pending', 'processing')
+ORDER BY created_at;
+```
+
+- `pending`: waiting for its due retry time or the next worker poll.
+- `processing`: currently owned by a lease; an expired lease can be reclaimed.
+- `completed`: Cloudinary confirmed deletion, including an idempotent not-found result.
+- `skipped`: the exact asset URL was active again when the worker checked the latest avatar event, so it was deliberately not deleted.
+
+The worker runs inside the API process and resumes from PostgreSQL after restart. It retries provider/network/configuration failures indefinitely with a 2-second exponential base capped at 15 minutes; inspect `last_error` before manually changing a job.
+
