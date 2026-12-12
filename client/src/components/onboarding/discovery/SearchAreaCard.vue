@@ -187,6 +187,17 @@
       </div>
 
       <div
+        v-else-if="locationStatus === 'disabled'"
+        class="gps-status warning"
+        role="status"
+      >
+        <span>
+          Location Services are turned off. Enable them in device settings or continue with manual search.
+          <button type="button" class="inline-link" @click="focusSearch">Search manually</button>
+        </span>
+      </div>
+
+      <div
         v-else-if="locationStatus === 'unavailable'"
         class="gps-status warning"
         role="alert"
@@ -569,6 +580,10 @@ input {
 .location-card input::placeholder {
   color: #71717a;
   font-weight: 500;
+}
+
+.location-card input::-webkit-search-cancel-button {
+  display: none;
 }
 
 .location-card input:focus {
