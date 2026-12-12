@@ -6,6 +6,7 @@ import type {
   ClientProfileResponse,
   CropCoordinates,
 } from '@/transport/profile.contracts'
+import { cloudinaryAvatarDisplayUrl } from '@/utils/cloudinaryAvatarUrl'
 
 export type StyleCategory = 'gents' | 'ladies' | 'all'
 
@@ -14,6 +15,9 @@ export type SearchRadiusKm = 3 | 5 | 10 | 25
 export type AvatarSaveStatus = 'empty' | 'draft' | 'saved'
 
 export interface OnboardingAvatarDraft {
+  /** Cloudinary URL used as the editable source asset. */
+  assetUrl: string | null
+  /** Crop-transformed URL (or a local draft preview) shown in the UI. */
   previewUrl: string | null
   cropCoordinates: CropCoordinates | null
   status: AvatarSaveStatus
@@ -22,6 +26,7 @@ export interface OnboardingAvatarDraft {
 export const useOnboardingStore = defineStore('onboarding', () => {
   // Avatar metadata
   const avatar = ref<OnboardingAvatarDraft>({
+    assetUrl: null,
     previewUrl: null,
     cropCoordinates: null,
     status: 'empty',
@@ -53,15 +58,23 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     () => city.value.trim().length > 0,
   )
 
-  function setAvatarDraft(
-    previewUrl: string | null,
+  function setAvatarSaved(
+    assetUrl: string | null,
     cropCoordinates: CropCoordinates | null,
   ) {
-    avatar.value = {
-      previewUrl,
-      cropCoordinates,
-      status: previewUrl ? 'draft' : 'empty',
-    }
+    avatar.value = assetUrl
+      ? {
+          assetUrl,
+          previewUrl: cloudinaryAvatarDisplayUrl(assetUrl, cropCoordinates),
+          cropCoordinates,
+          status: 'saved',
+        }
+      : {
+          assetUrl: null,
+          previewUrl: null,
+          cropCoordinates: null,
+          status: 'empty',
+        }
   }
 
   function restorePersistedProfile(profile: ClientProfileResponse) {
@@ -71,11 +84,16 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     if (avatar.value.status !== 'draft') {
       avatar.value = profile.avatar
         ? {
-            previewUrl: profile.avatar.avatar_url,
+            assetUrl: profile.avatar.avatar_url,
+            previewUrl: cloudinaryAvatarDisplayUrl(
+              profile.avatar.avatar_url,
+              profile.avatar.crop_coordinates,
+            ),
             cropCoordinates: { ...profile.avatar.crop_coordinates },
             status: 'saved',
           }
         : {
+            assetUrl: null,
             previewUrl: null,
             cropCoordinates: null,
             status: 'empty',
@@ -95,6 +113,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
 
   function clearAvatar() {
     avatar.value = {
+      assetUrl: null,
       previewUrl: null,
       cropCoordinates: null,
       status: 'empty',
@@ -171,7 +190,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     isComplete,
     canContinueWithStyles,
     canContinueWithLocation,
-    setAvatarDraft,
+    setAvatarSaved,
     restorePersistedProfile,
     markAvatarSaved,
     clearAvatar,
