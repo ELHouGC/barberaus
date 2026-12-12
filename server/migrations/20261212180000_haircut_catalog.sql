@@ -66,12 +66,19 @@ CREATE TABLE haircut_style_tags (
     display_name JSONB
         CHECK (
             display_name IS NULL
-            OR (
+            OR COALESCE(
                 jsonb_typeof(display_name) = 'object'
-                AND jsonb_typeof(display_name->'en') = 'string'
-                AND jsonb_typeof(display_name->'fr') = 'string'
-                AND length(trim(display_name->>'en')) > 0
-                AND length(trim(display_name->>'fr')) > 0
+                AND COALESCE(
+                    jsonb_typeof(display_name->'en') = 'string'
+                    AND length(trim(display_name->>'en')) > 0,
+                    FALSE
+                )
+                AND COALESCE(
+                    jsonb_typeof(display_name->'fr') = 'string'
+                    AND length(trim(display_name->>'fr')) > 0,
+                    FALSE
+                ),
+                FALSE
             )
         ),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
