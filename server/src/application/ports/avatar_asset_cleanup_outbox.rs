@@ -15,6 +15,15 @@ pub struct AvatarAssetCleanupJob {
 
 #[async_trait]
 pub trait AvatarAssetCleanupOutbox: Send + Sync {
+    /// True while this exact asset has a pending, processing or completed
+    /// cleanup. Re-uploading/reusing it would point the profile at a deleted
+    /// Cloudinary object.
+    async fn is_asset_scheduled_for_deletion(
+        &self,
+        user_id: Uuid,
+        asset_url: &str,
+    ) -> Result<bool, RepoError>;
+
     async fn claim_next(
         &self,
         lease_token: Uuid,
