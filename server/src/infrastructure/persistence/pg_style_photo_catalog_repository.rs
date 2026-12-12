@@ -46,7 +46,7 @@ impl StylePhotoCatalogRepository for PostgresStylePhotoCatalogRepository {
             .collect())
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(collection_key))]
+    #[tracing::instrument(level = "debug", skip_all, fields(collection_key = %collection_key))]
     async fn list_active_photos(
         &self,
         collection_key: &str,
