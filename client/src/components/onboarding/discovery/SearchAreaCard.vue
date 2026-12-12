@@ -21,6 +21,7 @@
           ref="inputElement"
           :value="query"
           type="search"
+          maxlength="100"
           autocomplete="off"
           placeholder="City, neighborhood, or place"
           role="combobox"
@@ -72,7 +73,7 @@
               :class="{ focused: focusedSuggestionIndex === index }"
               role="option"
               :aria-selected="focusedSuggestionIndex === index"
-              @mousedown.prevent
+              @pointerdown.prevent
               @click="chooseSuggestion(suggestion)"
             >
               <strong>{{ suggestionTitle(suggestion) }}</strong>
@@ -85,7 +86,7 @@
               class="suggestion manual-row"
               role="option"
               aria-selected="false"
-              @mousedown.prevent
+              @pointerdown.prevent
               @click="chooseManualEntry"
             >
               <strong>Use “{{ query.trim() }}”</strong>
@@ -103,7 +104,7 @@
               class="suggestion manual-row"
               role="option"
               aria-selected="false"
-              @mousedown.prevent
+              @pointerdown.prevent
               @click="chooseManualEntry"
             >
               <strong>Use “{{ query.trim() }}”</strong>
@@ -371,6 +372,7 @@ watch(
       !props.selectedLocationSuggestion
     ) {
       dropdownOpen.value = true
+      focusedSuggestionIndex.value = props.locationSearchSuggestions.length ? 0 : -1
     } else if (status === 'idle') {
       dropdownOpen.value = false
     }
