@@ -241,6 +241,27 @@ impl EmailVerificationRepo for PostgresEmailVerificationRepo {
             return Ok(ActivationOutcome::AccountAlreadyActive);
         }
 
+        // The durable instruction is committed atomically with consuming the
+        // verification code and activating the account. If this insert fails,
+        // dropping the transaction rolls all three writes back.
+        sqlx::query(
+            r#"
+            INSERT INTO verification_recovery_outbox (
+                user_id, message_type, payload
+            )
+            VALUES (
+                $1,
+                'complete_email_verification',
+                jsonb_build_object('version', 1)
+            )
+            ON CONFLICT (message_type, user_id) DO NOTHING
+            "#,
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err("verify_and_activate_user.enqueue_recovery"))?;
+
         tx.commit()
             .await
             .map_err(db_err("verify_and_activate_user.commit"))?;

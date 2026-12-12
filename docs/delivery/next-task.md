@@ -1,8 +1,8 @@
 # Next Task — Signup and Verification Recovery
 
-**Current branch:** `fix/a1-resend-verification`  
-**Current PR:** [PR #7 — Explicit email verification resend](https://github.com/ELHouGC/barberaus/pull/7)  
-**Status:** Backend resend, verification-screen resend, and a targeted signup recovery path for provider delivery outages are implemented. PR #7 remains open and unmerged.
+**Current branch:** `feat/verification-recovery-outbox`  
+**Current PR:** [PR #8 — Transactional verification recovery](https://github.com/ELHouGC/barberaus/pull/8) (draft, stacked on [PR #7](https://github.com/ELHouGC/barberaus/pull/7))  
+**Status:** PR #7 contains resend/signup-provider recovery. R1–R5 transactional verification/profile recovery is implemented on this branch. Neither PR has been merged.
 
 ## Completed resend slice
 
@@ -52,29 +52,102 @@ The failure matrix remains an inspection result; the targeted provider-failure U
 
 The previous blanket mapping of every Resend SDK error to `AppError::Internal` contradicted the `EmailSender` port contract. The production adapter now distinguishes temporary connectivity/timeouts, HTTP 408/429 and provider 5xx from permanent 4xx and unexpected responses. Focused status-classification tests were added; user-run server tests are still needed to verify this latest change. This does not add a delivery queue or retry worker.
 
-## Next bounded task — design verification activation recovery
+## R1–R5 — Transactional verification recovery
 
-The provider-failure UX gap is now addressed. The next design slice is the more serious split after code consumption: PostgreSQL marks the account active, then the user-account CQRS `EmailVerified` append can fail; after that event commits, the profile-initialization saga can fail without durable retry state.
+**Implementation branch:** `feat/verification-recovery-outbox`  
+**Base:** `fix/a1-resend-verification` (stacked after PR #7)  
+**Status:** R1–R5 implementation is committed on this branch. The user has not yet run the latest server tests, client build, or the new database migration.
 
-Do not implement a broad saga or outbox yet. First define the desired repair/reconciliation contract, source of truth, retry/idempotency behavior, and how to handle accounts whose PostgreSQL activation and CQRS projection disagree. Keep event names, aggregate semantics, cleanup policy, and persistence contracts unchanged until that design is reviewed.
+### R1 — Atomic activation and outbox insert
 
-### Persistence facts confirmed from the current source
+- Added `verification_recovery_outbox` with job type, versioned payload, state, attempt count, due time, lease token/expiry, last error, and completion timestamps.
+- Unique `(message_type, user_id)` prevents duplicate jobs for the same verification lifecycle.
+- The existing activation transaction now consumes the code, activates the account, and inserts the outbox job before committing. Any insert/commit failure rolls all three changes back.
+- The migration backfills existing active accounts so legacy accounts stranded by the previous best-effort workflow can be repaired.
 
-- `main.rs` creates one SQLx `PgPool` from `DATABASE_URL`. `state.rs` passes clones of that pool to `PgUserAuthRepository`, `PostgresEmailVerificationRepo`, and `create_cqrs_framework`. The credentials table, verification table, CQRS event store, and view repositories therefore use the same PostgreSQL pool/database.
-- That shared pool does **not** make the workflow atomic. `verify_and_activate_user` commits its own transaction (consuming the code and setting `is_account_active=true)); only afterward does `AuthApp::verify_email` call `UserAccountCommand::VerifyEmail`. The CQRS framework owns the event-append operation and then dispatches its query processors.
-- `VerifyEmail` currently rejects an already-verified aggregate with `UserDomainError::AlreadyVerified`; retrying the command after the event append cannot be treated as an idempotent success without a deliberate command-contract change.
-- Once `EmailVerified` is appended, `EmailVerificationSaga` issues `InitializeProfile` against a separate client-profile aggregate. The saga logs and swallows failure. `InitializeProfile` rejects an already-initialized profile, so the command is not currently a general-purpose ensure/retry operation.
-- The current request path has no persisted progress marker spanning activation, user-event append, and profile initialization. A profile read after login may reveal a missing profile, but the inspected auth flow does not repair it.
+### R2 — Idempotent domain recovery commands
 
-### Recovery approaches to evaluate (not selected)
+- Added `UserAccountCommand::EnsureEmailVerified`.
+- Added `ClientProfileCommand::EnsureProfileInitialized`.
+- Each command appends the existing business event only when its aggregate is missing the desired state. Repeated execution succeeds without duplicate events.
+- Existing strict `VerifyEmail` and `InitializeProfile` commands retain their previous semantics.
 
-| Approach | Benefit | Cost / failure still to solve |
-|---|---|---|
-| Idempotent ensure commands plus login-time repair | Smallest operational footprint; a later login can ensure the user event and profile exist. | Repair depends on the user returning. Both user-event and profile commands need explicit idempotent semantics; projection repair and concurrent login behavior still need a contract. |
-| Durable verification-progress record / outbox plus worker | Can retry independently of another user request and record each completed stage. | The record must be committed atomically with the activation decision. The worker must tolerate a crash after an event append but before marking the stage complete; therefore the dispatch commands still need idempotency. |
-| One PostgreSQL transaction for activation and CQRS append | Would reduce the split if the exact event-store append can participate in the same transaction. | Current call sites pass a `PgPool` into the CQRS framework and call `execute`; no shared SQLx transaction is exposed here. The CQRS/postgres-es APIs must be inspected before assuming this is supported. |
+### R3 — Durable worker and retry policy
 
-**Working recommendation:** do not merely reorder the two existing writes; that would reverse the inconsistent state rather than remove it. First define idempotent “ensure verified” and “ensure profile initialized” semantics. Then decide whether a durable progress record/worker is required for recovery without a future login. Do not implement either until the product requirement for automatic versus next-login recovery is explicit.
+- Added a PostgreSQL outbox port and adapter.
+- Jobs are claimed atomically with `FOR UPDATE SKIP LOCKED`; every claim receives a unique lease token.
+- A worker can reclaim expired processing leases after a crash or restart.
+- Retry backoff starts at 2 seconds, doubles, and caps at 15 minutes. There is no retry-count cutoff in this version; the attempt count and last error remain persisted.
+- The verification request makes one best-effort fast-path attempt. Failure to complete downstream work does not undo the already committed activation/outbox transaction or prevent session creation.
+
+### R4 — Event, profile, and projection reconciliation
+
+- The worker executes the two idempotent CQRS ensure commands in order.
+- It verifies `identity.is_email_verified` and `client_profile.is_initialized` in the existing shared `user_views` projection.
+- If either section is missing, it replays that aggregate's persisted events into its existing `GenericQuery`. Replay and query persistence errors are captured; the job is not marked completed until both required sections can be read back.
+- Both production GenericQuery instances now have explicit error handlers. The previous in-process best-effort `EmailVerificationSaga` was removed so there is one recovery orchestrator.
+
+### R5 — Client pending-profile state
+
+- Added a protected `/profile-recovery` route and pending setup view.
+- Verification and login route users there when the authenticated profile is not initialized.
+- Startup also routes an authenticated session with a missing profile projection to this screen.
+- The screen polls profile state every five seconds, offers a manual retry, and returns to onboarding/feed only when the persisted profile becomes ready.
+- The English and French copy clarifies that the recovery request is saved on the server and can continue after the app is closed.
+
+### Verification still required
+
+The GitHub connector can write and inspect repository files but cannot execute the project's Windows toolchain or PostgreSQL migration in the user's environment. Do not claim a build or database integration test from source inspection alone.
+
+Run on the implementation branch:
+
+```powershell
+cd server
+cargo test
+
+cd ../client
+npm run build
+```
+
+Then apply migration `20261211160000_verification_recovery_outbox.sql` locally and exercise:
+1. Normal verification through the immediate fast path.
+2. A forced failure after the activation/outbox commit; verify login can proceed and the worker completes the job.
+3. Restart the server while a job is pending or leased; confirm it is reclaimed and completed.
+4. A failure after `EmailVerified` append and after `ClientProfileInitialized` append; confirm retries do not duplicate events.
+5. A failed projection update followed by replay; confirm `user_views` contains both required sections.
+6. Two worker instances claiming jobs concurrently; confirm one lease owner per job.
+7. The client pending screen transitioning automatically to onboarding/feed after the profile view becomes ready.
+
+No E2E result is claimed until these scenarios have been exercised against PostgreSQL and the actual client.
+
+### Operational inspection
+
+Use these queries when checking the local or deployed outbox:
+
+```sql
+SELECT
+    status,
+    COUNT(*) AS jobs,
+    MAX(attempt_count) AS highest_attempt_count,
+    MIN(created_at) AS oldest_job
+FROM verification_recovery_outbox
+GROUP BY status
+ORDER BY status;
+
+SELECT
+    id,
+    user_id,
+    status,
+    attempt_count,
+    available_at,
+    locked_until,
+    last_error
+FROM verification_recovery_outbox
+WHERE status <> 'completed'
+ORDER BY created_at;
+```
+
+A pending job is waiting for its `available_at` time. A processing job with an expired `locked_until` is eligible for reclaim. Repeated errors should be investigated before manually changing the row; the worker retries automatically and preserves the last error/attempt count.
 
 ## Explicit exclusions
 

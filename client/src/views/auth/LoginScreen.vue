@@ -42,8 +42,14 @@ const handleLogin = async () => {
   })
  
   if (result.success) {
-    await useClientProfileStore().restoreForCurrentSession(true)
-    router.push('/clientfeed')
+    const profileStore = useClientProfileStore()
+    await profileStore.restoreForCurrentSession(true)
+
+    if (profileStore.status === 'not-initialized') {
+      router.push({ name: 'profile-recovery', query: { next: '/clientfeed' } })
+    } else {
+      router.push('/clientfeed')
+    }
     return
   }
  

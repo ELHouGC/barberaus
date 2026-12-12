@@ -74,7 +74,13 @@ export const useClientProfileStore = defineStore('client-profile', () => {
           return
         }
 
-        if (response.error.code === 'CLIENT_PROFILE_NOT_INITIALIZED') {
+        // The user-view row itself can be absent when the original projection
+        // failed. For an authenticated account this is also recoverable from
+        // the verification outbox, so keep the user on the pending-setup path.
+        if (
+          response.error.code === 'CLIENT_PROFILE_NOT_INITIALIZED' ||
+          response.error.code === 'USER_NOT_FOUND'
+        ) {
           profile.value = null
           status.value = 'not-initialized'
           loadedForUserId.value = userId

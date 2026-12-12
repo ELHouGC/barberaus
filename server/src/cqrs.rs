@@ -4,7 +4,6 @@ use postgres_es::{PostgresEventRepository, PostgresViewRepository};
 use sqlx::PgPool;
 use std::sync::Arc;
 
-use crate::application::sagas::email_verification::EmailVerificationSaga;
 use crate::domain::user::{
     account_aggregate::UserAccountAggregate, client_profile_aggregate::ClientProfileAggregate,
 };
@@ -33,7 +32,10 @@ pub fn create_cqrs_framework(
 ) {
     // 1. Client Profile View Query Setup
     let client_view_repo = Arc::new(ClientProfileViewRepository::new("user_views", pool.clone()));
-    let client_view_query = GenericQuery::new(Arc::clone(&client_view_repo));
+    let mut client_view_query = GenericQuery::new(Arc::clone(&client_view_repo));
+    client_view_query.use_error_handler(Box::new(|error| {
+        tracing::error!(?error, "Client-profile projection update failed");
+    }));
 
     let client_repo = PostgresEventRepository::new(pool.clone());
     let client_event_store = PersistedEventStore::new_event_store(client_repo);
@@ -48,15 +50,18 @@ pub fn create_cqrs_framework(
         UnifiedUserView,
         UserAccountAggregate,
     >::new("user_views", pool.clone()));
-    let user_view_query = GenericQuery::new(Arc::clone(&user_view_repo));
+    let mut user_view_query = GenericQuery::new(Arc::clone(&user_view_repo));
+    user_view_query.use_error_handler(Box::new(|error| {
+        tracing::error!(?error, "User-account projection update failed");
+    }));
 
     let user_repo = PostgresEventRepository::new(pool);
     let user_event_store = PersistedEventStore::new_event_store(user_repo);
-    let email_verification_saga = EmailVerificationSaga::new(Arc::clone(&client_cqrs));
-
+    // Client-profile initialization is now owned by the durable verification
+    // recovery outbox worker, not by an in-process best-effort saga.
     let user_cqrs = CqrsFramework::new(
         user_event_store,
-        vec![Box::new(user_view_query), Box::new(email_verification_saga)],
+        vec![Box::new(user_view_query)],
         (),
     );
 

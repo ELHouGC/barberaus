@@ -40,7 +40,20 @@ The client README documents:
 - The production Resend adapter maps connectivity/timeouts and provider HTTP 408/429/5xx responses to the email-provider unavailable contract (HTTP 503). Permanent 4xx and unexpected/parse failures remain internal errors (HTTP 500); provider details are not exposed to clients.
 - An email-provider outage during signup is exposed as the public problem code `EMAIL_DELIVERY_UNAVAILABLE` (HTTP 503); other unavailable dependencies retain the generic `SERVICE_UNAVAILABLE` code. This distinction is used only to select a safe recovery path and does not expose provider details.
 - When signup receives `EMAIL_DELIVERY_UNAVAILABLE`, the account and pending verification record have already been created. The signup screen explains this and offers sign-in with the submitted email prefilled. Login then uses the existing unverified-account redirect to reach the verification screen and its resend action. Generic service-unavailable errors do not display this recovery message.
-- Durable provider delivery (transactional outbox/retry) is separate follow-up work. A provider failure after token rotation can leave the newly persisted code unsent until the user retries.
+- Durable provider delivery for verification-code emails (transactional outbox/retry) remains separate from this recovery worker. A provider failure after token rotation can leave the newly persisted code unsent until the user retries.
+
+## Verification activation recovery
+
+- Code consumption, `user_credentials.is_account_active=true`, and insertion of a `complete_email_verification` recovery job commit in one PostgreSQL transaction.
+- The outbox uses a unique `(message_type, user_id)` key and a versioned payload. It stores no password, raw verification code, or email address.
+- A background worker claims due work with `FOR UPDATE SKIP LOCKED` and a unique lease token. Expired leases are reclaimable after process crashes.
+- The worker executes idempotent `EnsureEmailVerified` and `EnsureProfileInitialized` commands. They append the existing `EmailVerified` and `ClientProfileInitialized` events only when the aggregate does not already contain the intended state. Existing strict commands remain unchanged.
+- After the event commands, the worker verifies both required sections of the shared `user_views` projection. If a required section is missing, it replays only that aggregate's event stream through the existing `UnifiedUserView` query. Query and replay failures are logged and keep the job retryable.
+- Completed jobs remain in the table for deduplication and audit. Failed attempts store a bounded error string and are retried with exponential backoff, starting at 2 seconds and capped at 15 minutes. There is no automatic dead-letter limit in this first version.
+- Verification HTTP success is based on the durable activation/outbox transaction, not on downstream projection completion. The request makes one best-effort processing attempt; the worker continues independently if that attempt fails.
+- Existing active accounts are backfilled into the outbox by the migration so accounts stranded by the old best-effort saga can be repaired after deployment.
+- The former `EmailVerificationSaga` is removed. There is one explicit post-activation orchestration path: the recovery service.
+- The client routes authenticated users whose profile projection is not ready to a pending setup screen. It rechecks the profile periodically and can be safely closed while the server-side job remains durable.
 
 ## Requirements for V1
 

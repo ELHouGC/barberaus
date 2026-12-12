@@ -15,7 +15,7 @@ use axum::{
 };
 use deadpool_redis::{Config as RedisConfig, Runtime};
 use sqlx::postgres::PgPoolOptions;
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use config::Config;
@@ -57,6 +57,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let redis_pool = redis_cfg.create_pool(Some(Runtime::Tokio1))?;
 
     let app_state = AppState::new(db_pool, redis_pool, config);
+
+    // The outbox is durable in PostgreSQL; this task only polls and processes
+    // due jobs. Process restarts are safe because expired leases are reclaimed.
+    let recovery_worker = Arc::clone(&app_state.verification_recovery);
+    tokio::spawn(async move {
+        recovery_worker.run().await;
+    });
 
     let cors = CorsLayer::new()
         // 1. Explicitly list frontend origins (Do NOT use Any / '*')

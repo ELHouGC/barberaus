@@ -41,6 +41,8 @@ pub enum UserAccountCommand {
         gender: Gender,
     },
     VerifyEmail,
+    /// Recovery command: succeeds without appending when already verified.
+    EnsureEmailVerified,
     EnableClientProfile,
     EnableBarberProfile,
 }
@@ -106,6 +108,20 @@ impl Aggregate for UserAccountAggregate {
                     self,
                 )
                 .await;
+            }
+
+            UserAccountCommand::EnsureEmailVerified => {
+                let user_id = self.user_id.ok_or(UserDomainError::UserNotFound)?;
+                if !self.is_email_verified {
+                    sink.write(
+                        UserAccountEvent::EmailVerified {
+                            user_id,
+                            verified_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
             }
 
             UserAccountCommand::EnableClientProfile => {
@@ -182,5 +198,53 @@ impl Aggregate for UserAccountAggregate {
                 self.has_barber_profile = true;
             }
         }
+    }
+}
+
+
+#[cfg(test)]
+mod verification_recovery_tests {
+    use chrono::NaiveDate;
+    use cqrs_es::{CqrsFramework, EventStore, mem_store::MemStore};
+    use uuid::Uuid;
+
+    use super::{Gender, UserAccountAggregate, UserAccountCommand};
+    use crate::domain::user::events::UserAccountEvent;
+
+    #[tokio::test]
+    async fn ensure_email_verified_is_idempotent() {
+        let user_id = Uuid::new_v4();
+        let aggregate_id = user_id.to_string();
+        let store = MemStore::<UserAccountAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+
+        cqrs.execute(
+            &aggregate_id,
+            UserAccountCommand::RegisterUser {
+                user_id,
+                email: "client@example.com".to_string(),
+                full_name: "Client".to_string(),
+                date_of_birth: NaiveDate::from_ymd_opt(1990, 1, 1).unwrap(),
+                gender: Gender::PreferNotToSay,
+            },
+        )
+        .await
+        .unwrap();
+
+        cqrs.execute(&aggregate_id, UserAccountCommand::EnsureEmailVerified)
+            .await
+            .unwrap();
+        cqrs.execute(&aggregate_id, UserAccountCommand::EnsureEmailVerified)
+            .await
+            .unwrap();
+
+        let events = store.load_events(&aggregate_id).await.unwrap();
+        let verification_events = events
+            .iter()
+            .filter(|event| matches!(&event.payload, UserAccountEvent::EmailVerified { .. }))
+            .count();
+
+        assert_eq!(verification_events, 1);
+        assert_eq!(events.len(), 2);
     }
 }
