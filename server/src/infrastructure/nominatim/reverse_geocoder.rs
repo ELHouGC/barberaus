@@ -6,12 +6,15 @@ use serde::Deserialize;
 use url::Url;
 
 use crate::application::ports::location_resolver::{
-    LocationResolver, LocationResolverError, ResolvedLocation,
+    LocationResolver, LocationResolverError, LocationSuggestion, ResolvedLocation,
 };
+
+const SEARCH_RESULT_LIMIT: &str = "5";
 
 pub struct NominatimReverseGeocoder {
     client: reqwest::Client,
     reverse_url: Url,
+    search_url: Url,
 }
 
 impl NominatimReverseGeocoder {
@@ -31,6 +34,7 @@ impl NominatimReverseGeocoder {
         let base_path = format!("{}/", base.path().trim_end_matches('/'));
         base.set_path(&base_path);
         let reverse_url = base.join("reverse")?;
+        let search_url = base.join("search")?;
 
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
@@ -40,13 +44,54 @@ impl NominatimReverseGeocoder {
         Ok(Self {
             client,
             reverse_url,
+            search_url,
         })
+    }
+
+    async fn search_with_country(
+        &self,
+        query: &str,
+        country_code: Option<&str>,
+    ) -> Result<Vec<LocationSuggestion>, LocationResolverError> {
+        let mut request = self
+            .client
+            .get(self.search_url.clone())
+            .query(&[
+                ("format", "jsonv2"),
+                ("addressdetails", "1"),
+                ("limit", SEARCH_RESULT_LIMIT),
+                ("q", query.trim()),
+            ]);
+
+        if let Some(country_code) = country_code {
+            request = request.query(&[("countrycodes", country_code)]);
+        }
+
+        let response = request.send().await?;
+
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(Vec::new());
+        }
+
+        let response = response.error_for_status()?;
+        let payload = response.json::<Vec<NominatimSearchResult>>().await?;
+
+        Ok(map_search_response(payload))
     }
 }
 
 #[derive(Debug, Deserialize)]
 struct NominatimReverseResponse {
     display_name: Option<String>,
+    address: Option<NominatimAddress>,
+}
+
+#[derive(Debug, Deserialize)]
+struct NominatimSearchResult {
+    name: Option<String>,
+    display_name: Option<String>,
+    lat: Option<String>,
+    lon: Option<String>,
     address: Option<NominatimAddress>,
 }
 
@@ -77,13 +122,19 @@ fn first_non_empty(values: impl IntoIterator<Item = Option<String>>) -> Option<S
     values.into_iter().find_map(non_empty)
 }
 
-fn map_response(response: NominatimReverseResponse) -> Option<ResolvedLocation> {
-    let display_name = non_empty(response.display_name)?;
-    let address = response.address.unwrap_or_default();
+fn map_address(
+    address: Option<NominatimAddress>,
+) -> (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+) {
+    let address = address.unwrap_or_default();
 
-    Some(ResolvedLocation {
-        display_name,
-        locality: first_non_empty([
+    (
+        first_non_empty([
             address.city,
             address.town,
             address.village,
@@ -91,15 +142,54 @@ fn map_response(response: NominatimReverseResponse) -> Option<ResolvedLocation> 
             address.suburb,
             address.hamlet,
         ]),
-        district: first_non_empty([
-            address.city_district,
-            address.district,
-            address.county,
-        ]),
-        region: first_non_empty([address.state, address.region]),
-        country: non_empty(address.country),
-        country_code: non_empty(address.country_code).map(|code| code.to_ascii_lowercase()),
+        first_non_empty([address.city_district, address.district, address.county]),
+        first_non_empty([address.state, address.region]),
+        non_empty(address.country),
+        non_empty(address.country_code).map(|code| code.to_ascii_lowercase()),
+    )
+}
+
+fn map_reverse_response(response: NominatimReverseResponse) -> Option<ResolvedLocation> {
+    let display_name = non_empty(response.display_name)?;
+    let (locality, district, region, country, country_code) = map_address(response.address);
+
+    Some(ResolvedLocation {
+        display_name,
+        locality,
+        district,
+        region,
+        country,
+        country_code,
     })
+}
+
+fn parse_coordinate(value: Option<String>, minimum: f64, maximum: f64) -> Option<f64> {
+    let coordinate = value?.parse::<f64>().ok()?;
+    (coordinate.is_finite() && (minimum..=maximum).contains(&coordinate))
+        .then_some(coordinate)
+}
+
+fn map_search_result(result: NominatimSearchResult) -> Option<LocationSuggestion> {
+    let display_name = non_empty(result.display_name)?;
+    let latitude = parse_coordinate(result.lat, -90.0, 90.0)?;
+    let longitude = parse_coordinate(result.lon, -180.0, 180.0)?;
+    let (locality, district, region, country, country_code) = map_address(result.address);
+
+    Some(LocationSuggestion {
+        name: non_empty(result.name),
+        display_name,
+        latitude,
+        longitude,
+        locality,
+        district,
+        region,
+        country,
+        country_code,
+    })
+}
+
+fn map_search_response(results: Vec<NominatimSearchResult>) -> Vec<LocationSuggestion> {
+    results.into_iter().filter_map(map_search_result).collect()
 }
 
 #[async_trait]
@@ -133,13 +223,35 @@ impl LocationResolver for NominatimReverseGeocoder {
         let response = response.error_for_status()?;
         let payload = response.json::<NominatimReverseResponse>().await?;
 
-        Ok(map_response(payload))
+        Ok(map_reverse_response(payload))
+    }
+
+    async fn search(
+        &self,
+        query: &str,
+        country_code_hint: Option<&str>,
+    ) -> Result<Vec<LocationSuggestion>, LocationResolverError> {
+        // IP-derived country is only a search hint. Try it first, then fall
+        // back to an unrestricted query so international searches still work.
+        if let Some(country_code) = country_code_hint {
+            let country_results = self.search_with_country(query, Some(country_code)).await?;
+            if !country_results.is_empty() {
+                return Ok(country_results);
+            }
+        }
+
+        self.search_with_country(query, None).await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse_search_results(json: &str) -> Vec<LocationSuggestion> {
+        let payload: Vec<NominatimSearchResult> = serde_json::from_str(json).unwrap();
+        map_search_response(payload)
+    }
 
     #[test]
     fn maps_city_and_administrative_address_fields() {
@@ -157,7 +269,7 @@ mod tests {
         )
         .unwrap();
 
-        let location = map_response(payload).unwrap();
+        let location = map_reverse_response(payload).unwrap();
         assert_eq!(location.locality.as_deref(), Some("Algiers"));
         assert_eq!(location.district.as_deref(), Some("Bab El Oued"));
         assert_eq!(location.region.as_deref(), Some("Algiers Province"));
@@ -178,17 +290,59 @@ mod tests {
         )
         .unwrap();
 
-        let location = map_response(payload).unwrap();
+        let location = map_reverse_response(payload).unwrap();
         assert_eq!(location.locality.as_deref(), Some("Kouba"));
         assert_eq!(location.district.as_deref(), Some("Algiers"));
     }
 
     #[test]
-    fn empty_or_unmapped_response_is_not_a_location_match() {
+    fn maps_search_results_with_centroid_coordinates_and_address_details() {
+        let locations = parse_search_results(
+            r#"[
+                {
+                    "name": "Bab El Oued",
+                    "display_name": "Bab El Oued, Algiers, Algeria",
+                    "lat": "36.7861",
+                    "lon": "3.0456",
+                    "address": {
+                        "city": "Algiers",
+                        "city_district": "Bab El Oued",
+                        "country": "Algeria",
+                        "country_code": "DZ"
+                    }
+                }
+            ]"#,
+        );
+
+        assert_eq!(locations.len(), 1);
+        assert_eq!(locations[0].name.as_deref(), Some("Bab El Oued"));
+        assert_eq!(locations[0].latitude, 36.7861);
+        assert_eq!(locations[0].longitude, 3.0456);
+        assert_eq!(locations[0].locality.as_deref(), Some("Algiers"));
+        assert_eq!(locations[0].country_code.as_deref(), Some("dz"));
+    }
+
+    #[test]
+    fn drops_search_results_with_missing_or_invalid_coordinates() {
+        let locations = parse_search_results(
+            r#"[
+                {"display_name":"Missing coordinates","lat":null,"lon":"3.0"},
+                {"display_name":"Out of range","lat":"91.0","lon":"3.0"},
+                {"display_name":"Non-finite","lat":"NaN","lon":"3.0"},
+                {"display_name":"Valid","lat":"36.7","lon":"3.0"}
+            ]"#,
+        );
+
+        assert_eq!(locations.len(), 1);
+        assert_eq!(locations[0].display_name, "Valid");
+    }
+
+    #[test]
+    fn empty_or_unmapped_reverse_response_is_not_a_location_match() {
         let payload: NominatimReverseResponse =
             serde_json::from_str(r#"{"display_name":"  ","address":{}}"#).unwrap();
 
-        assert!(map_response(payload).is_none());
+        assert!(map_reverse_response(payload).is_none());
     }
 
     #[test]

@@ -3,7 +3,9 @@ use std::{io, sync::Arc};
 use crate::{
     application::{
         error::{AppError, Resource},
-        ports::location_resolver::{LocationResolver, ResolvedLocation},
+        ports::location_resolver::{
+            LocationResolver, LocationSuggestion, ResolvedLocation,
+        },
     },
 };
 
@@ -16,12 +18,8 @@ impl LocationResolutionService {
         Self { resolver }
     }
 
-    pub async fn reverse(
-        &self,
-        latitude: f64,
-        longitude: f64,
-    ) -> Result<ResolvedLocation, AppError> {
-        let resolver = self.resolver.as_ref().ok_or_else(|| {
+    fn resolver(&self) -> Result<&Arc<dyn LocationResolver>, AppError> {
+        self.resolver.as_ref().ok_or_else(|| {
             AppError::unavailable(
                 "nominatim",
                 io::Error::new(
@@ -29,13 +27,30 @@ impl LocationResolutionService {
                     "NOMINATIM_BASE_URL is not configured",
                 ),
             )
-        })?;
+        })
+    }
 
-        resolver
+    pub async fn reverse(
+        &self,
+        latitude: f64,
+        longitude: f64,
+    ) -> Result<ResolvedLocation, AppError> {
+        self.resolver()?
             .reverse(latitude, longitude)
             .await
             .map_err(|error| AppError::unavailable("nominatim", error))?
             .ok_or(AppError::NotFound(Resource::Location))
+    }
+
+    pub async fn search(
+        &self,
+        query: &str,
+        country_code_hint: Option<&str>,
+    ) -> Result<Vec<LocationSuggestion>, AppError> {
+        self.resolver()?
+            .search(query, country_code_hint)
+            .await
+            .map_err(|error| AppError::unavailable("nominatim", error))
     }
 }
 
@@ -47,6 +62,27 @@ mod tests {
     use crate::application::ports::location_resolver::{
         LocationResolver, LocationResolverError,
     };
+
+    struct NoMatchResolver;
+
+    #[async_trait::async_trait]
+    impl LocationResolver for NoMatchResolver {
+        async fn reverse(
+            &self,
+            _latitude: f64,
+            _longitude: f64,
+        ) -> Result<Option<ResolvedLocation>, LocationResolverError> {
+            Ok(None)
+        }
+
+        async fn search(
+            &self,
+            _query: &str,
+            _country_code_hint: Option<&str>,
+        ) -> Result<Vec<LocationSuggestion>, LocationResolverError> {
+            Ok(Vec::new())
+        }
+    }
 
     #[tokio::test]
     async fn missing_resolver_is_reported_as_dependency_unavailable() {
@@ -62,19 +98,6 @@ mod tests {
         ));
     }
 
-    struct NoMatchResolver;
-
-    #[async_trait::async_trait]
-    impl LocationResolver for NoMatchResolver {
-        async fn reverse(
-            &self,
-            _latitude: f64,
-            _longitude: f64,
-        ) -> Result<Option<ResolvedLocation>, LocationResolverError> {
-            Ok(None)
-        }
-    }
-
     #[tokio::test]
     async fn missing_nominatim_match_is_a_location_not_found_error() {
         let service = LocationResolutionService::new(Some(Arc::new(NoMatchResolver)));
@@ -83,6 +106,28 @@ mod tests {
         assert!(matches!(
             result,
             Err(AppError::NotFound(Resource::Location))
+        ));
+    }
+
+    #[tokio::test]
+    async fn text_search_returns_an_empty_list_when_no_places_match() {
+        let service = LocationResolutionService::new(Some(Arc::new(NoMatchResolver)));
+        let result = service.search("No such place", Some("dz")).await.unwrap();
+
+        assert!(result.is_empty());
+    }
+
+    #[tokio::test]
+    async fn text_search_requires_the_configured_resolver() {
+        let service = LocationResolutionService::new(None);
+        let result = service.search("Algiers", None).await;
+
+        assert!(matches!(
+            result,
+            Err(AppError::Unavailable {
+                dependency: "nominatim",
+                ..
+            })
         ));
     }
 }

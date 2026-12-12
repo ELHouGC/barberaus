@@ -7,6 +7,9 @@
   "permissions": [
     "geolocation:allow-check-permissions",
     "geolocation:allow-request-permissions",
-    "geolocation:allow-get-current-position"
+    "geolocation:allow-get-current-position",
+    "location-settings:allow-open-location-settings",
+    "location-settings:allow-request-location-permission",
+    "location-settings:allow-is-location-services-enabled"
   ]
 }

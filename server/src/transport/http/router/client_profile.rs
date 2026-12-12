@@ -11,7 +11,7 @@ use crate::{
             handle_get_upload_signature, handle_remove_avatar_command,
             handle_update_avatar_command,
         },
-        http::handlers::location::handle_reverse_location,
+        http::handlers::location::{handle_reverse_location, handle_search_locations},
         middlewares::auth::require_auth,
     },
 };
@@ -32,6 +32,7 @@ pub fn create_router(app_state: AppState) -> Router {
         )
         .route("/api/v1/me/profile", get(handle_get_client_profile))
         .route("/api/v1/me/location/reverse", post(handle_reverse_location))
+        .route("/api/v1/me/location/search", post(handle_search_locations))
         .route_layer(middleware::from_fn_with_state(
             app_state.clone(),
             require_auth,
@@ -188,6 +189,7 @@ mod tests {
                 jwt_secret: "test-secret".to_string(),
                 environment: crate::config::AppEnvironment::Development,
                 nominatim_base_url: None,
+                trust_cloudflare_ip_country: false,
             },
         }
     }
@@ -320,4 +322,25 @@ mod tests {
         );
     }
 
+
+    #[tokio::test]
+    async fn location_search_route_rejects_unauthenticated_requests() {
+        let response = create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/me/location/search")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"query":"Algiers"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
 }

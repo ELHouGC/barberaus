@@ -36,7 +36,9 @@ impl<R: Runtime, T: Manager<R>> LocationSettingsExt<R> for T {
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("location-settings")
         .invoke_handler(tauri::generate_handler![
-            commands::open_location_settings
+            commands::open_location_settings,
+            commands::request_location_permission,
+            commands::is_location_services_enabled
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

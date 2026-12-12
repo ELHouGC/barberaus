@@ -19,7 +19,7 @@
 
       <h2 id="location-services-title" class="mt-4 text-lg font-bold text-tx-primary">Turn on Location Services</h2>
       <p id="location-services-description" class="mt-2 text-sm leading-6 text-tx-secondary">
-        Barberaus needs your device's location to find barbers near you. Enable Location Services in your device settings, then return here and try again.
+        Barberaus needs device-wide Location Services to retrieve your position. Enable them in Settings, then return here. On iPhone or iPad, the system switch is under Privacy & Security → Location Services; the Open Settings button opens Barberaus's app-specific settings.
       </p>
 
       <div class="mt-5 space-y-2">
