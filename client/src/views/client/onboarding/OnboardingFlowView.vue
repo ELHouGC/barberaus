@@ -44,17 +44,15 @@ const stepListeners = computed(() => {
   return {}
 })
 interface AvatarSavedPayload {
-  previewUrl: string | null
+  assetUrl: string | null
   cropCoordinates: CropCoordinates | null
 }
 
 function handleAvatarSaved(payload: AvatarSavedPayload): void {
-  onboardingStore.setAvatarDraft(
-    payload.previewUrl,
+  onboardingStore.setAvatarSaved(
+    payload.assetUrl,
     payload.cropCoordinates,
   )
-
-  onboardingStore.markAvatarSaved()
 }
 const nextRouteByStep: Record<string, string> = {
   'onboarding-avatar': 'onboarding-style-dna',
@@ -92,10 +90,8 @@ async function handleNext(): Promise<void> {
 async function handleSkip(): Promise<void> {
   const currentRouteName = route.name?.toString()
 
-  if (currentRouteName === 'onboarding-avatar') {
-    onboardingStore.clearAvatar()
-  }
-
+  // The avatar step discards local unsaved edits before emitting skip.
+  // Do not clear the persisted profile value here.
   if (currentRouteName === 'onboarding-barbers') {
     emit('complete')
     return
