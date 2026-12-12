@@ -74,6 +74,14 @@ impl ClientProfileApp {
         Ok(())
     }
 
+    pub async fn remove_avatar(&self, user_id: Uuid) -> Result<(), AppError> {
+        let aggregate_id = user_id.to_string();
+        self.cqrs
+            .execute(&aggregate_id, ClientProfileCommand::RemoveAvatar)
+            .await?;
+        Ok(())
+    }
+
     pub async fn append_style_preferences(
         &self,
         user_id: Uuid,
