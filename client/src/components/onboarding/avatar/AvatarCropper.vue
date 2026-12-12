@@ -82,6 +82,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import type { CropCoordinates } from '@/transport/profile.contracts'
+import { cloudinaryAvatarDisplayUrl } from '@/utils/cloudinaryAvatarUrl'
 
 const props = defineProps<{
   imageSrc: string
@@ -244,20 +245,6 @@ function handleSaveLocally() {
   const image = imageRef.value
   if (!image?.naturalWidth || !image.naturalHeight) return
 
-  const canvas = document.createElement('canvas')
-  canvas.width = 320
-  canvas.height = 320
-  const ctx = canvas.getContext('2d')
-  if (ctx) {
-    const guideSize = 260
-    const baseScale = Math.max(guideSize / image.naturalWidth, guideSize / image.naturalHeight)
-    const outputScale = canvas.width / guideSize
-    ctx.translate(canvas.width / 2 + offset.value.x * outputScale, canvas.height / 2 + offset.value.y * outputScale)
-    ctx.scale(baseScale * zoom.value * outputScale, baseScale * zoom.value * outputScale)
-    ctx.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2)
-  }
-  const previewUrl = canvas.toDataURL('image/jpeg', 0.92)
-
   const natW = naturalSize.value.width
   const natH = naturalSize.value.height
   const baseScale = Math.max(displaySize.width / natW, displaySize.height / natH)
@@ -280,6 +267,44 @@ function handleSaveLocally() {
   height = Math.min(height, natH - y)
 
   const cropData: CropCoordinates = { x, y, width, height }
+
+  let previewUrl: string
+
+  if (props.imageSrc.startsWith('data:') || props.imageSrc.startsWith('blob:')) {
+    // Gallery/camera files are local data. Canvas export is safe and gives
+    // immediate feedback before the new file is uploaded.
+    const canvas = document.createElement('canvas')
+    canvas.width = 320
+    canvas.height = 320
+
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    const guideSize = 260
+    const imageScale = Math.max(
+      guideSize / image.naturalWidth,
+      guideSize / image.naturalHeight,
+    )
+    const outputScale = canvas.width / guideSize
+
+    ctx.translate(
+      canvas.width / 2 + offset.value.x * outputScale,
+      canvas.height / 2 + offset.value.y * outputScale,
+    )
+    ctx.scale(
+      imageScale * zoom.value * outputScale,
+      imageScale * zoom.value * outputScale,
+    )
+    ctx.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2)
+
+    previewUrl = canvas.toDataURL('image/jpeg', 0.92)
+  } else {
+    // Existing avatars are remote Cloudinary assets. Do not draw them onto a
+    // canvas: without CORS approval the browser taints the canvas and blocks
+    // toDataURL(). Cloudinary can apply the same pixel crop in its delivery URL.
+    previewUrl = cloudinaryAvatarDisplayUrl(props.imageSrc, cropData)
+  }
+
   emit('save', { cropData, previewUrl })
 }
 </script>
