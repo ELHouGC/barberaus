@@ -136,6 +136,7 @@ impl View<ClientProfileAggregate> for UnifiedUserView {
             ClientProfileEvent::AvatarUpdated {
                 avatar_url,
                 crop_coordinates,
+                ..
             } => {
                 if let Some(profile) = &mut self.client_profile {
                     profile.avatar = Some(ClientProfileAvatar {
