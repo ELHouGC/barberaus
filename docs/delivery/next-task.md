@@ -1,15 +1,15 @@
 # Delivery Handoff — BarberOS Onboarding
 
 **Current branch:** `feat/location-search-suggestions`  
-**Base:** `main` at `09600e46b503169cc342e71487e43762eca6033d` (PR #13 merged)  
-**Current PR:** [PR #15 — Manual location suggestions with country hint](https://github.com/ELHouGC/barberaus/pull/15), open for review.  
-**Current task:** Add manual place autocomplete for users who decline geolocation, using the same configured local Nominatim instance. Use trusted network country as an optional initial search hint, without preventing global search.  
-**Current implementation shape:** Authenticated `POST /api/v1/me/location/search`; debounced UI in the existing Choose your area sheet; explicit selection and confirmation; free-text fallback remains coordinate-free. Network country comes only from trusted Cloudflare `CF-IPCountry` when explicitly enabled by server configuration.  
-**Scope exclusions:** No location/radius persistence (A4.2), no real barber suggestions, no barber self-onboarding, no shop features, no UI redesign beyond the existing search sheet.  
-**Verification status:** Implementation is committed on PR #15. Cargo tests, Cargo check, frontend type-check/build, and Android E2E have not yet been run for this change.  
+**Base:** `main` at `2464db6db0e53c3f9ef8ec5c1d0afc404c10417d` (PR #14 splash icon correction merged; branch synced with main).  
+**Current PR:** [PR #15 — Nominatim location search and refreshed location UX](https://github.com/ELHouGC/barberaus/pull/15), open and unmerged.  
+**Current task:** Finish A4.1 manual place search for users who decline geolocation, integrated into the approved inline location-component design. Preserve the existing GPS reverse-lookup and device-settings recovery behavior.  
+**Current implementation shape:** Authenticated `POST /api/v1/me/location/search` uses the configured self-hosted Nominatim instance. The inline component provides 400 ms debounced autocomplete with stale-response protection, a compact overlay suggestion list, explicit place selection/confirmation, and a coordinate-free manual-text fallback. Its GPS path uses the existing Tauri geolocation plugin, the authenticated Nominatim reverse endpoint, and explicit confirmation. The disabled-device-services path retains the existing settings dialog/open-settings/retry flow. Network country remains an optional trusted Cloudflare `CF-IPCountry` hint, disabled by default, with unrestricted Nominatim fallback.  
+**Scope exclusions:** No location/radius persistence (A4.2), no real barber suggestions, no barber self-onboarding, no shop features, and no changes to the discovery filters or barber cards.  
+**Verification status:** The product owner reports that the previous Nominatim search implementation passed local checks and Android E2E. The inline UI replacement was committed afterwards and still needs a fresh `npm run build` and Android verification for autocomplete, manual fallback, GPS permission, and Location Services recovery. Server search/reverse logic was not changed by the UI refactor. These new UI checks have not been run in this environment.  
 **Production coverage note:** Current local Nominatim import is Algeria-only. Country detection does not add worldwide map data; a global dataset/deployment/update strategy is a separate production infrastructure decision.  
-**Review rule:** Open a focused PR; do not merge without explicit product-owner approval.
-
+**Review rule:** PR #15 remains open; do not merge without explicit product-owner approval.  
+**Next task after A4.1 verification:** A4.2 — persist the confirmed client search location and radius in the client profile and restore them across sessions. Do not start A4.2 before the new UI is reviewed and verified.
 
 ## Completed resend slice
 
