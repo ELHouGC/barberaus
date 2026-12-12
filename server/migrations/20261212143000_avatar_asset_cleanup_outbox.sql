@@ -1,9 +1,8 @@
 -- Durable Cloudinary cleanup for client avatars.
 --
--- The AvatarRemoved event and its cleanup command are committed atomically:
--- the AFTER INSERT trigger writes the cleanup job in the same transaction
--- as the event-store insert. The worker may therefore safely rely on this row
--- after a process crash.
+-- AvatarRemoved and avatar-replacement AvatarUpdated events enqueue cleanup
+-- atomically with the event-store insert. The worker may therefore safely rely
+-- on the cleanup row after a process crash.
 
 CREATE TABLE IF NOT EXISTS avatar_asset_cleanup_outbox (
     id BIGSERIAL PRIMARY KEY,
