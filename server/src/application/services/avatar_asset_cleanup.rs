@@ -11,6 +11,7 @@ use crate::{
             AvatarAssetCleanupJob, AvatarAssetCleanupOutbox,
         },
         services::cloudinary_service::CloudinaryService,
+    transport::dto::avatar_url::{AvatarPolicy, AvatarUrl},
     },
 };
 
@@ -20,10 +21,11 @@ const ERROR_POLL_INTERVAL: StdDuration = StdDuration::from_secs(5);
 const MAX_RETRY_DELAY_SECONDS: i64 = 15 * 60;
 const AVATAR_MUTATION_LOCK_NAMESPACE: i32 = 73129;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum CleanupOutcome {
     Deleted,
     SkippedBecauseReattached,
+    SkippedInvalidAsset(String),
 }
 
 /// Deletes removed avatar assets from Cloudinary through a durable PostgreSQL
@@ -120,6 +122,21 @@ impl AvatarAssetCleanupService {
                     );
                 }
             }
+            Ok(CleanupOutcome::SkippedInvalidAsset(reason)) => {
+                let skipped = self
+                    .outbox
+                    .mark_skipped(job.id, lease_token, &reason)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                if skipped {
+                    tracing::error!(
+                        user_id = %job.user_id,
+                        event_sequence = job.source_event_sequence,
+                        reason = %reason,
+                        "Skipped Cloudinary cleanup because the stored avatar URL failed ownership validation"
+                    );
+                }
+            }
             Err(error) => {
                 let delay = retry_delay_seconds(job.attempt_count);
                 let available_at = Utc::now() + ChronoDuration::seconds(delay);
@@ -210,6 +227,21 @@ impl AvatarAssetCleanupService {
                 .await
                 .map_err(|error| format!("could not finish avatar cleanup check: {error}"))?;
             return Ok(CleanupOutcome::SkippedBecauseReattached);
+        }
+
+        // Validate before issuing a destructive provider request. Legacy or
+        // corrupted event data must never widen the deletion scope.
+        let policy = AvatarPolicy {
+            cloud_name: &self.cloudinary.cloud_name,
+            owner: job.user_id,
+        };
+        if let Err(error) = AvatarUrl::parse(&job.asset_url, &policy) {
+            tx.commit()
+                .await
+                .map_err(|commit_error| format!("could not finish invalid avatar cleanup check: {commit_error}"))?;
+            return Ok(CleanupOutcome::SkippedInvalidAsset(format!(
+                "stored avatar URL failed owner/cloud validation: {error}"
+            )));
         }
 
         // Do not release the advisory lock between checking the event stream
