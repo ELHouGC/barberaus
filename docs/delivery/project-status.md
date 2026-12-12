@@ -37,7 +37,7 @@ The table distinguishes source code presence, active client integration, and dur
 | Follow persistence | Missing from active workflow | Local demo IDs only; server command exists but no registered HTTP route or functioning barber-profile initialization path. |
 | Onboarding completion | Flow wiring incomplete; one-time, non-resumable behavior is the product rule | Client profile initialization already happens during email verification, before onboarding. Completion, skipping or closing/reopening does not need to initialize the profile again. The separate `onboarding_completed` field defaults to false and currently has no command/event that updates it. The first-run flow is one-time: after skip/exit or closing the app, the next launch goes to home rather than reopening onboarding. Route progression still contains an unregistered destination, and the home screen remains a placeholder. |
 | Client landing/home | Placeholder | ClientFeed.vue contains placeholder content, no persisted profile/feed integration. |
-| Startup loading shell | Implemented on `feat/mobile-startup-loading-screen`; PR pending | `main.ts` waits for refresh-session and profile restoration before mounting Vue. `index.html` now has a same-origin static splash and `public/boot.css`, so the WebView has branded content during that wait. Client build and Android cold-start verification are pending. |
+| Startup loading experience | Android native launch splash plus WebView bootstrap fallback implemented on PR #12 | AndroidX SplashScreen compat is configured for API 24+; Android 12+ uses the platform SplashScreen API. The native launch theme uses Barberaus dark/amber branding. After the native splash, the static HTML/CSS shell remains visible while `main.ts` restores session/profile before Vue mounts. Build and Samsung device verification are pending. iOS native launch customization is not included. |
 | Native Android/iOS | Integration code present | The user has exercised Android gallery selection and saved-avatar recropping. Broader camera, location, settings and iOS behavior remain unverified. |
 
 ## Local verification evidence — 2026-12-10
@@ -159,7 +159,7 @@ Merged changes:
 - [PR #9 — Persisted avatar asset lifecycle](https://github.com/ELHouGC/barberaus/pull/9): merged as 20add5eb31bac1098ba93906dd12296455f8a562.
 - [PR #10 — PostgreSQL-backed haircut catalog](https://github.com/ELHouGC/barberaus/pull/10): merged as `0b136ded0acb945aebc6ce028f310cf6daeaab58`.
 - [PR #11 — Avoid tainted canvas on saved-avatar recrop](https://github.com/ELHouGC/barberaus/pull/11): merged as `eb655cc462021c3f16f91361e6decbaf787cb22b`.
-- [PR #12 — Mobile startup loading shell](https://github.com/ELHouGC/barberaus/pull/12): open as draft; build and Android cold-start verification pending.
+- [PR #12 — Native Android startup splash and WebView loading fallback](https://github.com/ELHouGC/barberaus/pull/12): open as draft; Android build and Samsung cold-start verification pending.
 
 No CI workflow has been added.
 
