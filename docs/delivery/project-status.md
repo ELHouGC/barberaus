@@ -159,7 +159,7 @@ Merged changes:
 - [PR #9 — Persisted avatar asset lifecycle](https://github.com/ELHouGC/barberaus/pull/9): merged as 20add5eb31bac1098ba93906dd12296455f8a562.
 - [PR #10 — PostgreSQL-backed haircut catalog](https://github.com/ELHouGC/barberaus/pull/10): merged as `0b136ded0acb945aebc6ce028f310cf6daeaab58`.
 - [PR #11 — Avoid tainted canvas on saved-avatar recrop](https://github.com/ELHouGC/barberaus/pull/11): merged as `eb655cc462021c3f16f91361e6decbaf787cb22b`.
-- [PR #12 — Mobile startup loading shell](https://github.com/ELHouGC/barberaus/pull/12): in review; build and Android cold-start verification pending.
+- [PR #12 — Mobile startup loading shell](https://github.com/ELHouGC/barberaus/pull/12): open as draft; build and Android cold-start verification pending.
 
 No CI workflow has been added.
 
