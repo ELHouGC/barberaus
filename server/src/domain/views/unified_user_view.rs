@@ -217,12 +217,15 @@ mod tests {
             }),
             ..Default::default()
         };
+        let asset_id = Uuid::new_v4();
         let removed_at = Utc::now();
+        let mut view = view;
+        view.client_profile.as_mut().unwrap().avatar.as_mut().unwrap().asset_id = asset_id;
         let event = EventEnvelope::<ClientProfileAggregate> {
             aggregate_id: Uuid::new_v4().to_string(),
             sequence: 2,
             payload: ClientProfileEvent::AvatarRemoved {
-                avatar_url: "https://res.cloudinary.com/test/image/upload/avatars/owner/avatar.jpg".to_string(),
+                asset_id,
                 removed_at,
             },
             metadata: HashMap::new(),

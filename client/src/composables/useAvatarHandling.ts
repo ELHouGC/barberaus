@@ -158,15 +158,33 @@ export function useAvatarHandling() {
   }
 
   function handleRemoveAvatar() {
+    const removingUnsavedReplacement =
+      cropCandidateFile.value !== null || pendingRawFile.value !== null
+
     closeCropper()
-    setDisplayPreviewUrl(null)
     pendingRawFile.value = null
     cropCandidateFile.value = null
     pendingCropUpdate.value = false
-    pendingCropData.value = null
-    pendingRemoval.value = persistedAssetUrl.value !== null
     validationErrorKey.value = null
     sourceSheetOpen.value = false
+
+    if (removingUnsavedReplacement) {
+      // Remove from the cropper while a replacement is still local means
+      // discard that draft. It must not delete the previously saved photo.
+      pendingRemoval.value = false
+      pendingCropData.value = onboardingStore.avatar.cropCoordinates
+        ? { ...onboardingStore.avatar.cropCoordinates }
+        : null
+      setDisplayPreviewUrl(onboardingStore.avatar.previewUrl)
+      return
+    }
+
+    // With no replacement draft open, Remove is the explicit permanent
+    // deletion action for the currently saved photo.
+    setDisplayPreviewUrl(null)
+    pendingCropData.value = null
+    pendingRemoval.value =
+      persistedAssetId.value !== null && persistedAssetUrl.value !== null
   }
 
   function resetState() {

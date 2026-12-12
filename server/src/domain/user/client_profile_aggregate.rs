@@ -401,7 +401,11 @@ mod tests {
             ClientProfileEvent::AvatarUpdated { avatar_url, .. }
                 if avatar_url == &replacement_avatar
         ));
-        assert_eq!(first_avatar.ends_with("first.jpg"), true);
+        assert!(matches!(
+            &events[1].payload,
+            ClientProfileEvent::AvatarUpdated { avatar_url, .. }
+                if avatar_url == &first_avatar
+        ));
     }
 
     #[tokio::test]
