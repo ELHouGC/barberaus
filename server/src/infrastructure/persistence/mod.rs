@@ -28,3 +28,4 @@ fn db_err(operation: &'static str) -> impl FnOnce(sqlx::Error) -> RepoError {
         }
     }
 }
+pub mod pg_avatar_asset_cleanup_outbox;

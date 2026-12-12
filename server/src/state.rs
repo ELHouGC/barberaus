@@ -7,11 +7,15 @@ use crate::{
         auth_app::AuthApp,
         client_profile_app::ClientProfileApp,
         services::{
+            avatar_asset_cleanup::AvatarAssetCleanupService,
             cloudinary_service::CloudinaryService,
             email_verification::{EmailSender, EmailVerificationService},
             verification_recovery::VerificationRecoveryService,
         },
-        ports::verification_recovery_outbox::VerificationRecoveryOutbox,
+        ports::{
+            avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+            verification_recovery_outbox::VerificationRecoveryOutbox,
+        },
     },
     config::{AppEnvironment, Config},
     cqrs::create_cqrs_framework,
@@ -20,6 +24,7 @@ use crate::{
         email_sender::{ConsoleEmailSender, ResendEmailSender},
         persistence::{
             pg_auth_repository::PgUserAuthRepository,
+            pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
             pg_email_verification_repository::PostgresEmailVerificationRepo,
             pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
         },
@@ -31,6 +36,7 @@ pub struct AppState {
     pub auth_app: AuthApp,
     pub client_profile_app: Arc<ClientProfileApp>,
     pub verification_recovery: Arc<VerificationRecoveryService>,
+    pub avatar_asset_cleanup: Arc<AvatarAssetCleanupService>,
     pub redis_pool: RedisPool,
     pub config: Config,
 }
@@ -68,7 +74,7 @@ impl AppState {
         let user_cqrs = Arc::new(user_cqrs);
 
         let verification_recovery = Arc::new(VerificationRecoveryService::new(
-            db_pool,
+            db_pool.clone(),
             outbox_repo,
             Arc::clone(&user_cqrs),
             Arc::clone(&client_profile_cqrs_framework),
@@ -87,16 +93,26 @@ impl AppState {
         let cloudinary_service =
             Arc::new(CloudinaryService::new().expect("Failed to initialize Cloudinary service"));
 
+        let avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox> =
+            Arc::new(PostgresAvatarAssetCleanupOutbox::new(db_pool.clone()));
+        let avatar_asset_cleanup = Arc::new(AvatarAssetCleanupService::new(
+            db_pool,
+            Arc::clone(&avatar_cleanup_outbox),
+            Arc::clone(&cloudinary_service),
+        ));
+
         let client_profile_app = Arc::new(ClientProfileApp::new(
             client_profile_cqrs_framework,
             cloudinary_service,
             client_profile_view_repo,
+            avatar_cleanup_outbox,
         ));
 
         Self {
             auth_app,
             client_profile_app,
             verification_recovery,
+            avatar_asset_cleanup,
             redis_pool,
             config,
         }

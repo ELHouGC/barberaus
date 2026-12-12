@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 use crate::{
     application::{
-        error::{AppError, Resource},
+        error::{AppError, ConflictKind, Resource},
+        ports::avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
         services::{
             cloudinary_service::CloudinaryService, style_photo_catalog::StylePhotoCatalogService,
         },
@@ -24,6 +25,7 @@ pub struct ClientProfileApp {
     cqrs: Arc<ClientProfileCqrsFramework>,
     view_repo: Arc<ClientProfileViewRepository>,
     pub cloudinary: Arc<CloudinaryService>,
+    avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox>,
 }
 
 impl ClientProfileApp {
@@ -31,11 +33,13 @@ impl ClientProfileApp {
         cqrs: Arc<ClientProfileCqrsFramework>,
         cloudinary: Arc<CloudinaryService>,
         view_repo: Arc<ClientProfileViewRepository>,
+        avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox>,
     ) -> Self {
         Self {
             cqrs,
             view_repo,
             cloudinary,
+            avatar_cleanup_outbox,
         }
     }
 
@@ -61,16 +65,37 @@ impl ClientProfileApp {
     }
 
     pub async fn update_avatar(&self, input: AvatarUpload) -> Result<(), AppError> {
+        // Never reattach an asset whose remote deletion has already been
+        // scheduled or completed. The database event trigger repeats this
+        // guard under the avatar-mutation advisory lock to close races.
+        if self
+            .avatar_cleanup_outbox
+            .is_asset_scheduled_for_deletion(input.user_id, &input.avatar_url)
+            .await?
+        {
+            return Err(AppError::Conflict(
+                ConflictKind::AvatarAssetPendingDeletion,
+            ));
+        }
+
         let aggregate_id = input.user_id.to_string();
 
         let command = ClientProfileCommand::UpdateAvatar {
-            user_id: aggregate_id.clone(),
+            asset_id: input.asset_id,
             avatar_url: input.avatar_url,
             crop_coordinates: input.crop_coordinates,
         };
 
         self.cqrs.execute(&aggregate_id, command).await?;
 
+        Ok(())
+    }
+
+    pub async fn remove_avatar(&self, user_id: Uuid) -> Result<(), AppError> {
+        let aggregate_id = user_id.to_string();
+        self.cqrs
+            .execute(&aggregate_id, ClientProfileCommand::RemoveAvatar)
+            .await?;
         Ok(())
     }
 

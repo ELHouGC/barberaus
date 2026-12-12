@@ -1,8 +1,9 @@
-# Next Task — Signup and Verification Recovery
+# Delivery Handoff — Verification Recovery and Profile Lifecycle
 
-**Current branch:** `feat/verification-recovery-outbox`  
-**Current PR:** [PR #8 — Transactional verification recovery](https://github.com/ELHouGC/barberaus/pull/8) (draft, stacked on [PR #7](https://github.com/ELHouGC/barberaus/pull/7))  
-**Status:** PR #7 contains resend/signup-provider recovery. R1–R5 transactional verification/profile recovery is implemented on this branch. Neither PR has been merged.
+**Current branch:** `feat/a2-avatar-lifecycle`  
+**Working base:** `feat/verification-recovery-outbox`  
+**Current review chain:** [PR #7](https://github.com/ELHouGC/barberaus/pull/7) merged; [PR #8](https://github.com/ELHouGC/barberaus/pull/8) and [PR #9](https://github.com/ELHouGC/barberaus/pull/9) remain open/draft; PR #9 contains A2.  
+**Current task:** A2 — finish persisted avatar re-crop, removal, upload/save retry, and skip-state correctness.
 
 ## Completed resend slice
 
@@ -18,16 +19,17 @@
 
 ## Verification record
 
-- Latest user-run `cd server && cargo test`: **51 passed, 0 failed**. This includes the two HTTP problem-classification tests for email-provider versus generic dependency outages.
-- Latest user-run `cd client && npm run build`: location-settings plugin build, `vue-tsc -b`, and Vite production build all succeeded (142 modules transformed).
-- The user confirmed applying migration `20261210193000_one_pending_email_verification_per_user.sql` locally.
-- End-to-end resend and provider-failure verification is intentionally deferred until later, as requested.
+- User-run `cd server && cargo test` on the R1–R5 branch: **54 passed, 0 failed, 0 ignored**.
+- User-run `cd client && npm run build` on the R1–R5 branch: location-settings plugin build, `vue-tsc -b`, and Vite production build succeeded (144 modules transformed).
+- The user confirmed applying `20261210193000_one_pending_email_verification_per_user.sql` and `20261211160000_verification_recovery_outbox.sql` locally.
+- A controlled one-time failure after `EmailVerified` was persisted caused attempt 1 to retry after two seconds. The worker completed on attempt 2; the outbox row is `completed`; both `EmailVerified` and `ClientProfileInitialized` exist exactly once; both required `user_views` properties read `true`.
+- Worker restart, expired-lease reclamation, concurrent claims, projection-fault replay, and client pending-screen E2E are deliberately deferred to the final E2E verification pass.
 - Repository formatting remains deferred to the planned formatting pass.
-- Do not merge PR #7 without explicit approval.
+- PR #7 is merged. PR #8 remains open/draft and unmerged.
 
-## Signup and verification failure matrix — source inspection
+## Signup and verification failure matrix — historical pre-R1 audit
 
-The failure matrix remains an inspection result; the targeted provider-failure UX described above is now implemented.
+This table records the original source audit before R1–R5 was implemented. Its verification-activation and profile-saga conclusions are superseded by the transactional outbox implementation documented below; retain it only as historical design context.
 
 | Boundary | State already committed / side effect | Failure or retry behavior | Existing recovery and residual risk |
 |---|---|---|---|
@@ -55,8 +57,8 @@ The previous blanket mapping of every Resend SDK error to `AppError::Internal` c
 ## R1–R5 — Transactional verification recovery
 
 **Implementation branch:** `feat/verification-recovery-outbox`  
-**Base:** `fix/a1-resend-verification` (stacked after PR #7)  
-**Status:** R1–R5 implementation is committed on this branch. The user has not yet run the latest server tests, client build, or the new database migration.
+**Base:** `fix/a1-resend-verification` (merged to main through PR #7)  
+**Status:** Server tests, frontend production build, outbox migration, and the injected failure/retry scenario are verified locally by the user. Remaining worker lifecycle and full client E2E scenarios are deferred to the final E2E pass.
 
 ### R1 — Atomic activation and outbox insert
 
@@ -95,30 +97,17 @@ The previous blanket mapping of every Resend SDK error to `AppError::Internal` c
 - The screen polls profile state every five seconds, offers a manual retry, and returns to onboarding/feed only when the persisted profile becomes ready.
 - The English and French copy clarifies that the recovery request is saved on the server and can continue after the app is closed.
 
-### Verification still required
+### Remaining E2E verification — deferred by product owner
 
-The GitHub connector can write and inspect repository files but cannot execute the project's Windows toolchain or PostgreSQL migration in the user's environment. Do not claim a build or database integration test from source inspection alone.
+The following checks are intentionally postponed until the final E2E pass:
+1. Worker restart with a pending job.
+2. Reclaiming a genuinely expired processing lease.
+3. Two live worker instances claiming concurrently.
+4. Projection-persistence failure followed by QueryReplay repair.
+5. Client /profile-recovery automatically transitioning when the projection becomes ready.
+6. Complete verification → profile recovery → onboarding flow on Android and browser as applicable.
 
-Run on the implementation branch:
-
-```powershell
-cd server
-cargo test
-
-cd ../client
-npm run build
-```
-
-Then apply migration `20261211160000_verification_recovery_outbox.sql` locally and exercise:
-1. Normal verification through the immediate fast path.
-2. A forced failure after the activation/outbox commit; verify login can proceed and the worker completes the job.
-3. Restart the server while a job is pending or leased; confirm it is reclaimed and completed.
-4. A failure after `EmailVerified` append and after `ClientProfileInitialized` append; confirm retries do not duplicate events.
-5. A failed projection update followed by replay; confirm `user_views` contains both required sections.
-6. Two worker instances claiming jobs concurrently; confirm one lease owner per job.
-7. The client pending screen transitioning automatically to onboarding/feed after the profile view becomes ready.
-
-No E2E result is claimed until these scenarios have been exercised against PostgreSQL and the actual client.
+The previously executed injected failure after EmailVerified is the one verified real-PostgreSQL recovery case. Do not present the deferred cases as passed.
 
 ### Operational inspection
 
@@ -156,3 +145,106 @@ A pending job is waiting for its `available_at` time. A processing job with an e
 - Do not change existing CQRS events or aggregate semantics without an explicit design decision.
 - No GitHub Actions workflow by default.
 - No PR merge without explicit approval.
+
+
+## A2 — Profile restore and avatar lifecycle
+
+**Implementation branch:** `feat/a2-avatar-lifecycle`  
+**Base:** `feat/verification-recovery-outbox`  
+**Status:** The avatar domain, saved-asset schema, onboarding ID plumbing, and explicit-delete Cloudinary outbox are implemented on the branch. Local Cargo/npm and clean-database migration verification are still required.
+
+### Product behavior
+
+- Keep the existing onboarding avatar UI and actions. Do not add a photo gallery, management screen, or extra onboarding steps.
+- **Replace** uploads a new photo, gives it a fresh asset ID, selects it, and retains the previously selected photo in the saved library.
+- Re-uploading identical image bytes is a new saved-photo instance. Do not deduplicate by content.
+- **Remove** is an explicit permanent deletion of the currently selected photo. It clears the profile selection and schedules only that asset for Cloudinary deletion.
+- Re-cropping updates metadata for the same asset ID and source URL; it does not upload another copy.
+- Upload/save retry keeps the same logical asset ID. A fresh user-initiated upload receives a new ID.
+
+### A2 implementation on this branch
+
+- Keep the original Cloudinary source asset URL separate from the crop-transformed display URL.
+- Render the saved crop from persisted coordinates using a Cloudinary `c_crop` delivery transformation.
+- Add `asset_id` to the avatar upload/save contract and selected-avatar profile response.
+- Maintain `avatar_assets` as the saved-photo library. Each row contains the owner, asset ID, original URL, crop metadata, lifecycle status, selected state, and timestamps. A partial unique index enforces at most one selected available asset per user.
+- `AvatarUpdated` inserts or updates the corresponding saved asset and changes selection. A replaced asset becomes unselected but remains `available`; it is not deleted.
+- `AvatarRemoved` carries the selected asset ID. Its PostgreSQL event trigger marks that exact row `deletion_pending` and inserts the cleanup outbox row in the same transaction.
+- The cleanup outbox references the saved asset, and the worker only destroys an asset in `deletion_pending` state that is not selected. On provider success the asset and outbox completion state are committed together.
+- The worker leases jobs with `FOR UPDATE SKIP LOCKED`, retries provider/network errors with exponential backoff capped at 15 minutes, and reclaims expired leases after restarts.
+- Sign Cloudinary's server-side `image/destroy` Upload API request from the backend secret and request CDN invalidation. Derive the public ID only from the stored URL after re-validating cloud name, resource type, delivery type, and owner folder.
+- A per-user PostgreSQL advisory lock serializes avatar changes and remote deletion. The database trigger validates asset ownership, URL identity, selected status, and deletion eligibility.
+- Make upload/save/removal failures retryable. If Cloudinary has returned an asset URL but saving profile metadata fails, retry only the metadata write using the same asset ID and URL.
+- Skipping onboarding discards unsaved edits without clearing an already-persisted avatar.
+
+### A2 boundary and migration reset
+
+The schema migration `20261212143000_avatar_asset_cleanup_outbox.sql` now creates the saved-photo library and the asset-specific deletion outbox. It intentionally has no data-preservation backfill because the development database may be reset at this stage. **Reset the local development database and re-run the full migration set from a clean database before starting this branch.** Do not rely on an old copy of this migration that may have been applied previously.
+
+Cloudinary deletion is asynchronous. Backups may retain deleted assets when provider backups are enabled, and CDN invalidation is eventually consistent; the implementation does not promise immediate erasure from every provider backup/cache.
+
+### A2 local checks
+
+Run on the A2 branch after the clean migration reset:
+
+```powershell
+cd server
+cargo test
+
+cd ../client
+npm run build
+```
+
+These checks have not yet been run for the revised A2 implementation. The previously verified 54 server tests and frontend build belong to the PR #8 R1–R5 base, not this A2 branch.
+
+### Final E2E checklist — intentionally deferred
+
+1. Upload first photo; verify one `avatar_assets` row, selected state, and profile response asset ID.
+2. Replace it with a different photo; verify the first row remains `available` and unselected, the new row is selected, and no cleanup job is created.
+3. Upload the same image bytes again; verify a distinct asset ID/Cloudinary URL and a separate saved row.
+4. Re-crop the selected photo; verify its ID and URL stay unchanged and only crop metadata changes.
+5. Remove the selected photo; verify only that row becomes `deletion_pending`, its outbox row is created atomically, and the profile selection clears.
+6. Verify the worker destroys the exact asset, marks the asset `deleted`, marks the outbox row `completed`, and handles provider not-found idempotently.
+7. Verify provider failure/retry, worker restart, expired-lease reclamation, and concurrent claims.
+8. Verify upload-save failure retry uses the same asset ID and URL; verify remove retry does not create another removal event.
+9. Verify onboarding Skip preserves a previously saved selection and discards only unsaved edits.
+
+Use disposable Cloudinary test credentials or an isolated test folder for destructive E2E scenarios.
+
+### Avatar cleanup operational inspection
+
+```sql
+SELECT
+    status,
+    COUNT(*) AS jobs,
+    MAX(attempt_count) AS highest_attempt_count,
+    MIN(created_at) AS oldest_job
+FROM avatar_asset_cleanup_outbox
+GROUP BY status
+ORDER BY status;
+
+SELECT
+    job.id,
+    job.asset_id,
+    job.user_id,
+    job.source_event_sequence,
+    asset.asset_url,
+    asset.status AS asset_status,
+    job.status AS job_status,
+    job.attempt_count,
+    job.available_at,
+    job.locked_until,
+    job.last_error
+FROM avatar_asset_cleanup_outbox AS job
+JOIN avatar_assets AS asset ON asset.id = job.asset_id
+WHERE job.status IN ('pending', 'processing')
+ORDER BY job.created_at;
+```
+
+- `pending`: waiting for its due retry time or the next worker poll.
+- `processing`: currently owned by a lease; an expired lease can be reclaimed.
+- `completed`: Cloudinary confirmed deletion (including an idempotent not-found result), and the asset row is `deleted`.
+- `skipped`: the stored asset URL failed owner/cloud validation; the asset is marked `deletion_failed` and requires investigation.
+
+The worker runs inside the API process and resumes from PostgreSQL after restart. It retries provider/network failures indefinitely with a 2-second exponential base capped at 15 minutes; inspect `last_error` before manually changing a job.
+

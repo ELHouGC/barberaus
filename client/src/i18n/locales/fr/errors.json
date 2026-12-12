@@ -28,7 +28,8 @@
     "onboarding_already_completed": "La configuration initiale est déjà terminée.",
     "cannot_follow_self": "Vous ne pouvez pas vous suivre vous-même.",
     "already_following": "Vous suivez déjà ce compte.",
-    "invalid_avatar_url": "L'URL de l'avatar est invalide."
+    "invalid_avatar_url": "L'URL de l'avatar est invalide.",
+    "avatar_asset_pending_deletion": "Cette photo est en cours de suppression du stockage. Téléversez-la à nouveau pour l'utiliser sur votre profil."
   },
   "cloudinary": {
     "file_too_large": "Le fichier image est trop volumineux. Veuillez choisir une image plus petite.",

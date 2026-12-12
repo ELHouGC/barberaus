@@ -65,6 +65,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         recovery_worker.run().await;
     });
 
+    // AvatarRemoved events enqueue cleanup jobs transactionally in PostgreSQL.
+    // The worker retries provider failures and reclaims expired processing leases.
+    let avatar_cleanup_worker = Arc::clone(&app_state.avatar_asset_cleanup);
+    tokio::spawn(async move {
+        avatar_cleanup_worker.run().await;
+    });
+
     let cors = CorsLayer::new()
         // 1. Explicitly list frontend origins (Do NOT use Any / '*')
         .allow_origin(AllowOrigin::list([

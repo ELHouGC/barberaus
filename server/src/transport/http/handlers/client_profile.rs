@@ -45,6 +45,18 @@ pub async fn handle_update_avatar_command(
     Ok(Json(ApiResponse::success(())))
 }
 
+pub async fn handle_remove_avatar_command(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .client_profile_app
+        .remove_avatar(auth.user_id())
+        .await?;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
 pub async fn handle_get_upload_signature(
     State(app_state): State<AppState>,
     auth: AuthContext, // or your auth extractor

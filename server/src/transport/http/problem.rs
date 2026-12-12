@@ -84,6 +84,11 @@ fn classify(err: &AppError) -> Spec {
                 "ACCOUNT_ALREADY_VERIFIED",
                 "Account already verified",
             ),
+            ConflictKind::AvatarAssetPendingDeletion => spec(
+                S::CONFLICT,
+                "AVATAR_ASSET_PENDING_DELETION",
+                "Avatar asset is no longer available",
+            ),
         },
         AppError::ConcurrentModification => spec(
             S::CONFLICT,
@@ -273,6 +278,15 @@ mod tests {
         let spec = classify(&error);
         assert_eq!(spec.status, S::SERVICE_UNAVAILABLE);
         assert_eq!(spec.code, "EMAIL_DELIVERY_UNAVAILABLE");
+    }
+
+    #[test]
+    fn avatar_asset_pending_deletion_is_a_conflict() {
+        let error = AppError::Conflict(ConflictKind::AvatarAssetPendingDeletion);
+        let spec = classify(&error);
+
+        assert_eq!(spec.status, S::CONFLICT);
+        assert_eq!(spec.code, "AVATAR_ASSET_PENDING_DELETION");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use axum::{
     Router, middleware,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
 };
 
 use crate::{
@@ -8,7 +8,8 @@ use crate::{
     transport::{
         http::handlers::client_profile::{
             handle_append_style_preferences, handle_get_client_profile,
-            handle_get_upload_signature, handle_update_avatar_command,
+            handle_get_upload_signature, handle_remove_avatar_command,
+            handle_update_avatar_command,
         },
         middlewares::auth::require_auth,
     },
@@ -20,7 +21,10 @@ pub fn create_router(app_state: AppState) -> Router {
             "/api/v1/client/avatar/signature",
             get(handle_get_upload_signature),
         )
-        .route("/api/v1/client/avatar", post(handle_update_avatar_command))
+        .route(
+            "/api/v1/client/avatar",
+            post(handle_update_avatar_command).delete(handle_remove_avatar_command),
+        )
         .route(
             "/api/v1/me/style-preferences",
             put(handle_append_style_preferences),
@@ -49,7 +53,11 @@ mod tests {
     use crate::{
         application::{
             auth_app::AuthApp,
-            ports::verification_recovery_outbox::VerificationRecoveryOutbox,
+            services::avatar_asset_cleanup::AvatarAssetCleanupService,
+            ports::{
+                avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+                verification_recovery_outbox::VerificationRecoveryOutbox,
+            },
             services::{
                 email_verification::{EmailSender, EmailVerificationService},
                 verification_recovery::VerificationRecoveryService,
@@ -63,6 +71,7 @@ mod tests {
             jwt::Claims,
             persistence::{
                 pg_auth_repository::PgUserAuthRepository,
+                pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
                 pg_email_verification_repository::PostgresEmailVerificationRepo,
                 pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
             },
@@ -111,26 +120,36 @@ mod tests {
         ));
 
         let auth_app = AuthApp::new(
-            Arc::new(PgUserAuthRepository::new(db_pool)),
+            Arc::new(PgUserAuthRepository::new(db_pool.clone())),
             Arc::new(Argon2PasswordHasher),
             user_cqrs,
             email_verification,
             Arc::clone(&verification_recovery),
         );
+        let cloudinary = Arc::new(crate::application::services::cloudinary_service::CloudinaryService::from_credentials(
+            "test-cloud".to_string(),
+            "test-key".to_string(),
+            "test-secret".to_string(),
+        ));
+        let avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox> =
+            Arc::new(PostgresAvatarAssetCleanupOutbox::new(db_pool.clone()));
         let client_profile_app = Arc::new(crate::application::client_profile_app::ClientProfileApp::new(
             client_cqrs,
-            Arc::new(crate::application::services::cloudinary_service::CloudinaryService::from_credentials(
-                "test-cloud".to_string(),
-                "test-key".to_string(),
-                "test-secret".to_string(),
-            )),
+            Arc::clone(&cloudinary),
             client_view_repo,
+            Arc::clone(&avatar_cleanup_outbox),
+        ));
+        let avatar_asset_cleanup = Arc::new(AvatarAssetCleanupService::new(
+            db_pool,
+            avatar_cleanup_outbox,
+            cloudinary,
         ));
 
         AppState {
             auth_app,
             client_profile_app,
             verification_recovery,
+            avatar_asset_cleanup,
             redis_pool,
             config: Config {
                 jwt_secret: "test-secret".to_string(),
@@ -146,6 +165,26 @@ mod tests {
                 Request::builder()
                     .method("GET")
                     .uri("/api/v1/me/profile")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
+
+    #[tokio::test]
+    async fn avatar_removal_route_rejects_unauthenticated_requests() {
+        let response = create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri("/api/v1/client/avatar")
                     .body(Body::empty())
                     .unwrap(),
             )

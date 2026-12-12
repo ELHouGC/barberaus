@@ -19,4 +19,8 @@ export const profileApi = {
     console.log('Saving avatar with payload:', payload)
     return api.post<void>('/client/avatar', payload)
   },
+
+  async removeAvatar(): Promise<ApiResponse<void>> {
+    return api.delete<void>('/client/avatar')
+  },
 }

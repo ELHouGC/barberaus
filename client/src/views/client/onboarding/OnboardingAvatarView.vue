@@ -1,17 +1,13 @@
 <template>
   <!-- Keep this parent route mounted while its nested camera route is active. -->
   <template v-if="!isCameraRoute">
-    <!-- Header -->
     <OnboardingStepHeader
       step-label="Step 1 of 3"
       show-skip
       @skip="handleSkip"
     />
 
-    <!-- Main Content -->
-    <div
-      class="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center"
-    >
+    <div class="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
       <div class="mx-auto mb-8 max-w-xs">
         <h1 class="text-2xl font-bold tracking-tight text-tx-primary">
           {{ displayPreviewUrl ? 'Looking Sharp!' : 'Add a Profile Photo' }}
@@ -26,7 +22,6 @@
         </p>
       </div>
 
-      <!-- Avatar Preview -->
       <AvatarPicker
         :imageUrl="displayPreviewUrl"
         @click="handleAvatarClick"
@@ -40,14 +35,14 @@
         }}
       </p>
 
-      <!-- Source Buttons -->
       <div
-        v-if="!displayPreviewUrl"
+        v-if="!displayPreviewUrl && !pendingRemoval"
         class="mt-8 w-full max-w-xs space-y-3"
       >
         <button
           class="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand text-sm font-bold text-app-bg transition hover:bg-brand-hover"
           type="button"
+          :disabled="isLoading"
           @click="triggerGallery"
         >
           Upload Photo from Gallery
@@ -63,7 +58,6 @@
         </button>
       </div>
 
-      <!-- Validation / Upload Errors -->
       <div class="mt-4 w-full px-4 space-y-2">
         <div
           v-if="cameraLaunchPending"
@@ -87,31 +81,41 @@
         >
           {{ translate(visibleErrorKey) }}
         </div>
+        <button
+          v-if="alertKey && !isLoading"
+          type="button"
+          class="mx-auto rounded-lg border border-border-subtle px-4 py-2 text-sm font-semibold text-tx-primary disabled:opacity-60"
+          @click="handleRetry"
+        >
+          Retry
+        </button>
       </div>
 
-      <!-- Upload Progress -->
       <div
         v-if="isLoading"
         class="mt-4 animate-pulse text-xs font-semibold text-brand"
         role="status"
         aria-live="polite"
       >
-        Uploading &amp; saving profile... ({{ stage }})
+        {{ stage === 'removing' ? 'Removing profile photo…' : `Uploading & saving profile... (${stage})` }}
       </div>
     </div>
 
-    
-    <!-- Continue -->
-    <template v-if="displayPreviewUrl">
+    <template v-if="displayPreviewUrl || pendingRemoval">
       <BottomAction
         :disabled="isLoading"
         @click="handleContinue"
       >
-        {{ isLoading ? 'Processing...' : 'Continue to Style DNA' }}
+        {{
+          isLoading
+            ? 'Processing...'
+            : pendingRemoval
+              ? 'Remove Photo & Continue'
+              : 'Continue to Style DNA'
+        }}
       </BottomAction>
     </template>
 
-    <!-- Source Selection -->
     <AvatarSourceSheet
       v-if="sourceSheetOpen"
       @close="sourceSheetOpen = false"
@@ -119,7 +123,6 @@
       @select-camera="selectCamera"
     />
 
-    <!-- Cropper Modal -->
     <AvatarCropper
       v-if="cropSource"
       :imageSrc="cropSource"
@@ -159,7 +162,8 @@ const emit = defineEmits<{
   (e: 'next'): void
   (e: 'skip'): void
   (e: 'avatar-saved', payload: {
-    previewUrl: string | null
+    assetId: string | null
+    assetUrl: string | null
     cropCoordinates: CropCoordinates | null
   }): void
 }>()
@@ -168,13 +172,13 @@ const { t: translate } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
-// The camera is a child route so this component's avatar state stays alive.
 const isCameraRoute = computed(() => route.name === 'onboarding-avatar-camera')
 const cameraLaunchPending = ref(false)
 const cameraErrorMessage = ref<string | null>(null)
 
-// Core handling & state composable
 const {
+  persistedAssetId,
+  persistedAssetUrl,
   displayPreviewUrl,
   sourceSheetOpen,
   cropSource,
@@ -182,9 +186,13 @@ const {
   avatarDebugMessage,
   pendingRawFile,
   pendingCropData,
+  pendingCropUpdate,
+  pendingRemoval,
   stage,
   isLoading,
   visibleErrorKey,
+  uploadedUrl,
+  uploadedAssetId,
   openCropperForFile,
   handleAvatarClick,
   cancelCropper,
@@ -192,11 +200,15 @@ const {
   onCropSavedLocally,
   handleRemoveAvatar,
   resetState,
+  markAvatarSaved,
+  markAvatarRemoved,
   executeUpload,
+  saveExistingAvatar,
+  removeAvatar,
+  retry,
   alertKey,
 } = useAvatarHandling()
 
-// Gallery flow composable
 const { triggerGallery } = useAvatarGallery(
   openCropperForFile,
   (key) => { validationErrorKey.value = key },
@@ -204,11 +216,10 @@ const { triggerGallery } = useAvatarGallery(
   () => isLoading.value,
 )
 
-// Source Sheet wrappers
 function selectGallery() {
   sourceSheetOpen.value = false
   cameraErrorMessage.value = null
-  triggerGallery()
+  void triggerGallery()
 }
 
 async function selectCamera() {
@@ -219,7 +230,6 @@ async function selectCamera() {
   cameraLaunchPending.value = true
 
   try {
-    console.log("checking for permission")
     let permission = await checkPermissions()
 
     if (permission !== 'granted') {
@@ -233,10 +243,8 @@ async function selectCamera() {
       return
     }
 
-    
     await router.push({ name: 'onboarding-avatar-camera' })
   } catch (error) {
-    // Keep native/plugin details in logs; show a stable message to the user.
     console.error('[avatar] Failed to authorize or open camera route:', error)
     cameraErrorMessage.value =
       'Unable to open the camera. Check camera permission and try again.'
@@ -246,27 +254,17 @@ async function selectCamera() {
 }
 
 async function handleCameraCaptured(file: File) {
-  console.info('[avatar] Received captured photo', {
-    name: file.name,
-    type: file.type,
-    size: file.size,
-  })
-
   try {
-    openCropperForFile(file)
+    await openCropperForFile(file)
   } catch (error) {
-    console.error(
-      '[avatar] Failed to open captured photo in cropper:',
-      error,
-    )
-
+    console.error('[avatar] Failed to open captured photo in cropper:', error)
     cameraErrorMessage.value =
       'The photo was captured, but could not be opened. Please try again.'
   } finally {
-    // Never leave the user stranded on the camera route.
     await returnToAvatarRoute()
   }
 }
+
 function handleCameraClose() {
   void returnToAvatarRoute()
 }
@@ -279,51 +277,98 @@ async function returnToAvatarRoute() {
   }
 }
 
-// Continue onboarding
-async function handleContinue() {
-  if (isLoading.value || cameraLaunchPending.value) return
-  validationErrorKey.value = null
+function finishWithAvatar(
+  assetId: string | null,
+  assetUrl: string | null,
+  crop: CropCoordinates | null,
+) {
+  emit('avatar-saved', {
+    assetId,
+    assetUrl,
+    cropCoordinates: crop ? { ...crop } : null,
+  })
 
-  if (pendingRawFile.value && pendingCropData.value) {
-    // Preserve the coordinates in case executeUpload clears pending state.
-    const cropCoordinates: CropCoordinates = {
-      ...pendingCropData.value,
-    }
-
-    await executeUpload(pendingRawFile.value, cropCoordinates)
-
-    // Do not advance or report success if the upload failed.
-    if (alertKey.value) return
-
-    emit('avatar-saved', {
-      previewUrl: displayPreviewUrl.value,
-      cropCoordinates,
-    })
-
-    emit('next')
-    return
-  }
-
-  // No new upload is needed, but an existing avatar may already be saved.
-  if (displayPreviewUrl.value) {
-    emit('avatar-saved', {
-      previewUrl: displayPreviewUrl.value,
-      cropCoordinates: pendingCropData.value
-        ? { ...pendingCropData.value }
-        : null,
-    })
+  if (assetId && assetUrl && crop) {
+    markAvatarSaved(assetId, assetUrl, crop)
+  } else {
+    markAvatarRemoved()
   }
 
   emit('next')
 }
 
+async function handleContinue() {
+  if (isLoading.value || cameraLaunchPending.value) return
+  validationErrorKey.value = null
 
+  if (pendingRemoval.value) {
+    await removeAvatar()
+    if (alertKey.value || stage.value !== 'done') return
+    finishWithAvatar(null, null, null)
+    return
+  }
 
+  if (pendingRawFile.value && pendingCropData.value) {
+    const crop = { ...pendingCropData.value }
+    await executeUpload(pendingRawFile.value, crop)
+    if (
+      alertKey.value ||
+      stage.value !== 'done' ||
+      !uploadedUrl.value ||
+      !uploadedAssetId.value
+    ) return
+    finishWithAvatar(uploadedAssetId.value, uploadedUrl.value, crop)
+    return
+  }
 
+  if (
+    pendingCropUpdate.value &&
+    persistedAssetId.value &&
+    persistedAssetUrl.value &&
+    pendingCropData.value
+  ) {
+    const crop = { ...pendingCropData.value }
+    await saveExistingAvatar(persistedAssetId.value, persistedAssetUrl.value, crop)
+    if (alertKey.value || stage.value !== 'done') return
+    finishWithAvatar(persistedAssetId.value, persistedAssetUrl.value, crop)
+    return
+  }
 
+  // No avatar change is pending. The existing saved image is already durable.
+  emit('next')
+}
 
+async function handleRetry() {
+  if (isLoading.value || !alertKey.value) return
 
-// Skip onboarding
+  await retry()
+  if (alertKey.value || stage.value !== 'done') return
+
+  if (pendingRemoval.value) {
+    finishWithAvatar(null, null, null)
+    return
+  }
+
+  if (
+    uploadedUrl.value &&
+    uploadedAssetId.value &&
+    pendingRawFile.value &&
+    pendingCropData.value
+  ) {
+    finishWithAvatar(uploadedAssetId.value, uploadedUrl.value, pendingCropData.value)
+    return
+  }
+
+  if (
+    pendingCropUpdate.value &&
+    persistedAssetId.value &&
+    persistedAssetUrl.value &&
+    pendingCropData.value
+  ) {
+    finishWithAvatar(persistedAssetId.value, persistedAssetUrl.value, pendingCropData.value)
+  }
+}
+
 function handleSkip() {
   if (isLoading.value || cameraLaunchPending.value) return
   resetState()

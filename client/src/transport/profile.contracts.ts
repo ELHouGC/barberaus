@@ -14,12 +14,14 @@ export interface CropCoordinates {
 }
 
 export interface UpdateAvatarRequest {
+  asset_id: string
   avatar_url: string
   crop_coordinates: CropCoordinates
 }
 
 
 export interface PersistedClientAvatar {
+  asset_id: string
   avatar_url: string
   crop_coordinates: CropCoordinates
 }
