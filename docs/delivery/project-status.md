@@ -112,7 +112,7 @@ Command: `cd client && npm run build`
 - Current location coordinates, resolved locality/city, and search radius.
 - Followed demo barbers and discovery filters.
 - Current onboarding step and completion state.
-- Avatar removal and re-crop edits made to an already-saved image.
+- Avatar photo replacement, explicit removal, and re-crop metadata are now implemented in the A2 branch; local schema/build verification and final E2E remain pending.
 
 ### Important schema/source distinctions
 
