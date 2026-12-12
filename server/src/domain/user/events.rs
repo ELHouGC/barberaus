@@ -86,3 +86,25 @@ pub enum ClientProfileEvent {
 fn default_registered_at() -> DateTime<Utc> {
     DateTime::from_timestamp(0, 0).unwrap_or_else(Utc::now)
 }
+
+
+#[cfg(test)]
+mod avatar_removal_event_tests {
+    use chrono::Utc;
+
+    use super::ClientProfileEvent;
+
+    #[test]
+    fn avatar_removed_serializes_the_source_url_for_database_outbox_trigger() {
+        let event = ClientProfileEvent::AvatarRemoved {
+            avatar_url: "https://res.cloudinary.com/demo/image/upload/avatars/user/avatar.jpg".to_string(),
+            removed_at: Utc::now(),
+        };
+
+        let payload = serde_json::to_value(event).unwrap();
+        assert_eq!(
+            payload["AvatarRemoved"]["avatar_url"],
+            "https://res.cloudinary.com/demo/image/upload/avatars/user/avatar.jpg"
+        );
+    }
+}
