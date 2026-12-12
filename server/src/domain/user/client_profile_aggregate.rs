@@ -128,9 +128,13 @@ impl Aggregate for ClientProfileAggregate {
                 }
 
                 // Removal is idempotent: do not append an event when no avatar is set.
-                if self.avatar_url.is_some() {
+                if let Some(avatar_url) = self.avatar_url.clone() {
+                    // The event contains the exact asset detached by this
+                    // aggregate transition. A PostgreSQL trigger enqueues
+                    // cleanup in the same transaction as this event.
                     sink.write(
                         ClientProfileEvent::AvatarRemoved {
+                            avatar_url,
                             removed_at: Utc::now(),
                         },
                         self,
@@ -338,7 +342,8 @@ mod tests {
         assert_eq!(events.len(), 3);
         assert!(matches!(
             &events[2].payload,
-            ClientProfileEvent::AvatarRemoved { .. }
+            ClientProfileEvent::AvatarRemoved { avatar_url: removed, .. }
+                if removed == &avatar_url
         ));
 
         let aggregate = store.load_aggregate(&aggregate_id).await.unwrap();
