@@ -17,8 +17,6 @@
         :location-status="locationStatus"
         :suggested-location="suggestedLocation"
         :location-search-suggestions="locationSearchSuggestions"
-        :location-search-status="locationSearchStatus"
-        :selected-location-suggestion="selectedLocationSuggestion"
         @update:query="handleManualCityChange"
         @change-area="beginLocationChange"
         @detect-location="detectLocation"
@@ -102,7 +100,6 @@
         :active-sheet="activeSheet"
         :title="activeSheetTitle"
         :manual-city="locationQuery"
-        :location-suggestions="locationSearchSuggestions"
         :location-search-status="locationSearchStatus"
         :selected-location-suggestion="selectedLocationSuggestion"
         :draft-radius="draftFilters.draftRadius.value"
@@ -114,8 +111,6 @@
         @apply="applyFilters"
         @reset="resetFilters"
         @apply-location="handleManualLocationApply"
-        @select-location="selectLocationSuggestion"
-        @clear-location-selection="clearSelectedLocationSuggestion"
         @toggle-service="toggleDraftService"
         @update:manual-city="handleManualCityChange"
         @update:draft-radius="draftFilters.draftRadius.value = $event"
@@ -354,11 +349,6 @@ function selectLocationSuggestion(suggestion: LocationSearchSuggestion) {
     suggestion.display_name
   locationSearchSuggestions.value = []
   locationSearchStatus.value = 'results'
-}
-
-function clearSelectedLocationSuggestion() {
-  selectedLocationSuggestion.value = null
-  handleManualCityChange(locationQuery.value)
 }
 
 function useManualLocationText() {
