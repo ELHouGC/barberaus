@@ -27,9 +27,9 @@
 - Repository formatting remains deferred to the planned formatting pass.
 - PR #7 is merged. PR #8 remains open/draft and unmerged.
 
-## Signup and verification failure matrix — source inspection
+## Signup and verification failure matrix — historical pre-R1 audit
 
-The failure matrix remains an inspection result; the targeted provider-failure UX described above is now implemented.
+This table records the original source audit before R1–R5 was implemented. Its verification-activation and profile-saga conclusions are superseded by the transactional outbox implementation documented below; retain it only as historical design context.
 
 | Boundary | State already committed / side effect | Failure or retry behavior | Existing recovery and residual risk |
 |---|---|---|---|
@@ -163,7 +163,7 @@ A pending job is waiting for its `available_at` time. A processing job with an e
 
 - Preserve separate fields for the original Cloudinary source asset URL and the crop-transformed display URL.
 - Render the saved crop from the persisted crop rectangle using a Cloudinary `c_crop` delivery transformation.
-- Re-crop an existing asset from its original URL and persist the new crop metadata without re-uploading the image.
+- Re-crop an existing asset from its original URL and persist the new crop metadata without re-uploading the image. Identical avatar URL/crop updates are idempotent in the aggregate, so a retry after an uncertain HTTP response does not append a duplicate event.
 - Add `AvatarRemoved` to the client-profile event stream, `RemoveAvatar` to the aggregate command, and a projection handler that clears the avatar.
 - Expose authenticated `DELETE /api/v1/client/avatar`.
 - Make upload/save/removal failures retryable. If Cloudinary has returned a successful asset URL but saving profile metadata fails, retry only the metadata write and reuse that URL.
