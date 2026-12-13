@@ -11,6 +11,9 @@ export interface NearbyBarber {
   profile_image_url: string | null
   profile_image_alt: string | null
   specialties: string[]
+  follower_count: number
+  rating: number | null
+  available: boolean | null
   location_name: string | null
   location_address: string | null
   distance_km: number

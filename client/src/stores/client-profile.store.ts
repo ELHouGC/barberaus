@@ -23,6 +23,14 @@ export const useClientProfileStore = defineStore('client-profile', () => {
   let inFlight: Promise<void> | null = null
   let inFlightUserId: string | null = null
 
+  function setFollowedBarberIds(ids: string[]): void {
+    const normalizedIds = [...new Set(ids)]
+    if (profile.value) {
+      profile.value = { ...profile.value, followed_barber_ids: normalizedIds }
+    }
+    useOnboardingStore().setFollowedBarberIds(normalizedIds)
+  }
+
   async function restoreForCurrentSession(force = false): Promise<void> {
     const authStore = useAuthStore()
     const userId = authStore.user?.user_id
@@ -119,5 +127,6 @@ export const useClientProfileStore = defineStore('client-profile', () => {
     errorCode,
     loadedForUserId,
     restoreForCurrentSession,
+    setFollowedBarberIds,
   }
 })
