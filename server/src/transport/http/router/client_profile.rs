@@ -7,8 +7,9 @@ use crate::{
     state::AppState,
     transport::{
         http::handlers::client_profile::{
-            handle_append_style_preferences, handle_get_client_profile,
-            handle_get_upload_signature, handle_remove_avatar_command,
+            handle_append_style_preferences, handle_follow_barber_command,
+            handle_get_client_profile, handle_get_upload_signature,
+            handle_remove_avatar_command, handle_unfollow_barber_command,
             handle_update_avatar_command,
         },
         http::handlers::location::{handle_reverse_location, handle_search_locations},
@@ -35,6 +36,10 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/v1/me/location/reverse", post(handle_reverse_location))
         .route("/api/v1/me/location/search", post(handle_search_locations))
         .route("/api/v1/me/barbers/search", post(handle_search_barbers))
+        .route(
+            "/api/v1/me/barbers/{barber_id}/follow",
+            post(handle_follow_barber_command).delete(handle_unfollow_barber_command),
+        )
         .route_layer(middleware::from_fn_with_state(
             app_state.clone(),
             require_auth,
