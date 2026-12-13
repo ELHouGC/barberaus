@@ -33,7 +33,7 @@
           <div>
             <h2 class="text-lg font-bold tracking-[-0.02em]">Nearby barbers</h2>
             <p class="mt-1 text-xs text-tx-muted">
-              {{ confirmedLocation ? `Within ${onboardingStore.searchRadiusKm} km of ${confirmedLocation.city}` : 'Select a place to start discovering' }}
+              {{ confirmedLocation ? `Within ${searchRadiusKm} km of ${confirmedLocation.city}` : 'Select a place to start discovering' }}
             </p>
           </div>
           <span
@@ -46,7 +46,7 @@
 
         <DiscoveryFilterChips
           v-if="confirmedLocation"
-          :search-radius-km="onboardingStore.searchRadiusKm"
+          :search-radius-km="searchRadiusKm"
           :selected-services-count="activeFilters.selectedServices.value.length"
           :active-filter-count="activeFilterCount"
           @open-filter="openFilter"
@@ -72,7 +72,7 @@
         >
           <div class="mx-auto size-6 animate-spin rounded-full border-2 border-border-subtle border-t-brand" />
           <p class="mt-3 text-sm font-semibold text-tx-primary">Finding nearby barbers…</p>
-          <p class="mt-1 text-xs text-tx-muted">Searching within {{ onboardingStore.searchRadiusKm }} km.</p>
+          <p class="mt-1 text-xs text-tx-muted">Searching within {{ searchRadiusKm }} km.</p>
         </div>
 
         <div
@@ -99,7 +99,7 @@
         >
           <h3 class="text-sm font-bold text-tx-primary">No barbers found nearby yet</h3>
           <p class="mt-2 text-xs leading-5 text-tx-secondary">
-            There are no listed barber profiles within {{ onboardingStore.searchRadiusKm }} km of this place. Try a wider search distance or choose another area.
+            There are no listed barber profiles within {{ searchRadiusKm }} km of this place. Try a wider search distance or choose another area.
           </p>
         </div>
 
@@ -203,7 +203,6 @@ const onboardingStore = useOnboardingStore()
 // Discovery coordinates are deliberately transient. Clear any previous area
 // whenever this view is entered; no client position is written to the profile.
 onboardingStore.setCity('')
-onboardingStore.setSearchRadius(5)
 
 const locationQuery = ref('')
 const manualAreaLabel = ref('')
@@ -250,7 +249,7 @@ const {
 } = useBarberFilters(nearbyBarbers)
 
 watch(
-  () => onboardingStore.searchRadiusKm,
+  searchRadiusKm,
   () => {
     // Radius changes are applied only after the user confirms the filter sheet.
     if (confirmedLocation.value) void loadNearbyBarbers()
@@ -554,7 +553,7 @@ async function loadNearbyBarbers() {
     const response = await barberDiscoveryApi.searchNearby({
       latitude: location.latitude,
       longitude: location.longitude,
-      radius_km: onboardingStore.searchRadiusKm,
+      radius_km: searchRadiusKm.value,
     })
 
     if (requestId !== barberSearchRequestId || confirmedLocation.value !== location) {
