@@ -1,6 +1,6 @@
 use axum::{
     Router, middleware,
-    routing::{delete, get, post, put},
+    routing::{get, post, put},
 };
 
 use crate::{
@@ -360,6 +360,47 @@ mod tests {
                     .uri("/api/v1/me/barbers/search")
                     .header("content-type", "application/json")
                     .body(Body::from(r#"{"latitude":36.75,"longitude":3.05,"radius_km":5}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
+
+
+    #[tokio::test]
+    async fn follow_barber_route_rejects_unauthenticated_requests() {
+        let response = create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/me/barbers/00000000-0000-0000-0000-000000000001/follow")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
+
+    #[tokio::test]
+    async fn unfollow_barber_route_rejects_unauthenticated_requests() {
+        let response = create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri("/api/v1/me/barbers/00000000-0000-0000-0000-000000000001/follow")
+                    .body(Body::empty())
                     .unwrap(),
             )
             .await

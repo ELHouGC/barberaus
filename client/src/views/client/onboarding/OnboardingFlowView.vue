@@ -15,13 +15,13 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useOnboardingStore } from '@/stores/onboarding.store'
 import type { CropCoordinates } from '@/transport/profile.contracts'
 import OnboardingLayout from '@/components/layout/onboarding/OnboardingLayout.vue'
-import { computed } from 'vue';
+import { computed } from 'vue'
 const onboardingStore = useOnboardingStore()
 const route = useRoute()
 const router = useRouter()
 
 const emit = defineEmits<{
-  (event : 'complete' ): void
+  (event: 'complete'): void
 }>()
 
 const stepListeners = computed(() => {
@@ -95,11 +95,6 @@ async function handleSkip(): Promise<void> {
 
   // The avatar step discards local unsaved edits before emitting skip.
   // Do not clear the persisted profile value here.
-  if (currentRouteName === 'onboarding-barbers') {
-    emit('complete')
-    return
-  }
-
   const destination = currentRouteName
     ? skipRouteByStep[currentRouteName]
     : undefined
