@@ -2,7 +2,7 @@
 
 The Vue 3 application for Barberaus, hosted in a Tauri 2 shell for desktop and mobile. It covers registration, login, email verification, and early client onboarding: avatar setup, haircut inspiration, and location.
 
-> **Status: early-stage.** Authentication, session handling, and avatar upload are connected to the [API](../server/README.md). Style selection, location, and barber discovery are local UI state or demo data. See [Current status](#current-status).
+> **Status: early-stage.** Authentication, profile, style preferences, and location resolution are connected to the [API](../server/README.md). The current feature branch connects barber discovery to a PostGIS radius-search endpoint; real results require manually provisioned barber profiles/branch positions and local verification. See [Current status](#current-status).
 
 ## Contents
 
@@ -26,8 +26,9 @@ The Vue 3 application for Barberaus, hosted in a Tauri 2 shell for desktop and m
 | Session handling | Integrated | In-memory access token, refresh on startup, single-flight refresh on 401 with one retry. |
 | Avatar upload | Integrated (write only) | Signed direct upload to Cloudinary, then URL and crop metadata saved to the API. The saved avatar is not loaded back in a later session. |
 | Haircut-style preferences | Local only | Selections live in the onboarding store. The backend catalog and save endpoint exist but are not called. |
-| Location | Partial | Reads device coordinates and opens platform settings. Nothing is geocoded, persisted, or used for search. |
-| Barber discovery and follows | Demo data | Cards, ratings, distances, filters, and follows use local profiles. The screen says results are illustrative. |
+| Location | Integrated, transient | GPS reverse lookup and manual Nominatim place search require explicit confirmation. The selected point is held only in the active discovery view and is not persisted to the client profile. |
+| Barber discovery | API-connected on the current feature branch | The confirmed point and radius are sent to the authenticated PostGIS search endpoint. Demo cards are removed. Results remain empty until genuine barber profiles and branch positions are provisioned. Radius is filtered server-side; specialties are filtered from returned profile data. |
+| Follow/unfollow | Deferred | No follow controls are shown until durable behavior is connected to canonical barber profile identities. |
 | Onboarding completion | Not complete | The final steps are not wired (see [Known limitations](#known-limitations)). |
 | Localization | Done | English and French. |
 
@@ -92,7 +93,7 @@ src/
 
 **Stores**
 - `auth.ts` holds the in-memory access token and user payload, and the login, verification, refresh, and logout actions.
-- `onboarding.store.ts` holds the avatar draft, selected style-photo IDs, city and coordinates, search radius, and demo follows. It is client state only. It is not persisted and not synced to the backend.
+- `onboarding.store.ts` holds avatar/style drafts and transient onboarding values. Barber discovery keeps the confirmed search point in the active view and clears it whenever the discovery screen is entered; the point is not synced to the profile API.
 
 **Routing.** The guard checks whether the auth store has an access token. It does not fetch a profile or enforce onboarding completion.
 
@@ -136,9 +137,9 @@ The style screen shows inspiration images from a local catalog and keeps the sel
 
 ### Location and discovery
 
-The location screen can request device coordinates and ask the platform to open location settings. Typing a city updates local state and does not geocode it. Coordinates, city, and radius are not sent to the backend.
+The discovery screen asks the user to select an area each time it is entered. GPS coordinates are reverse-resolved through the Barberaus API, or a typed place can be selected from Nominatim suggestions. A geocoded area is not active until the user confirms it. Free-text-only areas remain unverified and do not trigger barber search. The current point is sent with the selected radius to the authenticated PostGIS search API and is not saved to the client profile.
 
-Cards, profile sheets, ratings, distances, services, availability, and filters come from local demo profiles. Follow and unfollow only change Pinia state.
+The demo barber dataset is removed. Cards and profile sheets display only returned public profile fields and the server-computed distance. The radius filter triggers a fresh server query; service filtering uses specialties returned with those records. Ratings, availability, schedules, prices, and follow/unfollow actions are not shown without a real data source and durable workflow. The screen has distinct unselected, loading, empty, error, and results states.
 
 ## API integration
 
@@ -148,6 +149,8 @@ Cards, profile sheets, ratings, distances, services, availability, and filters c
 |---|---|
 | `auth.api.ts` | Signup, resend-verification, verify-email, login, session refresh, session logout |
 | `profile.api.ts` | Avatar signature, avatar metadata save |
+| `barber-discovery.api.ts` | Authenticated nearby-barber search using a confirmed point and radius (current feature branch) |
+| `location.api.ts` | Authenticated Nominatim reverse lookup and text search |
 | `cloudinary.api.ts` | Direct multipart upload to Cloudinary using the server signature |
 
 Successful responses use `{ "success": true, "data": ... }`. Failures use problem details with a status, code, localization key, and optional field violations. Logout is a current exception and returns a JSON string.
@@ -174,8 +177,8 @@ The client validator accepts JPEG, PNG, and WebP up to 5 MB. This is a usability
 |---|---|---|
 | Onboarding flow | The location screen emits `next`, but the parent has no listener. The flow also refers to a barber route that is not registered, so the continue action is a dead end. | Attach the listener and register the route, or remove the action. |
 | Style preferences | Not connected to the backend catalog or save endpoint. | Add a `style.api.ts` wrapper and call both endpoints. |
-| Discovery and follows | Local demo only. | Needs a server barber-list route and a mounted follow handler. |
-| Location | Not persisted, geocoded, or used for search. | Persist coordinates, then add geocoding or a search route. |
+| Barber discovery | Connected on the current feature branch; no records are provisioned by default. | Apply the barber directory migration, provision genuine profile and branch data, and verify the PostGIS query on a local database. |
+| Follow/unfollow | Not connected to canonical barber IDs; the UI controls are removed. | Add a dedicated durable follow/unfollow workflow only if it remains in scope. |
 | Profile restore | Saved avatar and profile are not loaded after login. | Add a profile read endpoint and load it after refresh. |
 | Resend verification | The wrapper exists, but there is no UI control. | Add a control with a cooldown. |
 | Route guard | Checks only that a token exists. | Check onboarding state after profile restore. |
