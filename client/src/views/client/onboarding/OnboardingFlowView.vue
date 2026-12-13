@@ -35,7 +35,10 @@ const stepListeners = computed(() => {
     }
   }
 
-  if (currentRouteName === 'onboarding-style-dna') {
+  if (
+    currentRouteName === 'onboarding-style-dna' ||
+    currentRouteName === 'onboarding-location'
+  ) {
     return {
       next: handleNext,
     }
@@ -59,18 +62,16 @@ function handleAvatarSaved(payload: AvatarSavedPayload): void {
 const nextRouteByStep: Record<string, string> = {
   'onboarding-avatar': 'onboarding-style-dna',
   'onboarding-style-dna': 'onboarding-location',
-  'onboarding-location': 'onboarding-barbers',
 }
 
 const skipRouteByStep: Record<string, string> = {
   'onboarding-avatar': 'onboarding-style-dna',
-  'onboarding-location': 'onboarding-barbers',
 }
 
 async function handleNext(): Promise<void> {
   const currentRouteName = route.name?.toString()
 
-  if (currentRouteName === 'onboarding-barbers') {
+  if (currentRouteName === 'onboarding-location') {
     emit('complete')
     return
   }
