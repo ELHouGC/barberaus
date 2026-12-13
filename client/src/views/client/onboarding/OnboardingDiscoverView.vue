@@ -185,6 +185,7 @@ import type {
   NearbyBarber,
 } from '@/transport/barber-discovery.contracts'
 import { locationApi } from '@/transport/location.api'
+import { barberDiscoveryApi } from '@/transport/barber-discovery.api'
 import type {
   LocationSearchSuggestion,
   LocationSearchStatus,
