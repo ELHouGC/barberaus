@@ -54,6 +54,3 @@ ALTER TABLE barber_location_assignments
     FOREIGN KEY (barber_id)
     REFERENCES barber_profiles(barber_id)
     ON DELETE CASCADE;
-
-CREATE INDEX IF NOT EXISTS idx_barber_location_assignments_barber
-    ON barber_location_assignments (barber_id);
