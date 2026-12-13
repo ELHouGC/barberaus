@@ -12,8 +12,8 @@ use crate::{
             email_verification::{EmailSender, EmailVerificationService},
             style_photo_catalog::StylePhotoCatalogService,
             verification_recovery::VerificationRecoveryService,
-            location_resolution::LocationResolutionService,
             barber_discovery::BarberDiscoveryService,
+            location_resolution::LocationResolutionService,
         },
         ports::{
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
@@ -32,8 +32,8 @@ use crate::{
             pg_auth_repository::PgUserAuthRepository,
             pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
             pg_email_verification_repository::PostgresEmailVerificationRepo,
-            pg_style_photo_catalog_repository::PostgresStylePhotoCatalogRepository,
             pg_barber_discovery_repository::PgBarberDiscoveryRepository,
+            pg_style_photo_catalog_repository::PostgresStylePhotoCatalogRepository,
             pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
         },
     },
@@ -130,8 +130,10 @@ impl AppState {
         let location_resolution =
             Arc::new(LocationResolutionService::new(location_resolver));
 
-        let barber_discovery_repository = Arc::new(PgBarberDiscoveryRepository::new(db_pool.clone()));
-        let barber_discovery = Arc::new(BarberDiscoveryService::new(barber_discovery_repository));
+        let barber_discovery_repository =
+            Arc::new(PgBarberDiscoveryRepository::new(db_pool.clone()));
+        let barber_discovery =
+            Arc::new(BarberDiscoveryService::new(barber_discovery_repository));
 
         let client_profile_app = Arc::new(ClientProfileApp::new(
             client_profile_cqrs_framework,
