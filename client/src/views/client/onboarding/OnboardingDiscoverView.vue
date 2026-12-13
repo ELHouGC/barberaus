@@ -139,6 +139,10 @@
       <BarberProfileSheet
         v-if="selectedBarber"
         :barber="selectedBarber"
+        :is-following="onboardingStore.followedBarberIds.includes(selectedBarber.barber_id)"
+        :follow-pending="followPendingBarberId === selectedBarber.barber_id"
+        :follow-error="followActionError"
+        @toggle-follow="toggleBarberFollow"
         @close="closeBarberProfile"
       />
 
@@ -180,6 +184,7 @@ import SearchAreaCard from '@/components/onboarding/discovery/SearchAreaCard.vue
 import { useBarberFilters } from '@/composables/discovery/useBarberFilters'
 import { getCurrentDeviceLocation } from '@/composables/useLocation'
 import { barberDiscoveryApi } from '@/transport/barber-discovery.api'
+import { profileApi } from '@/transport/profile.api'
 import type {
   BarberSearchStatus,
   NearbyBarber,
@@ -192,6 +197,7 @@ import type {
 } from '@/transport/location.contracts'
 import { openLocationSettings } from 'tauri-plugin-location-settings-api'
 import { useOnboardingStore } from '@/stores/onboarding.store'
+import { useClientProfileStore } from '@/stores/client-profile.store'
 import type { LocationStatus } from '@/types/discovery'
 
 const emit = defineEmits<{
@@ -199,6 +205,7 @@ const emit = defineEmits<{
 }>()
 
 const onboardingStore = useOnboardingStore()
+const clientProfileStore = useClientProfileStore()
 
 // Discovery coordinates are deliberately transient. Clear any previous area
 // whenever this view is entered; no client position is written to the profile.
@@ -231,6 +238,8 @@ let locationRequestId = 0
 const isOpeningLocationSettings = ref(false)
 const locationSettingsError = ref<string | null>(null)
 const selectedBarber = ref<NearbyBarber | null>(null)
+const followPendingBarberId = ref<string | null>(null)
+const followActionError = ref<string | null>(null)
 let waitingForSettingsReturn = false
 
 const {
@@ -259,6 +268,7 @@ watch(
 
 onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  void clientProfileStore.restoreForCurrentSession()
 })
 
 onBeforeUnmount(() => {
@@ -578,7 +588,48 @@ async function loadNearbyBarbers() {
 }
 
 function openBarberProfile(barber: NearbyBarber) {
+  followActionError.value = null
   selectedBarber.value = barber
+}
+
+async function toggleBarberFollow() {
+  const barber = selectedBarber.value
+  if (!barber || followPendingBarberId.value !== null) return
+
+  const wasFollowing = onboardingStore.followedBarberIds.includes(barber.barber_id)
+  followPendingBarberId.value = barber.barber_id
+  followActionError.value = null
+
+  try {
+    const response = wasFollowing
+      ? await profileApi.unfollowBarber(barber.barber_id)
+      : await profileApi.followBarber(barber.barber_id)
+
+    if (!response.success) {
+      followActionError.value = 'Could not update your followed barbers. Please try again.'
+      return
+    }
+
+    const nextIds = wasFollowing
+      ? onboardingStore.followedBarberIds.filter(id => id !== barber.barber_id)
+      : [...onboardingStore.followedBarberIds, barber.barber_id]
+    clientProfileStore.setFollowedBarberIds(nextIds)
+
+    const followerDelta = wasFollowing ? -1 : 1
+    const updatedBarber: NearbyBarber = {
+      ...barber,
+      follower_count: Math.max(0, barber.follower_count + followerDelta),
+    }
+    nearbyBarbers.value = nearbyBarbers.value.map(item =>
+      item.barber_id === barber.barber_id ? updatedBarber : item,
+    )
+    selectedBarber.value = updatedBarber
+  } catch (error) {
+    console.error('[onboarding] Follow action failed:', error)
+    followActionError.value = 'Could not update your followed barbers. Please try again.'
+  } finally {
+    followPendingBarberId.value = null
+  }
 }
 
 function closeBarberProfile() {
