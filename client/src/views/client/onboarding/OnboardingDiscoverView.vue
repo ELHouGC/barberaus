@@ -11,7 +11,7 @@
       </header>
 
       <SearchAreaCard
-        :city="confirmedLocation?.city ?? ''"
+        :city="confirmedLocation?.city ?? manualAreaLabel"
         :query="locationQuery"
         :has-verified-coordinates="confirmedLocation !== null"
         :location-status="locationStatus"
@@ -185,7 +185,6 @@ import type {
   NearbyBarber,
 } from '@/transport/barber-discovery.contracts'
 import { locationApi } from '@/transport/location.api'
-import { barberDiscoveryApi } from '@/transport/barber-discovery.api'
 import type {
   LocationSearchSuggestion,
   LocationSearchStatus,
@@ -207,6 +206,7 @@ onboardingStore.setCity('')
 onboardingStore.setSearchRadius(5)
 
 const locationQuery = ref('')
+const manualAreaLabel = ref('')
 const confirmedLocation = ref<{
   city: string
   latitude: number
@@ -360,6 +360,7 @@ function handleManualCityChange(value: string) {
   selectedLocationSuggestion.value = null
   locationSearchSuggestions.value = []
   locationSearchStatus.value = 'idle'
+  manualAreaLabel.value = ''
 
   // Editing the input invalidates the previous confirmed search area immediately.
   locationRequestId += 1
@@ -441,7 +442,8 @@ function useManualLocationText() {
 
 function beginLocationChange() {
   locationRequestId += 1
-  locationQuery.value = confirmedLocation.value?.city || locationQuery.value
+  locationQuery.value = confirmedLocation.value?.city || manualAreaLabel.value || locationQuery.value
+  manualAreaLabel.value = ''
   clearConfirmedLocation()
   clearLocationSearchState()
   suggestedLocation.value = null
@@ -500,6 +502,7 @@ function handleManualLocationApply() {
 
   clearConfirmedLocation()
   locationQuery.value = city
+  manualAreaLabel.value = city
   clearLocationSearchState()
   suggestedLocation.value = null
   pendingCoordinates.value = null
@@ -530,6 +533,7 @@ function confirmSuggestedLocation() {
 
 function confirmSearchLocation(city: string, latitude: number, longitude: number) {
   confirmedLocation.value = { city, latitude, longitude }
+  manualAreaLabel.value = ''
   locationQuery.value = city
   locationMessage.value = null
   void loadNearbyBarbers()
