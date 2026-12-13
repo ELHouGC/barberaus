@@ -48,8 +48,8 @@ Clients usually explain a haircut with words or reference photos, then search se
 | Client profile and avatar | Partial | An authenticated client can upload an avatar and save its URL and crop metadata. Profile creation and event persistence exist. The client does not yet load saved profile data or sync its other onboarding answers. |
 | Haircut-style preferences | Backend only | The server exposes a catalog and a preferences endpoint. The UI uses a local catalog and keeps selections in client state. |
 | Mobile media and location | Partial | Tauri camera and gallery plugins feed the avatar workflow. Mobile geolocation reads coordinates, and a custom plugin opens platform settings. Location is not persisted or used in server search. |
-| Barber discovery | API-connected on the current feature branch | Confirmed transient client coordinates and radius are sent to an authenticated PostGIS query. Static demo data is removed. The result list remains empty until real barber profiles and branch locations are manually provisioned. |
-| Follow persistence | Deferred | Follow/unfollow controls are not shown because durable behavior is not yet connected to canonical directory profile identities. |
+| Barber discovery | API-connected on current Draft PR #17 | Confirmed transient coordinates/radius are sent to authenticated PostGIS search. Results remain empty until verified public profiles and branch locations are provisioned. Profiles are read from the unified user view. |
+| Follow/unfollow | Implemented on current Draft PR #17; local verification pending | Follow uses the existing command/event; unfollow adds a corresponding event and projection. The card and profile sheet call authenticated endpoints and restore followed IDs from the profile API. |
 | Booking, appointments, shop management | Deferred | Some domain and membership scaffolding exists. No user workflow is connected. |
 
 Discovery queries only listed barber profiles whose stored branch points fall within the selected radius. Client coordinates are request-scoped and are not saved to the client profile.
@@ -347,7 +347,7 @@ The following are not yet implemented in the current scope. They are a committed
 
 1. **Close the onboarding loop:** connect style selection to the backend catalog and preferences endpoint, load saved profile state in the client, add a resend-code control, complete onboarding progression.
 
-2. **Real discovery:** persist location, add a registered barber-list route, implement persistent follow.
+2. **Real discovery:** provision verified public barber profiles and branch coordinates, verify the unified-view projection and PostGIS query, and complete follow/unfollow plus onboarding E2E. Client search location remains transient by design.
 
 3. **Barber and shop side:** profile management, service listings, and, if they remain product goals, appointments and booking.
 

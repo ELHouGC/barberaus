@@ -2,6 +2,8 @@
 
 The first barber profiles are provisioned by an operator. There is no barber self-onboarding or directory administration UI in this milestone.
 
+The migration creates `barber_profiles` as the normalized public-profile write source and installs a trigger that projects each profile into the matching `user_views.barber_profile` section. Discovery and follow handlers read that unified view. Do not write directly to `user_views` or create fake credential records to make a profile discoverable.
+
 Apply database migrations first, including 20261213000001_barber_discovery_profiles.sql. The migration reuses the existing PostGIS locations table and GiST index; do not create another location table or repeat CREATE EXTENSION postgis.
 
 ## Provision one barber and one branch
@@ -18,6 +20,8 @@ INSERT INTO barber_profiles (
     profile_image_url,
     profile_image_alt,
     specialties,
+    rating,
+    available,
     is_listed
 )
 VALUES (
@@ -26,6 +30,8 @@ VALUES (
     NULL, -- add an authorized public https image URL only when available
     NULL,
     ARRAY[]::TEXT[], -- add only verified specialties, e.g. ARRAY['Skin fade']
+    NULL, -- set only from a verified rating source
+    NULL, -- set only when a trustworthy availability workflow exists
     TRUE
 )
 RETURNING barber_id

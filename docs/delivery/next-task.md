@@ -3,15 +3,16 @@
 **Snapshot date:** 2026-12-13  
 **Base:** main at `aa9cafe660edefcc1f25e699b0d7e03f65a29bf9` (PR #15 location search and PR #16 Android plugin serialization fix are merged).  
 **Working branch:** `feat/postgis-barber-discovery`  
-**PR status:** Not opened yet; implementation is still under active review on the feature branch.  
-**Current task:** Replace the onboarding demo barber list with real, manually provisioned profiles and a PostGIS radius query.  
+**PR status:** Draft PR #17 is open against `main`; not merged.  
+**Current task:** Complete the unified public barber profile projection, PostGIS discovery, durable follow/unfollow, and client onboarding loop.  
 **Product rule:** Do not persist the client's current position or radius. Entering discovery clears any prior area; only an explicitly confirmed geocoded point can request barber results. Free text remains coordinate-free and must not be treated as a search point.  
-**Backend implementation:** Reuses the existing PostGIS `locations` table and its GiST geography index. Adds a canonical `barber_profiles` directory identity with an optional account link, redirects `barber_location_assignments` to that profile, and adds authenticated `POST /api/v1/me/barbers/search`. The query uses `ST_DWithin` in metres and returns one nearest in-range branch per listed profile.  
-**Client implementation:** Removes the hardcoded demo dataset and cards; confirms a GPS reverse result or selected place suggestion before searching; re-queries on radius changes; filters by specialties returned from real profiles. Cards show optional supplied images, business/branch labels and measured distance. Rating, availability and follow controls are removed because the existing data/domain model cannot support them truthfully.  
+**Backend implementation:** Reuses the existing PostGIS `locations` table and GiST index. `barber_profiles` is the normalized write-side source; a trigger projects its public fields into the canonical `UnifiedUserView.barber_profile` section in `user_views`. Discovery reads that unified profile and uses the stable `barber_id` for location assignments and follow operations. Authenticated `POST /api/v1/me/barbers/search` uses `ST_DWithin` and returns the nearest in-range branch.  
+**Client implementation:** Removes demo data, requires explicit confirmation of a geocoded search point, keeps the point transient, and filters by verified specialties. Cards/profile sheet restore follow/unfollow controls and display follower count, nullable rating and availability without fabricating values. The final location step now emits to the parent and completes the flow.  
 **Provisioning:** No fabricated barber records are seeded. Apply the new migration, then add genuine verified public profile and branch data using [the provisioning guide](../operations/barber-discovery-provisioning.md). Until then, an empty results response is expected.  
 **Search coverage:** Existing Nominatim remains unchanged. Photon is not part of this milestone. Current local Nominatim map data remains Algeria-only.  
-**Verification:** Source changes have been committed on the feature branch. This environment has not run `cargo test`, `npm run build`, migration application, PostGIS query integration tests, or Android/iOS E2E. Run those locally before review/merge and report any baseline failures separately.  
-**Next steps:** Inspect and correct any compile/test issues; apply the migration to a resettable local database; provision several real barbers with verified coordinates; exercise empty/loading/error/results states, all radius options, branch deduplication and distances, and area changes.  
+**Follow API:** `POST /api/v1/me/barbers/{barber_id}/follow` and `DELETE` on the same route. Unfollow is idempotent. `GET /api/v1/me/profile` returns persisted `followed_barber_ids`.  
+**Verification:** No local `cargo test`, `npm run build`, migration application, PostGIS integration test or Android/iOS E2E has been run for the current head. Run these before review/merge; report baseline failures separately.  
+**Next steps:** Audit the new projection trigger and query SQL, apply migrations to a resettable local PostGIS DB, provision verified profiles/branches, and test follow/unfollow persistence, results/radius behavior and onboarding completion.  
 **Merge rule:** Do not merge without explicit product-owner approval.
 
 ## Completed resend slice
