@@ -12,6 +12,7 @@ use crate::{
             handle_update_avatar_command,
         },
         http::handlers::location::{handle_reverse_location, handle_search_locations},
+        http::handlers::barber_discovery::handle_search_barbers,
         middlewares::auth::require_auth,
     },
 };
@@ -33,11 +34,33 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/v1/me/profile", get(handle_get_client_profile))
         .route("/api/v1/me/location/reverse", post(handle_reverse_location))
         .route("/api/v1/me/location/search", post(handle_search_locations))
+        .route("/api/v1/me/barbers/search", post(handle_search_barbers))
         .route_layer(middleware::from_fn_with_state(
             app_state.clone(),
             require_auth,
         ))
         .with_state(app_state)
+    #[tokio::test]
+    async fn barber_search_route_rejects_unauthenticated_requests() {
+        let response = create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/me/barbers/search")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"latitude":36.75,"longitude":3.05,"radius_km":5}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
+
 }
 
 #[cfg(test)]
@@ -172,7 +195,7 @@ mod tests {
             Arc::clone(&style_photo_catalog),
         ));
         let avatar_asset_cleanup = Arc::new(AvatarAssetCleanupService::new(
-            db_pool,
+            db_pool.clone(),
             avatar_cleanup_outbox,
             cloudinary,
         ));
@@ -184,6 +207,7 @@ mod tests {
             verification_recovery,
             avatar_asset_cleanup,
             location_resolution: Arc::new(crate::application::services::location_resolution::LocationResolutionService::new(None)),
+            barber_discovery: Arc::new(crate::application::services::barber_discovery::BarberDiscoveryService::new(Arc::new(crate::infrastructure::persistence::pg_barber_discovery_repository::PgBarberDiscoveryRepository::new(db_pool.clone())))),
             redis_pool,
             config: Config {
                 jwt_secret: "test-secret".to_string(),
