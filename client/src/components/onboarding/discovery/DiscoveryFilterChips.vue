@@ -5,21 +5,11 @@
   >
     <button
       type="button"
-      :class="chipClass(searchRadiusKm !== 10)"
-      :aria-pressed="searchRadiusKm !== 10"
+      :class="chipClass(searchRadiusKm !== 5)"
+      :aria-pressed="searchRadiusKm !== 5"
       @click="emit('open-filter', 'distance')"
     >
       {{ searchRadiusKm }} km <span aria-hidden="true">⌄</span>
-    </button>
-
-    <button
-      type="button"
-      :class="chipClass(minRating > 0)"
-      :aria-pressed="minRating > 0"
-      @click="emit('open-filter', 'rating')"
-    >
-      {{ minRating ? `${minRating.toFixed(1)}+ rating` : 'Rating' }}
-      <span aria-hidden="true">⌄</span>
     </button>
 
     <button
@@ -30,15 +20,6 @@
     >
       Services<span v-if="selectedServicesCount"> · {{ selectedServicesCount }}</span>
       <span aria-hidden="true">⌄</span>
-    </button>
-
-    <button
-      type="button"
-      :class="chipClass(availableOnly)"
-      :aria-pressed="availableOnly"
-      @click="emit('open-filter', 'availability')"
-    >
-      Available <span aria-hidden="true">⌄</span>
     </button>
 
     <button
@@ -60,13 +41,11 @@
 <script setup lang="ts">
 import type { FilterSheetName, SearchRadiusKm } from '@/types/discovery'
 
-withDefaults(defineProps<{
+defineProps<{
   searchRadiusKm: SearchRadiusKm
-  minRating: number
   selectedServicesCount: number
-  availableOnly: boolean
   activeFilterCount: number
-}>(), {})
+}>()
 
 const emit = defineEmits<{
   (event: 'open-filter', sheet: FilterSheetName): void
