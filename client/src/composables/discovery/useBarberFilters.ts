@@ -1,16 +1,15 @@
 import { computed, ref, type Ref } from 'vue'
-import { useOnboardingStore } from '@/stores/onboarding.store'
 import type { NearbyBarber } from '@/transport/barber-discovery.contracts'
 import type { FilterSheet, FilterSheetName, SearchRadiusKm } from '@/types/discovery'
 
 export function useBarberFilters(barbers: Readonly<Ref<NearbyBarber[]>>) {
-  const onboardingStore = useOnboardingStore()
+  const searchRadiusKm = ref<SearchRadiusKm>(5)
 
   const activeSheet = ref<FilterSheet>(null)
   const selectedServices = ref<string[]>([])
 
   // Draft changes are only reflected in results after the user applies them.
-  const draftRadius = ref<SearchRadiusKm>(onboardingStore.searchRadiusKm)
+  const draftRadius = ref<SearchRadiusKm>(searchRadiusKm.value)
   const draftServices = ref<string[]>([])
 
   // Service choices are derived from actual profiles. No static catalog or
@@ -28,7 +27,7 @@ export function useBarberFilters(barbers: Readonly<Ref<NearbyBarber[]>>) {
 
   const activeFilterCount = computed(() => {
     let count = 0
-    if (onboardingStore.searchRadiusKm !== 5) count++
+    if (searchRadiusKm.value !== 5) count++
     if (selectedServices.value.length > 0) count++
     return count
   })
@@ -51,7 +50,7 @@ export function useBarberFilters(barbers: Readonly<Ref<NearbyBarber[]>>) {
   })
 
   function openFilter(sheet: FilterSheetName) {
-    draftRadius.value = onboardingStore.searchRadiusKm
+    draftRadius.value = searchRadiusKm.value
     draftServices.value = [...selectedServices.value]
     activeSheet.value = sheet
   }
@@ -67,13 +66,13 @@ export function useBarberFilters(barbers: Readonly<Ref<NearbyBarber[]>>) {
   }
 
   function applyFilters() {
-    onboardingStore.setSearchRadius(draftRadius.value)
+    searchRadiusKm.value = draftRadius.value
     selectedServices.value = [...draftServices.value]
     closeFilter()
   }
 
   function resetFilters() {
-    onboardingStore.setSearchRadius(5)
+    searchRadiusKm.value = 5
     selectedServices.value = []
     draftRadius.value = 5
     draftServices.value = []
@@ -81,6 +80,7 @@ export function useBarberFilters(barbers: Readonly<Ref<NearbyBarber[]>>) {
   }
 
   return {
+    searchRadiusKm,
     activeSheet,
     activeSheetTitle,
     activeFilterCount,
