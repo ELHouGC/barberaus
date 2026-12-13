@@ -2,7 +2,7 @@
 
 A cross-platform grooming-discovery app: clients build a profile around the haircut they want, then use it to find barbers. Rust API, Vue 3 client, Tauri 2 shell for desktop and mobile.
 
-> **Status: early-stage.** Authentication, email verification, sessions, and avatar upload work end to end. Barber discovery is illustrative UI only, and booking is not built. See [Current status](#current-status) for the exact state of each capability.
+> **Status: early-stage.** Authentication, email verification, sessions, and avatar upload are integrated. The current feature branch connects onboarding to a PostGIS barber-radius search, but the database still needs genuine barber profiles/branch data and local verification before this can be called operational. Booking is not built. See [Current status](#current-status) for the exact state of each capability.
 
 ## Contents
 
@@ -48,11 +48,11 @@ Clients usually explain a haircut with words or reference photos, then search se
 | Client profile and avatar | Partial | An authenticated client can upload an avatar and save its URL and crop metadata. Profile creation and event persistence exist. The client does not yet load saved profile data or sync its other onboarding answers. |
 | Haircut-style preferences | Backend only | The server exposes a catalog and a preferences endpoint. The UI uses a local catalog and keeps selections in client state. |
 | Mobile media and location | Partial | Tauri camera and gallery plugins feed the avatar workflow. Mobile geolocation reads coordinates, and a custom plugin opens platform settings. Location is not persisted or used in server search. |
-| Barber discovery | Illustrative UI | Cards, ratings, distances, availability, filters, and follow toggles use local demo data. The screen labels the results as illustrative. |
-| Live search and follow persistence | Not connected | No barber-list route is registered, and the follow handler is not mounted in the router. |
+| Barber discovery | API-connected on the current feature branch | Confirmed transient client coordinates and radius are sent to an authenticated PostGIS query. Static demo data is removed. The result list remains empty until real barber profiles and branch locations are manually provisioned. |
+| Follow persistence | Deferred | Follow/unfollow controls are not shown because durable behavior is not yet connected to canonical directory profile identities. |
 | Booking, appointments, shop management | Deferred | Some domain and membership scaffolding exists. No user workflow is connected. |
 
-A working discovery screen is not evidence of live search: it filters local sample data.
+Discovery queries only listed barber profiles whose stored branch points fall within the selected radius. Client coordinates are request-scoped and are not saved to the client profile.
 
 ## Architecture
 
@@ -70,7 +70,8 @@ flowchart LR
    A -->|production verification email| E[Resend]
    A -.->|development verification email| D[Console output]
    V -->|camera, gallery, mobile location| N[Tauri native plugins]
-   V -.->|illustrative barber list and local filters| M[Local demo data]
+   V -->|confirmed point and radius| A
+   A -->|PostGIS ST_DWithin query| P
 ```
 
 The API is layered: HTTP handlers call application services, which coordinate domain commands and persistence or provider adapters. CQRS event streams and JSONB read views share PostgreSQL. Redis holds refresh-session metadata and access-token blacklist entries.
@@ -119,7 +120,7 @@ sequenceDiagram
 | Desktop and mobile shell | Tauri 2 with dialog, filesystem, HTTP, camera, and geolocation plugins |
 | External services | Cloudinary (signed uploads), Resend (production email) |
 
-Nominatim is included in the root Docker Compose stack and is configured to import the Algeria OpenStreetMap dataset. Its HTTP API is exposed at `http://localhost:8081`. The Barberaus API does not currently call Nominatim, and location is not yet persisted or used in server-side discovery.
+Nominatim is included in the root Docker Compose stack and is configured to import the Algeria OpenStreetMap dataset. Its HTTP API is exposed at `http://localhost:8081` and is used by the Barberaus API for authenticated reverse and text-based place resolution. The selected client point is transient; the current feature branch sends it to the PostGIS barber search endpoint without persisting it.
 
 ## Repository structure
 
@@ -139,7 +140,7 @@ Nominatim is included in the root Docker Compose stack and is configured to impo
 │   │   │   └── onboarding/
 │   │   ├── composables/
 │   │   │   └── discovery/
-│   │   ├── data/                       # Local catalogs and illustrative discovery data
+│   │   ├── data/                       # Static reference catalogs
 │   │   ├── i18n/
 │   │   │   └── locales/
 │   │   ├── router/
