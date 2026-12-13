@@ -13,6 +13,7 @@ use crate::{
             style_photo_catalog::StylePhotoCatalogService,
             verification_recovery::VerificationRecoveryService,
             location_resolution::LocationResolutionService,
+            barber_discovery::BarberDiscoveryService,
         },
         ports::{
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
@@ -32,6 +33,7 @@ use crate::{
             pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
             pg_email_verification_repository::PostgresEmailVerificationRepo,
             pg_style_photo_catalog_repository::PostgresStylePhotoCatalogRepository,
+            pg_barber_discovery_repository::PgBarberDiscoveryRepository,
             pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
         },
     },
@@ -45,6 +47,7 @@ pub struct AppState {
     pub verification_recovery: Arc<VerificationRecoveryService>,
     pub avatar_asset_cleanup: Arc<AvatarAssetCleanupService>,
     pub location_resolution: Arc<LocationResolutionService>,
+    pub barber_discovery: Arc<BarberDiscoveryService>,
     pub redis_pool: RedisPool,
     pub config: Config,
 }
@@ -111,7 +114,7 @@ impl AppState {
         // Both public catalog reads and protected style preference writes use
         // this same repository-backed application service.
         let style_catalog_repository: Arc<dyn StylePhotoCatalogRepository> =
-            Arc::new(PostgresStylePhotoCatalogRepository::new(db_pool));
+            Arc::new(PostgresStylePhotoCatalogRepository::new(db_pool.clone()));
         let style_photo_catalog =
             Arc::new(StylePhotoCatalogService::new(style_catalog_repository));
 
@@ -126,6 +129,9 @@ impl AppState {
             });
         let location_resolution =
             Arc::new(LocationResolutionService::new(location_resolver));
+
+        let barber_discovery_repository = Arc::new(PgBarberDiscoveryRepository::new(db_pool.clone()));
+        let barber_discovery = Arc::new(BarberDiscoveryService::new(barber_discovery_repository));
 
         let client_profile_app = Arc::new(ClientProfileApp::new(
             client_profile_cqrs_framework,
@@ -142,6 +148,7 @@ impl AppState {
             verification_recovery,
             avatar_asset_cleanup,
             location_resolution,
+            barber_discovery,
             redis_pool,
             config,
         }
