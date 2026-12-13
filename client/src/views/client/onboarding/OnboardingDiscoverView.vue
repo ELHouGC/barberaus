@@ -234,6 +234,7 @@ const selectedBarber = ref<NearbyBarber | null>(null)
 let waitingForSettingsReturn = false
 
 const {
+  searchRadiusKm,
   activeSheet,
   activeSheetTitle,
   activeFilterCount,
