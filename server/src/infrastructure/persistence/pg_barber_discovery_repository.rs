@@ -35,18 +35,18 @@ impl BarberDiscoveryRepository for PgBarberDiscoveryRepository {
             r#"
             SELECT
                 profile_view.view_id::uuid AS barber_id,
-                profile_data->>'display_name' AS display_name,
-                profile_data->>'business_name' AS business_name,
-                profile_data->>'image_url' AS profile_image_url,
-                profile_data->>'image_alt' AS profile_image_alt,
+                unified_profile.profile_data->>'display_name' AS display_name,
+                unified_profile.profile_data->>'business_name' AS business_name,
+                unified_profile.profile_data->>'image_url' AS profile_image_url,
+                unified_profile.profile_data->>'image_alt' AS profile_image_alt,
                 ARRAY(
                     SELECT jsonb_array_elements_text(
-                        COALESCE(profile_data->'specialties', '[]'::jsonb)
+                        COALESCE(unified_profile.profile_data->'specialties', '[]'::jsonb)
                     )
                 ) AS specialties,
                 COALESCE(followers.follower_count, 0) AS follower_count,
-                NULLIF(profile_data->>'rating', '')::double precision AS rating,
-                NULLIF(profile_data->>'available', '')::boolean AS available,
+                NULLIF(unified_profile.profile_data->>'rating', '')::double precision AS rating,
+                NULLIF(unified_profile.profile_data->>'available', '')::boolean AS available,
                 nearest.location_name,
                 nearest.location_address,
                 nearest.distance_meters / 1000.0 AS distance_km
@@ -57,7 +57,7 @@ impl BarberDiscoveryRepository for PgBarberDiscoveryRepository {
             LEFT JOIN LATERAL (
                 SELECT COUNT(*)::integer AS follower_count
                 FROM user_views AS client_view
-                WHERE client_view.payload #> '{client_profile,followed_barber_ids}'
+                WHERE (client_view.payload->'client_profile'->'followed_barber_ids')
                       ? profile_view.view_id
             ) AS followers ON TRUE
             CROSS JOIN LATERAL (
@@ -80,8 +80,8 @@ impl BarberDiscoveryRepository for PgBarberDiscoveryRepository {
                 ORDER BY distance_meters ASC, location.location_id
                 LIMIT 1
             ) AS nearest
-            WHERE profile_data->>'is_initialized' = 'true'
-              AND profile_data->>'is_listed' = 'true'
+            WHERE unified_profile.profile_data->>'is_initialized' = 'true'
+              AND unified_profile.profile_data->>'is_listed' = 'true'
             ORDER BY nearest.distance_meters ASC, display_name ASC
             LIMIT 100
             "#,
