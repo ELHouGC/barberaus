@@ -96,8 +96,17 @@ UPDATE barber_profiles SET is_listed = FALSE WHERE barber_id = '<barber-uuid>';
 UPDATE barber_profiles SET is_listed = TRUE WHERE barber_id = '<barber-uuid>';
 
 -- Remove a directory profile and its location assignments.
--- The locations rows are then deleted by their FK cascade.
+-- The FK cascades to assignments, not to locations. Clean orphaned location
+-- rows explicitly; shared locations referenced by another barber are kept.
+BEGIN;
 DELETE FROM barber_profiles WHERE barber_id = '<barber-uuid>';
+DELETE FROM locations AS location
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM barber_location_assignments AS assignment
+    WHERE assignment.location_id = location.location_id
+);
+COMMIT;
 ~~~
 
 The optional barber_profiles.user_id is reserved for a future verified account claim. Do not create fake user_credentials rows just to publish a barber.
