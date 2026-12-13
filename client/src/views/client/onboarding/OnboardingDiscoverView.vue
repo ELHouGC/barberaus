@@ -109,7 +109,11 @@
               v-for="barber in filteredBarbers"
               :key="barber.barber_id"
               :barber="barber"
+              :is-following="onboardingStore.followedBarberIds.includes(barber.barber_id)"
+              :follow-pending="followPendingBarberId === barber.barber_id"
+              :follow-error="followErrorBarberId === barber.barber_id ? followActionError : null"
               @open-profile="openBarberProfile"
+              @toggle-follow="toggleBarberFollow"
             />
           </div>
 
@@ -141,8 +145,8 @@
         :barber="selectedBarber"
         :is-following="onboardingStore.followedBarberIds.includes(selectedBarber.barber_id)"
         :follow-pending="followPendingBarberId === selectedBarber.barber_id"
-        :follow-error="followActionError"
-        @toggle-follow="toggleBarberFollow"
+        :follow-error="followErrorBarberId === selectedBarber.barber_id ? followActionError : null"
+        @toggle-follow="toggleSelectedBarberFollow"
         @close="closeBarberProfile"
       />
 
@@ -239,6 +243,7 @@ const isOpeningLocationSettings = ref(false)
 const locationSettingsError = ref<string | null>(null)
 const selectedBarber = ref<NearbyBarber | null>(null)
 const followPendingBarberId = ref<string | null>(null)
+const followErrorBarberId = ref<string | null>(null)
 const followActionError = ref<string | null>(null)
 let waitingForSettingsReturn = false
 
@@ -588,16 +593,21 @@ async function loadNearbyBarbers() {
 }
 
 function openBarberProfile(barber: NearbyBarber) {
+  followErrorBarberId.value = null
   followActionError.value = null
   selectedBarber.value = barber
 }
 
-async function toggleBarberFollow() {
-  const barber = selectedBarber.value
-  if (!barber || followPendingBarberId.value !== null) return
+function toggleSelectedBarberFollow() {
+  if (selectedBarber.value) void toggleBarberFollow(selectedBarber.value)
+}
+
+async function toggleBarberFollow(barber: NearbyBarber) {
+  if (followPendingBarberId.value !== null) return
 
   const wasFollowing = onboardingStore.followedBarberIds.includes(barber.barber_id)
   followPendingBarberId.value = barber.barber_id
+  followErrorBarberId.value = barber.barber_id
   followActionError.value = null
 
   try {
@@ -614,6 +624,8 @@ async function toggleBarberFollow() {
       ? onboardingStore.followedBarberIds.filter(id => id !== barber.barber_id)
       : [...onboardingStore.followedBarberIds, barber.barber_id]
     clientProfileStore.setFollowedBarberIds(nextIds)
+    followErrorBarberId.value = null
+    followActionError.value = null
 
     const followerDelta = wasFollowing ? -1 : 1
     const updatedBarber: NearbyBarber = {
@@ -623,9 +635,12 @@ async function toggleBarberFollow() {
     nearbyBarbers.value = nearbyBarbers.value.map(item =>
       item.barber_id === barber.barber_id ? updatedBarber : item,
     )
-    selectedBarber.value = updatedBarber
+    if (selectedBarber.value?.barber_id === barber.barber_id) {
+      selectedBarber.value = updatedBarber
+    }
   } catch (error) {
     console.error('[onboarding] Follow action failed:', error)
+    followErrorBarberId.value = barber.barber_id
     followActionError.value = 'Could not update your followed barbers. Please try again.'
   } finally {
     followPendingBarberId.value = null

@@ -41,10 +41,30 @@
         <span>{{ barber.distance_km.toFixed(1) }} km away</span>
       </p>
 
+      <div class="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-tx-muted">
+        <span>{{ barber.rating === null ? 'No rating yet' : '★ ' + barber.rating.toFixed(1) }}</span>
+        <span>· {{ barber.follower_count }} followers</span>
+        <span>· {{ barber.available === null ? 'Availability unknown' : barber.available ? 'Available' : 'Unavailable' }}</span>
+      </div>
+
       <p v-if="barber.specialties.length" class="mt-1.5 line-clamp-2 text-[11px] text-tx-muted">
         {{ barber.specialties.join(' · ') }}
       </p>
       <p v-else class="mt-1.5 text-[11px] text-tx-muted">Specialties not provided</p>
+
+      <button
+        type="button"
+        class="mt-3 flex h-9 w-full items-center justify-center rounded-lg border text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60"
+        :class="isFollowing ? 'border-brand bg-brand/10 text-brand' : 'border-[#3F3F46] text-tx-secondary hover:bg-[#27272A]'"
+        :aria-pressed="isFollowing"
+        :disabled="followPending"
+        @click="emit('toggle-follow', barber)"
+      >
+        {{ followPending ? 'Saving…' : isFollowing ? 'Following · Unfollow' : 'Follow' }}
+      </button>
+      <p v-if="followError" class="mt-1 text-[10px] text-red-400" role="alert">
+        {{ followError }}
+      </p>
     </div>
   </article>
 </template>
@@ -54,9 +74,13 @@ import type { NearbyBarber } from '@/transport/barber-discovery.contracts'
 
 defineProps<{
   barber: NearbyBarber
+  isFollowing: boolean
+  followPending: boolean
+  followError: string | null
 }>()
 
 const emit = defineEmits<{
   (event: 'open-profile', barber: NearbyBarber): void
+  (event: 'toggle-follow', barber: NearbyBarber): void
 }>()
 </script>
