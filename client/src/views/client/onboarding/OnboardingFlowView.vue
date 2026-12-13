@@ -20,10 +20,6 @@ const onboardingStore = useOnboardingStore()
 const route = useRoute()
 const router = useRouter()
 
-const emit = defineEmits<{
-  (event: 'complete'): void
-}>()
-
 const stepListeners = computed(() => {
   const currentRouteName = route.name?.toString()
 
@@ -72,7 +68,7 @@ async function handleNext(): Promise<void> {
   const currentRouteName = route.name?.toString()
 
   if (currentRouteName === 'onboarding-location') {
-    emit('complete')
+    await router.replace({ name: 'clientfeed' })
     return
   }
 

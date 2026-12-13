@@ -29,7 +29,7 @@ The Vue 3 application for Barberaus, hosted in a Tauri 2 shell for desktop and m
 | Location | Integrated, transient | GPS reverse lookup and manual Nominatim place search require explicit confirmation. The selected point is held only in the active discovery view and is not persisted to the client profile. |
 | Barber discovery | API-connected on Draft PR #17 | Confirmed point/radius are sent to PostGIS; profile data is read from the unified view. Real results require verified profile/branch provisioning. Radius filtering is server-side; specialties use returned profile data. |
 | Follow/unfollow | Integrated on Draft PR #17; local verification pending | Cards and profile sheet call durable follow/unfollow endpoints and restore followed IDs from the client profile projection. Unfollow is idempotent. |
-| Onboarding completion | Continue wiring implemented on Draft PR #17; E2E pending | The final location step now reaches the parent flow completion handler rather than an unregistered route. |
+| Onboarding completion | Final navigation implemented on Draft PR #17; E2E pending | The final location step now replaces onboarding with the authenticated `clientfeed` route. |
 | Localization | Done | English and French. |
 
 ## Quick start
