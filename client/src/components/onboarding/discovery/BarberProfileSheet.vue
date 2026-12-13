@@ -50,6 +50,30 @@
           {{ barber.location_address }}
         </p>
 
+        <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-tx-secondary">
+          <span>{{ barber.rating === null ? 'Rating not yet available' : '★ ' + barber.rating.toFixed(1) + ' rating' }}</span>
+          <span>{{ barber.follower_count }} followers</span>
+          <span>
+            {{ barber.available === null
+              ? 'Availability not provided'
+              : barber.available
+                ? 'Available now'
+                : 'Not currently available' }}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          class="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-brand px-4 text-sm font-bold text-app-bg transition disabled:cursor-not-allowed disabled:opacity-60"
+          :disabled="followPending"
+          @click="emit('toggle-follow')"
+        >
+          {{ followPending ? 'Saving…' : isFollowing ? 'Following · Unfollow' : 'Follow barber' }}
+        </button>
+        <p v-if="followError" class="mt-2 text-xs text-red-400" role="alert">
+          {{ followError }}
+        </p>
+
         <div v-if="barber.specialties.length" class="mt-5">
           <h3 class="text-sm font-bold text-tx-primary">Services and specialties</h3>
           <div class="mt-3 flex flex-wrap gap-2">
@@ -62,6 +86,7 @@
             </span>
           </div>
         </div>
+        <p v-else class="mt-5 text-xs text-tx-muted">Specialties not provided.</p>
       </div>
     </section>
   </div>
@@ -72,9 +97,13 @@ import type { NearbyBarber } from '@/transport/barber-discovery.contracts'
 
 defineProps<{
   barber: NearbyBarber
+  isFollowing: boolean
+  followPending: boolean
+  followError: string | null
 }>()
 
 const emit = defineEmits<{
   (event: 'close'): void
+  (event: 'toggle-follow'): void
 }>()
 </script>
