@@ -40,27 +40,6 @@ pub fn create_router(app_state: AppState) -> Router {
             require_auth,
         ))
         .with_state(app_state)
-    #[tokio::test]
-    async fn barber_search_route_rejects_unauthenticated_requests() {
-        let response = create_router(test_state())
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v1/me/barbers/search")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"latitude":36.75,"longitude":3.05,"radius_km":5}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        assert_eq!(
-            response.headers()["content-type"],
-            "application/problem+json"
-        );
-    }
-
 }
 
 #[cfg(test)]
@@ -367,4 +346,25 @@ mod tests {
             "application/problem+json"
         );
     }
+    #[tokio::test]
+    async fn barber_search_route_rejects_unauthenticated_requests() {
+        let response = create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/me/barbers/search")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"latitude":36.75,"longitude":3.05,"radius_km":5}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
+
 }
