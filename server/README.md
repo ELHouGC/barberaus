@@ -1,8 +1,8 @@
 # Barberaus Server
 
-The Rust API behind Barberaus. It handles account registration, password authentication, email verification, Redis-backed sessions, client avatar metadata, and haircut-style preferences.
+The Rust API behind Barberaus. It handles account registration, password authentication, email verification, Redis-backed sessions, client avatar metadata, haircut-style preferences, Nominatim place resolution, and (on the current feature branch) PostGIS-based nearby barber search.
 
-**Not implemented yet:** barber search, follow endpoints, booking, and shop management. The discovery screen in the client uses local demo data, not this API. See [Known limitations](#known-limitations) for implementation gaps that matter before any production use.
+**Still deferred:** durable follow/unfollow endpoints, booking, and shop management. The nearby-barber API only returns real manually provisioned profiles; do not expect results until the database is populated. The active implementation branch is `feat/postgis-barber-discovery` and requires local migration/build/query verification before merge.
 
 ## Contents
 
@@ -40,7 +40,7 @@ The Rust API behind Barberaus. It handles account registration, password authent
 
 The API binds to `0.0.0.0:8080`. `/health` only reports that the process is up. It does not check PostgreSQL or Redis.
 
-The Compose stack exposes the Nominatim HTTP API at `http://localhost:8081`, so it does not conflict with the API's port 8080. Nominatim is not needed for any current API workflow.
+The Compose stack exposes the Nominatim HTTP API at `http://localhost:8081`, so it does not conflict with the API's port 8080. The location reverse and text-search endpoints call this configured service. The current imported dataset is Algeria-only.
 
 ## Configuration
 
@@ -162,8 +162,9 @@ The three routes marked "Bearer" use the `require_auth` middleware.
 | `POST /client/avatar` | Bearer | Body: `avatar_url`, `crop_coordinates` (`x`, `y`, `width`, `height`). Validates the URL against the configured Cloudinary host, cloud, and the user's folder, and checks for positive crop dimensions. Then records an avatar-update command. |
 | `PUT /me/style-preferences` | Bearer | Body: `selected_style_photo_ids` (array). Resolves catalog IDs to normalized style tags. Rejects missing, duplicate, or unknown IDs. Returns the selected tags. An empty array is accepted. |
 | `GET /style-photos?category={gents,ladies,all}` | Public | Returns six catalog entries for the category. `category` is required. Missing, duplicated, or unsupported values produce validation errors. |
+| `POST /me/barbers/search` | Bearer | Body: `latitude`, `longitude`, and `radius_km` (3, 5, 10, or 25). Returns listed barber profiles with at least one branch inside the radius, the nearest matching branch, and a PostGIS-computed distance. Client coordinates are not persisted. This route is part of the current feature branch. |
 
-There is no follow endpoint and no barber-search endpoint.
+There is no follow/unfollow endpoint.
 
 ### Examples
 
@@ -278,7 +279,7 @@ Account activation updates `email_verifications` and `user_credentials` in one t
 
 **Email.** Development uses `ConsoleEmailSender`, which prints the message to server output. Production uses `ResendEmailSender` with `RESEND_API_KEY`. Only plain-text verification emails are sent.
 
-**Location.** A Nominatim Compose definition and a PostGIS schema exist. No Rust geocoding adapter, location endpoint, or link from client coordinates to discovery is implemented.
+**Location and barber discovery.** The API resolves GPS and selected place suggestions through the configured Nominatim adapter. The current feature branch adds a protected barber-search endpoint that uses `ST_DWithin` on the existing PostGIS `GEOGRAPHY(POINT, 4326)` column. `barber_profiles` holds public directory fields and `barber_location_assignments` associates a profile with one or more stored branch locations. The client search point is supplied per request and is not stored. Manual profile/branch provisioning is documented in [barber-discovery-provisioning.md](../docs/operations/barber-discovery-provisioning.md).
 
 ## Testing
 
@@ -314,5 +315,5 @@ These are implementation gaps, mostly from development-stage choices. They are n
 | Validation | Server-side email and password rules are weaker than the client's. | Enforce the same rules in `SignupRequest::validate`. |
 | Logout response | Returns a plain JSON string, not the standard success envelope. | Return the envelope. |
 | Health check | `/health` does not check PostgreSQL or Redis. | Add a readiness endpoint. |
-| Schema | The unused `refresh_tokens` table and unused location tables can mislead readers. | Remove or mark as planned. |
+| Schema | The unused `refresh_tokens` table remains; the PostGIS locations and barber-assignment tables are now used by the current barber-discovery branch. | Remove or mark the unused token table separately; keep PostGIS schema for discovery. |
 | Migrations | Applied manually. | Add a migration runner. |
