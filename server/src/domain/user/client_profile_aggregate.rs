@@ -50,6 +50,10 @@ pub enum ClientProfileCommand {
     FollowBarber {
         barber_id: Uuid,
     },
+    /// Removes an existing follow. Repeating the command is intentionally a no-op.
+    UnfollowBarber {
+        barber_id: Uuid,
+    },
 }
 
 // -----------------------------------------------------------------------------
@@ -191,6 +195,25 @@ impl Aggregate for ClientProfileAggregate {
                 )
                 .await;
             }
+            ClientProfileCommand::UnfollowBarber { barber_id } => {
+                if !self.is_initialized {
+                    return Err(ClientDomainError::ProfileNotInitialized);
+                }
+                let client_id = self.client_id.ok_or(ClientDomainError::InvalidState)?;
+
+                // DELETE semantics are retry-safe: once absent, the desired state already holds.
+                if self.followed_barber_ids.contains(&barber_id) {
+                    sink.write(
+                        ClientProfileEvent::BarberUnfollowed {
+                            client_id,
+                            barber_id,
+                            unfollowed_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
+            }
         }
 
         Ok(())
@@ -229,6 +252,9 @@ impl Aggregate for ClientProfileAggregate {
                     self.followed_barber_ids.push(barber_id);
                 }
             }
+            ClientProfileEvent::BarberUnfollowed { barber_id, .. } => {
+                self.followed_barber_ids.retain(|followed_id| *followed_id != barber_id);
+            }
         }
     }
 }
@@ -248,6 +274,7 @@ impl DomainEvent for ClientProfileEvent {
                 "StylePreferencesUpdated".to_string()
             }
             ClientProfileEvent::BarberFollowed { .. } => "BarberFollowed".to_string(),
+            ClientProfileEvent::BarberUnfollowed { .. } => "BarberUnfollowed".to_string(),
         }
     }
 
@@ -258,6 +285,7 @@ impl DomainEvent for ClientProfileEvent {
             ClientProfileEvent::AvatarRemoved { .. } => "1.0".to_string(),
             ClientProfileEvent::StylePreferencesUpdated { .. } => "1.0".to_string(),
             ClientProfileEvent::BarberFollowed { .. } => "1.0".to_string(),
+            ClientProfileEvent::BarberUnfollowed { .. } => "1.0".to_string(),
         }
     }
 }
@@ -558,4 +586,44 @@ mod tests {
             ["fade", "textured", "curly"]
         );
     }
+
+    #[tokio::test]
+    async fn unfollow_is_persisted_and_retries_are_idempotent() {
+        let client_id = Uuid::new_v4();
+        let barber_id = Uuid::new_v4();
+        let aggregate_id = client_id.to_string();
+        let store = MemStore::<ClientProfileAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::InitializeProfile { client_id },
+        ).await.unwrap();
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::FollowBarber { barber_id },
+        ).await.unwrap();
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::UnfollowBarber { barber_id },
+        ).await.unwrap();
+        cqrs.execute(
+            &aggregate_id,
+            ClientProfileCommand::UnfollowBarber { barber_id },
+        ).await.unwrap();
+
+        let events = store.load_events(&aggregate_id).await.unwrap();
+        assert_eq!(events.len(), 3);
+        assert!(matches!(
+            &events[2].payload,
+            ClientProfileEvent::BarberUnfollowed {
+                client_id: event_client_id,
+                barber_id: event_barber_id,
+                ..
+            } if *event_client_id == client_id && *event_barber_id == barber_id
+        ));
+        let aggregate = store.load_aggregate(&aggregate_id).await.unwrap();
+        assert!(aggregate.aggregate.followed_barber_ids.is_empty());
+    }
+
 }
