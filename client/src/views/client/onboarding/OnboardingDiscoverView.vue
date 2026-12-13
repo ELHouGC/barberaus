@@ -275,6 +275,8 @@ async function detectLocation() {
   const requestId = ++locationRequestId
   clearLocationSearchState()
   clearConfirmedLocation()
+  locationMessage.value = null
+  manualAreaLabel.value = ''
   suggestedLocation.value = null
   pendingCoordinates.value = null
   locationStatus.value = 'requesting'
