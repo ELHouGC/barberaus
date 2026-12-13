@@ -4,7 +4,7 @@
 **Repository:** `ELHouGC/barberaus`  
 **Base branch:** `main` at `aa9cafe660edefcc1f25e699b0d7e03f65a29bf9`  
 **Working branch:** `feat/postgis-barber-discovery`  
-**Current head when this handoff was written:** `eb9a8852415b9592db96272e215fd146d05d6d34`  
+**Implementation head covered by this handoff (before the documentation-only commit):** `eb9a8852415b9592db96272e215fd146d05d6d34`  
 **Pull request:** [#17 — Implement unified barber discovery and persisted follows](https://github.com/ELHouGC/barberaus/pull/17), open, draft, not merged  
 **Immediate objective:** Verify the client discovery/onboarding slice before starting the Become a Barber workflow.
 
