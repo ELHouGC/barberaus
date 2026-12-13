@@ -29,7 +29,7 @@
           </p>
           <div class="grid grid-cols-4 gap-2">
             <button
-              v-for="radius in [3, 5, 10, 25] as const"
+              v-for="radius in searchRadii"
               :key="radius"
               type="button"
               class="rounded-xl border py-3 text-sm font-bold transition"
@@ -82,6 +82,8 @@
 
 <script setup lang="ts">
 import type { FilterSheet, SearchRadiusKm } from '@/types/discovery'
+
+const searchRadii: SearchRadiusKm[] = [3, 5, 10, 25]
 
 const props = defineProps<{
   activeSheet: Exclude<FilterSheet, null>
