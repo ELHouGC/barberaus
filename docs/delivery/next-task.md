@@ -4,7 +4,7 @@
 **Repository:** `ELHouGC/barberaus`  
 **Main baseline:** `85ab4c3100ca41606557a15cbd3efed1f2bfa345`  
 **Next product mission:** Become a Barber  
-**Current implementation slice:** B1 — separate barber-profile ownership from the active session workspace.
+**Current implementation slice:** B1 — separate barber-profile ownership from the active session workspace. Initial barber onboarding creates a minimal profile; profile completion and work arrangements are configured progressively afterward.
 
 ## Current GitHub state
 
@@ -20,9 +20,10 @@ The user supplied a successful discovery-baseline run with 86 server tests and a
 1. Every account starts in the client experience.
 2. Becoming a barber adds a capability to the same account; it must not create a second account or remove client functionality.
 3. A client who already owns a barber profile sees “Switch to Barber Profile”; a client without one sees “Become a Barber”.
-4. A completed barber profile is published immediately upon explicit submission in this early product phase. Public publication does not imply identity/credential verification.
-5. A barber can join multiple barbershops and can also offer home visits. These arrangements can be combined.
-6. Replace the generic “Work locations” UX with “How do you work?”: shop-based work, home visits, or both. A mobile-only barber does not need a shop.
+4. Initial onboarding creates and publishes a minimal barber profile after explicit submission. Work arrangements are not part of initial onboarding. Publication does not imply identity/credential verification.
+5. A barber can join multiple barbershops and can also offer home visits. These arrangements can be combined and are configured after initial onboarding.
+6. Initial onboarding stays short: basic public identity, specialties, review and create. Do not ask for work mode, shop affiliation, branch, mobile coverage, services or schedule in that flow.
+7. After profile creation, show a freelance-marketplace-style completion percentage and actionable checklist. The score is advisory; explicit readiness rules determine discoverability and future bookability.
 7. Shop work requires an authorized membership and explicit assignment to the branch(es) where the barber actually works. Membership does not imply work at every branch.
 8. Creating a new shop includes adding its first exact physical branch location through a map picker; additional branches use the same flow.
 9. Home-visit coverage is selected using towns/communes. The customer's precise destination is collected later for an appointment, not stored as the barber's public address.
@@ -70,7 +71,7 @@ Recommended rules:
 - Switching back to the client workspace works without altering either profile.
 - Refresh rotation preserves the active workspace; existing client-profile routes and discovery continue to work.
 
-## B2 — Barbershop, branch and mobile coverage domain
+## B2 — Barbershop, branch, mobile coverage and profile-completion domain
 
 After B1:
 
@@ -78,10 +79,12 @@ After B1:
 - Define mobile service-area persistence using stable commune/town identifiers. Select the authoritative administrative-area dataset and import/update strategy.
 - Decide the V1 join authorization mechanism. A selected public shop must not create membership without authorization.
 - Define shop creation ownership and branch-management permissions.
-- Model shop-based work and home visits as combinable arrangements, not one exclusive employment/work-mode value.
+- Model shop-based work and home visits as combinable arrangements, configured after initial barber-profile creation.
 - Integrate shop branches with existing PostGIS `locations`; do not add an unrelated parallel location system.
-- Define how each shop's first branch and subsequent branches receive exact, explicitly confirmed map coordinates.
+- Define exact, explicitly confirmed map coordinates for each shop branch.
 - Keep the customer's appointment destination separate from the barber's public branch locations and mobile coverage.
+- Define profile-completion checklist and score version only after the V1 profile-field inventory.
+- Define discoverability readiness independently from the percentage. A profile requires at least one valid assigned shop branch or mobile service area to enter local discovery.
 
 ### Design decisions already confirmed
 
@@ -89,45 +92,41 @@ After B1:
 - Shop work and home visits can be offered together.
 - Home-visit coverage is selected by towns/communes.
 - A barber can onboard with mobile coverage only, without shop affiliation.
+- Work arrangements are excluded from initial onboarding and configured progressively after profile creation.
+- Profile completion percentage is a guidance metric; readiness is enforced by explicit business rules.
 
-Still open: join authorization, shop roles/permissions, administrative-area dataset, tile provider, and whether a newly created shop has a separate public listing/lifecycle.
+Still open: join authorization, shop roles/permissions, administrative-area dataset, completion checklist/weights, tile provider, and whether a newly created shop has a separate public listing/lifecycle.
 
-## B3 — Create and publish barber profile
+## B3 — Minimal barber profile creation and publication
 
 - Add authenticated application/API operation; derive owner identity from `AuthContext`.
 - Generate a new stable `barber_id`.
-- Support multiple authorized existing-shop memberships, creating a new shop, mobile coverage, or any valid combination.
-- For a new shop, persist shop identity, first confirmed branch/location, owner membership, barber profile and branch assignments consistently.
-- Validate canonical specialties, shop affiliation, branch assignments, mobile area IDs and the requirement for at least one configured customer-service arrangement.
-- Set `is_listed = TRUE` only after successful final submission, consistent with immediate barber-profile publication.
+- Require minimum public display identity and at least one standardized specialty.
+- Create and publish the profile without requiring shop affiliation, branch assignment, mobile coverage, services or schedule.
+- Preserve the client's capability; enforce one owned profile per account.
 - Keep rating and availability null until real workflows exist.
-- Test rollback/recovery, duplicate creation, ownership, join authorization, invalid coordinates/specialties, branch constraints, mobile-area validation and discovery projection.
+- Test duplicate creation, ownership, invalid specialties and public profile projection.
 
-## B4 — Vue onboarding and map picker
+## B4 — Progressive profile completion and work arrangements
 
-Build the screens in our existing Vue 3 / TypeScript / Pinia / router / transport / i18n architecture:
+- Add a profile-completion read model/API returning percentage, scoring version, completed/pending sections and separate readiness flags.
+- Add authenticated operations for shop creation, join requests/authorization, branch assignment and mobile-coverage management.
+- Persist multiple authorized shop memberships, shop-owned branches, barber-branch assignments and mobile areas consistently.
+- Keep a published profile out of local discovery until it has at least one valid service-arrangement path.
+- Verify Leaflet in Android/iOS WebViews before adopting it for the exact branch map picker.
+- Test membership authorization, branch constraints, location confirmation, mobile-area validation, completion recalculation and readiness transitions.
+
+## B5 — Vue progressive completion experience
+
+The initial Become a Barber journey is deliberately short:
 
 1. Introduction.
-2. Personal barber profile.
+2. Basic public barber identity.
 3. Specialties.
-4. **How do you work?** — select at barbershops, home visits, or both.
-5. Configure shop affiliations:
-   - Join one or more existing shops, wait for authorization, and select the branch(es) where the barber works.
-   - Or create a new shop and add its first branch using the exact map picker. Add subsequent branches the same way.
-6. Configure home visits by selecting one or more towns/communes.
-7. Preview.
-8. Publish success.
+4. Review and create.
+5. Barber workspace with profile-completion percentage and actionable checklist.
 
-**Map implementation direction:** Leaflet is the recommended first candidate for this 2D picker in the existing Vue/Tauri WebView stack because it is lightweight, mobile-friendly and does not make WebGL a requirement. This is a recommendation, not an installed dependency or verified Android/iOS integration. Validate it in the real Android and iOS WebViews before committing to it.
-
-Keep the map library, tile source and geocoder as separate concerns:
-- The map library renders the interactive map and marker.
-- A configurable OSM-derived tile provider or self-hosted tile source supplies map imagery. Do not assume the public OSM tile server is a guaranteed production API; preserve attribution and comply with provider terms.
-- Existing Nominatim integration provides place search/reverse geocoding; it does not provide map tiles.
-- GPS may initialize the map position, but the user must confirm the exact branch point.
-- Keep candidate positions transient until explicit confirmation and final submission.
-
-The independent mobile path is confirmed, so it must not stay deferred. Profile image source remains pending; do not assume the client avatar must be reused or that an image is mandatory.
+After creation, let the user complete sections independently and return later. Shop affiliation/branches and home-visit areas are separate checklist tasks; services and scheduling appear when those features ship. Do not use the percentage alone to authorize publication, discovery or bookings.
 
 ## Explicitly out of scope for this mission
 
