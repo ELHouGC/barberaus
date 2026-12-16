@@ -1,0 +1,46 @@
+{
+  "navigation": {
+    "label": "Navigation client",
+    "home": "Accueil",
+    "discover": "Découvrir",
+    "profile": "Profil",
+    "openProfile": "Ouvrir l'aperçu du profil"
+  },
+  "home": {
+    "eyebrow": "VOTRE ESPACE CLIENT",
+    "title": "Trouvez votre prochain style.",
+    "intro": "Découvrez des barbiers, explorez leur travail et créez un fil autour des styles que vous aimez.",
+    "discoveryEyebrow": "DÉCOUVRIR DES BARBIERS",
+    "discoveryTitle": "Trouvez un barbier qui comprend votre style.",
+    "discoveryDescription": "Explorez les profils publics, les spécialités et les adresses des barbiers.",
+    "discoverAction": "Découvrir les barbiers",
+    "feedTitle": "Votre fil",
+    "feedLabel": "Communauté",
+    "feedEmptyTitle": "Votre fil commence par l'inspiration.",
+    "feedEmptyNoFollowing": "Suivez des barbiers pour voir leurs dernières réalisations. Les photos publiques partagées par les clients apparaîtront également ici.",
+    "feedEmptyFollowing": "Vous suivez {count} barbiers. Leurs publications et les photos publiques des clients apparaîtront ici au fur et à mesure que la communauté grandit.",
+    "feedDiscoverAction": "Trouver des barbiers à suivre"
+  },
+  "profile": {
+    "eyebrow": "VOTRE COMPTE",
+    "title": "Aperçu du profil",
+    "identityTitle": "Votre profil",
+    "accountType": "Compte client",
+    "styleTitle": "Style DNA",
+    "styleDescription": "Vos préférences de coupe enregistrées pendant l'inscription.",
+    "noStyles": "Aucune préférence de coupe n'a encore été enregistrée.",
+    "followingTitle": "Barbiers suivis",
+    "followingCount": "{count} suivi(s)"
+  },
+  "barber": {
+    "eyebrow": "POUR LES BARBIERS",
+    "newTitle": "Vous êtes barbier ?",
+    "newDescription": "Créez un profil public de barbier tout en conservant votre compte client.",
+    "existingTitle": "Votre profil barbier",
+    "existingDescription": "Votre profil barbier est associé à ce compte. Vous pouvez également continuer à utiliser Barberaus comme client.",
+    "becomeAction": "Devenir barbier",
+    "switchAction": "Passer au profil barbier",
+    "newNotice": "L'intégration des barbiers est la prochaine fonctionnalité à développer. Votre compte client et votre profil enregistré restent inchangés.",
+    "existingNotice": "La capacité de profil barbier est active sur ce compte. L'espace de gestion barbier sera développé dans une prochaine étape."
+  }
+}\n

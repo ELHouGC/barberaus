@@ -1,0 +1,46 @@
+{
+  "navigation": {
+    "label": "Client navigation",
+    "home": "Home",
+    "discover": "Discover",
+    "profile": "Profile",
+    "openProfile": "Open profile overview"
+  },
+  "home": {
+    "eyebrow": "YOUR CLIENT SPACE",
+    "title": "Find your next look.",
+    "intro": "Explore barbers, discover their work, and build a feed around the styles you love.",
+    "discoveryEyebrow": "BARBER DISCOVERY",
+    "discoveryTitle": "Find a barber who understands your style.",
+    "discoveryDescription": "Explore public barber profiles, specialties and locations near you.",
+    "discoverAction": "Explore barbers",
+    "feedTitle": "Your feed",
+    "feedLabel": "Community",
+    "feedEmptyTitle": "Your feed starts with inspiration.",
+    "feedEmptyNoFollowing": "Follow barbers to see their latest work. Public photos shared by clients will appear here too.",
+    "feedEmptyFollowing": "You're following {count} barbers. Posts from the barbers you follow and public client photos will appear here as the community grows.",
+    "feedDiscoverAction": "Find barbers to follow"
+  },
+  "profile": {
+    "eyebrow": "YOUR ACCOUNT",
+    "title": "Profile overview",
+    "identityTitle": "Your profile",
+    "accountType": "Client account",
+    "styleTitle": "Style DNA",
+    "styleDescription": "Your saved haircut preferences from onboarding.",
+    "noStyles": "No haircut preferences have been saved yet.",
+    "followingTitle": "Barbers you follow",
+    "followingCount": "{count} followed"
+  },
+  "barber": {
+    "eyebrow": "FOR BARBERS",
+    "newTitle": "Are you a barber?",
+    "newDescription": "Create a public barber profile while keeping your existing client account.",
+    "existingTitle": "Your barber profile",
+    "existingDescription": "Your barber profile belongs to this account. You can keep using Barberaus as a client too.",
+    "becomeAction": "Become a Barber",
+    "switchAction": "Switch to Barber Profile",
+    "newNotice": "Barber onboarding is the next workflow to implement. Your client account and saved profile remain unchanged.",
+    "existingNotice": "The barber profile capability is active on this account. The barber workspace is the next workflow to implement."
+  }
+}\n

@@ -30,9 +30,26 @@ const router = createRouter({
     },
     {
       path: '/clientfeed',
-      name: 'clientfeed',
-      component: () => import('@/views/client/ClientFeed.vue'),
-      meta: { requiresAuth: true }
+      component: () => import('@/views/client/ClientAppShell.vue'),
+      meta: { requiresAuth: true },
+      children: [
+        {
+          path: '',
+          name: 'clientfeed',
+          component: () => import('@/views/client/ClientFeed.vue'),
+        },
+        {
+          path: 'discover',
+          name: 'client-discovery',
+          component: () => import('@/views/client/onboarding/OnboardingDiscoverView.vue'),
+          props: { mode: 'client' },
+        },
+        {
+          path: 'profile',
+          name: 'client-profile',
+          component: () => import('@/views/client/ClientProfileOverview.vue'),
+        },
+      ],
     },
     {
       path: '/onboarding',
