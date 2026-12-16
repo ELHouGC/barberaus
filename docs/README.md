@@ -31,6 +31,7 @@ This directory is the maintained project knowledge base. It supplements, rather 
   - [Client profile](product/specs/client-profile.md)
   - [Haircut preferences](product/specs/haircut-preferences.md)
   - [Future features](product/specs/future-features.md)
+  - [Become a Barber](product/specs/barber-onboarding.md) — ownership, immediate publication, specialties, branches, and implementation sequence.
 
 ## Architecture
 
