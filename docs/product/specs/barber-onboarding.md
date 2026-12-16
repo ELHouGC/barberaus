@@ -184,7 +184,9 @@ Prefer a server-side completion calculator that evaluates the normalized profile
 - `pending_sections`
 - `readiness` (profile-created, published, discoverable, and later bookable)
 
-The percentage may be projected/cached in `user_views` for efficient display, but its source must remain the canonical profile and arrangement data. Recompute or invalidate it when those records change. Readiness must be calculated independently from score.
+The initial completion implementation should calculate the percentage from canonical profile and arrangement data. Do not store it in the account-scoped `user_views` payload or as a manually maintained field on `barber_profiles`. A dedicated barber-profile projection may cache it later only if measured query cost justifies that additional read model. Readiness must be calculated independently from score.
+
+The current `user_views` projection mixes account/client data with barber-profile data keyed by a different identifier. Before adding shops, branches and mobile coverage, we should perform the targeted refactor documented in [Read-model boundaries](../../architecture/read-models.md): account views remain keyed by `user_id`; barber profile queries are keyed by `barber_id`; business relationships remain normalized and are not embedded in the account JSONB row.
 
 Do not finalize numeric weights until the actual V1 fields and screens are agreed. Use transparent category weights rather than awarding many points for trivial fields. The API should return section-level completion so the client can explain the score rather than show a mysterious number.
 
