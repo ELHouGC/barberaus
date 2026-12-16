@@ -4,7 +4,7 @@
 **Main baseline:** `85ab4c3100ca41606557a15cbd3efed1f2bfa345`  
 **Merged milestones:** [#17 — barber discovery and follows](https://github.com/ELHouGC/barberaus/pull/17), [#18 — client-first account and publication decision](https://github.com/ELHouGC/barberaus/pull/18)  
 **Open feature PR:** [#19 — initial Client Home and profile navigation](https://github.com/ELHouGC/barberaus/pull/19), draft, not merged  
-**Open design PR:** [#20 — Become a Barber ownership and work-arrangement design](https://github.com/ELHouGC/barberaus/pull/20), draft, documentation only  
+**Open design PR:** [#20 — Become a Barber, progressive completion and read-model design](https://github.com/ELHouGC/barberaus/pull/20), draft, documentation only  
 **Next mission:** Become a Barber — start with ownership and active-workspace separation, then shop/branch and mobile-coverage domain design.
 
 This document distinguishes repository state, user-reported checks, and work still pending. A successful check on an earlier branch is not attributed to a later PR.
@@ -39,6 +39,7 @@ This document distinguishes repository state, user-reported checks, and work sti
 | Future social feed | Not implemented | Intended future sources are followed barbers' posts and publicly shared client photos. No feed API or publishing workflow exists. |
 | Client UX polish | Deferred | Current Client Home is a functional starting point, not professionally designed. Refinement is deferred until a design partner is available. |
 | Become a Barber | Not implemented | Existing barber directory foundation is reusable, but minimal self-onboarding, profile-completion progress, multiple shop memberships, shop-owned branches, mobile coverage and barber workspace are not implemented. PR #20 records the proposed design only. |
+| Account/barber read-model refactor | Proposed, not implemented | Current `user_views` mixes account/client projection data with barber-profile JSON keyed by `barber_id`. The proposed refactor makes `user_views` account-scoped and reads barber data from `barber_profiles` and normalized relationships. No code/schema changes yet. |
 | iOS | Unverified | Shared Vue client code exists; iOS build, permissions, navigation and device E2E remain separate verification tasks. |
 
 ## Verification evidence
@@ -67,11 +68,15 @@ The confirmed onboarding model therefore needs to support:
 6. Mobile coverage selected by towns/communes; a customer's precise appointment destination remains separate.
 7. Exact map-based location confirmation for each new shop branch.
 
-The current direct `barber_location_assignments` model does not express these relationships and needs a deliberate migration/evolution plan. See [Become a Barber](../product/specs/barber-onboarding.md) for the detailed proposed model, map-picker direction and remaining decisions.
+The current direct `barber_location_assignments` model does not express these relationships and needs a deliberate migration/evolution plan. See [Become a Barber](../product/specs/barber-onboarding.md) for the product model and [Read-model boundaries](../architecture/read-models.md) for the targeted `user_views` refactor.
 
 ## Map picker direction
 
 Leaflet is the recommended first candidate for the 2D branch-location picker in the Vue/Tauri WebView client. It is not installed or verified yet. The UI library, map tile provider and geocoder are separate choices: existing Nominatim handles place search/reverse geocoding, while a separately selected tile source supplies the visible basemap. Production tile hosting and its terms/attribution still need a decision. Android and iOS WebView verification is required before committing to the map dependency.
+
+## Read-model boundary finding
+
+The current `user_views` table is keyed by generic `view_id` and stores a Rust `UnifiedUserView` containing identity, client and barber sections. Account/client CQRS projections use `user_id`; the barber-profile SQL trigger uses `barber_id`. When those identifiers differ, they are separate rows, so this is not a true unified account view. The proposed solution is a targeted refactor, not a CQRS rewrite: keep `user_views` account-scoped, read barber data from `barber_profiles` and normalized relations, and keep shop/appointment data out of the account JSONB payload. See [Read-model boundaries](../architecture/read-models.md).
 
 ## Critical technical finding before onboarding
 
