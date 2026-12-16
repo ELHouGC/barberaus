@@ -27,9 +27,10 @@ The Vue 3 application for Barberaus, hosted in a Tauri 2 shell for desktop and m
 | Avatar upload | Integrated (write only) | Signed direct upload to Cloudinary, then URL and crop metadata saved to the API. The saved avatar is not loaded back in a later session. |
 | Haircut-style preferences | Local only | Selections live in the onboarding store. The backend catalog and save endpoint exist but are not called. |
 | Location | Integrated, transient | GPS reverse lookup and manual Nominatim place search require explicit confirmation. The selected point is held only in the active discovery view and is not persisted to the client profile. |
-| Barber discovery | API-connected on Draft PR #17 | Confirmed point/radius are sent to PostGIS; profile data is read from the unified view. Real results require verified profile/branch provisioning. Radius filtering is server-side; specialties use returned profile data. |
-| Follow/unfollow | Integrated on Draft PR #17; local verification pending | Cards and profile sheet call durable follow/unfollow endpoints and restore followed IDs from the client profile projection. Unfollow is idempotent. |
-| Onboarding completion | Final navigation implemented on Draft PR #17; E2E pending | The final location step now replaces onboarding with the authenticated `clientfeed` route. |
+| Barber discovery | Integrated | Confirmed point/radius are sent to PostGIS; profile data is read from the unified view. Real results require provisioned public barber profiles and branch positions. The selected client location remains transient. |
+| Follow/unfollow | Integrated | Cards and profile sheet call durable follow/unfollow endpoints and restore followed IDs from the client profile projection. Unfollow is idempotent. |
+| Onboarding completion | Integrated | The final location step routes to the authenticated client home after the user completes the one-time onboarding flow. |
+| Client Home and Profile Overview | Implemented on this branch | Authenticated Home / Discover / Profile navigation, a real-data profile overview, an empty feed state, and a conditional barber-capability entry point. No social posts are fabricated; feed APIs and post features are future work. |
 | Localization | Done | English and French. |
 
 ## Quick start
@@ -67,6 +68,7 @@ There is no checked-in `.env.example` for the client. Do not put Cloudinary secr
 | Language and checks | TypeScript 6, `vue-tsc` |
 | State and navigation | Pinia 4, Vue Router 4 |
 | Forms and validation | vee-validate 4, Yup |
+| Client Home and Profile Overview | Implemented on this branch | Authenticated Home / Discover / Profile navigation, a real-data profile overview, an empty feed state, and a conditional barber-capability entry point. No social posts are fabricated; feed APIs and post features are future work. |
 | Localization | Vue I18n 11 (English, French) |
 | Styling | Tailwind CSS 4 through `@tailwindcss/vite`, plus project CSS |
 | Build | Vite 8 and the Vue Vite plugin |
@@ -83,7 +85,7 @@ src/
 ├── main.ts          # Creates the app and Pinia, tries a session refresh, then mounts
 ├── router/          # Guest-only auth routes, authenticated client routes, onboarding steps
 ├── views/auth/      # Signup, login, email verification
-├── views/client/    # Placeholder feed and onboarding screens
+├── views/client/    # Client Home, Profile Overview, discovery and onboarding screens
 ├── components/      # Shared auth, layout, avatar, and discovery UI
 ├── composables/     # Avatar upload, camera and gallery, device location, API error mapping, discovery filters
 ├── stores/          # auth.ts, onboarding.store.ts
@@ -177,11 +179,11 @@ The client validator accepts JPEG, PNG, and WebP up to 5 MB. This is a usability
 |---|---|---|
 | Onboarding flow | Final location-step Continue wiring is corrected on Draft PR #17; E2E still needs local verification. | Verify the full flow on Android and iOS. |
 | Style preferences | Not connected to the backend catalog or save endpoint. | Add a `style.api.ts` wrapper and call both endpoints. |
-| Barber discovery | Connected on the current feature branch; no records are provisioned by default. | Apply the barber directory migration, provision genuine profile and branch data, and verify the PostGIS query on a local database. |
-| Follow/unfollow | Implemented on Draft PR #17; endpoint/API and aggregate behavior still need local verification. | Verify follow, duplicate follow rejection, unfollow, repeated unfollow, and reload restoration. |
+| Barber discovery | Integrated | Confirmed point/radius are sent to PostGIS; profile data is read from the unified view. Real results require provisioned public barber profiles and branch positions. The selected client location remains transient. |
+| Follow/unfollow | Integrated | Cards and profile sheet call durable follow/unfollow endpoints and restore followed IDs from the client profile projection. Unfollow is idempotent. |
 | Profile restore | Saved avatar and profile are not loaded after login. | Add a profile read endpoint and load it after refresh. |
 | Resend verification | The wrapper exists, but there is no UI control. | Add a control with a cooldown. |
 | Route guard | Checks only that a token exists. | Check onboarding state after profile restore. |
 | Tooling | No lint, test, or type-check script. Unused Axios dependency and WebSocket prototype. | Add a `typecheck` script, then remove dead code. |
 | Configuration | No client `.env.example`. | Add one. |
-| Features | No booking or shop management. The feed is a placeholder, and onboarding completion is not saved. | Later milestones. |
+| Features | Social feed content, client photo publishing, barber-side workspace, booking and shop management are not implemented. Client Home displays an honest empty state until feed APIs and publishing workflows are designed. | Separate future milestones. |
