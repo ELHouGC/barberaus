@@ -76,7 +76,7 @@ Leaflet is the recommended first candidate for the 2D branch-location picker in 
 
 ## Read-model boundary finding
 
-The current `user_views` table is keyed by generic `view_id` and stores a Rust `UnifiedUserView` containing identity, client and barber sections. Account/client CQRS projections use `user_id`; the barber-profile SQL trigger uses `barber_id`. When those identifiers differ, they are separate rows, so this is not a true unified account view. The proposed solution is a targeted refactor, not a CQRS rewrite: keep `user_views` account-scoped, read barber data from `barber_profiles` and normalized relations, and keep shop/appointment data out of the account JSONB payload. See [Read-model boundaries](../architecture/read-models.md).
+The current `user_views` table is keyed by generic `view_id` and stores a Rust `UnifiedUserView` containing identity, client and barber sections. Account/client CQRS projections use `user_id`; the barber-profile SQL trigger uses `barber_id`. When those identifiers differ, they are separate rows, so this is not a true unified account view. The confirmed target is a targeted refactor, not a CQRS rewrite: rename `user_views` to `account_views`, key it by `user_id`, rename `UnifiedUserView` to `AccountView`, and read barber data from `barber_profiles` and normalized relations. The current development DB can be recreated; existing application/API behavior must remain compatible. See [Read-model boundaries](../architecture/read-models.md).
 
 ## Critical technical finding before onboarding
 
