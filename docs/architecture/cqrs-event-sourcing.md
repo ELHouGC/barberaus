@@ -19,16 +19,16 @@ Shop and appointment source directories do not establish complete booking or sho
 
 A targeted refactor is recommended before extending the directory with barbershops and work arrangements:
 
-1. Keep `user_views` account-scoped, keyed by `user_id`, for identity and client-profile projections.
+1. Replace `user_views` with `account_views`, keyed by `user_id`, for identity and client-profile projections.
 2. Keep `barber_profiles` as the canonical barber profile data source, keyed by `barber_id`. Use barber-scoped repository/query ports for profile reads, discovery and follow-target validation.
 3. Repoint discovery and follow validation away from `user_views.barber_profile`, then stop the SQL trigger from writing barber rows into the account view.
-4. Narrow/rename the Rust projection type to an account-oriented name (for example, `AccountView`) when all barber consumers have moved. The physical table name can remain `user_views` for compatibility; no immediate table rename is needed.
+4. Rename the Rust projection type to `AccountView` and use the physical table name `account_views`. The current development database can be recreated, so we do not need to preserve the flawed `user_views` table name.
 5. Keep normalized shop, membership, branch and mobile-area data outside the account view. Add a separate shop read projection only if later query needs justify it.
 6. Compute profile completion from canonical barber and arrangement data. A dedicated cached barber read model is optional only if measured query cost warrants it.
 
 Do not rewrite the event store or put all domain entities in one JSONB document. Do not remove legacy event fields until persisted-event compatibility and API consumers have been reviewed.
 
-See [read-model boundaries](read-models.md) for the verified schema/code findings and phased migration plan.
+See [read-model boundaries](read-models.md) for the verified schema/code findings, migration rename and phased compatibility plan.
 
 ## Rules for changes
 
