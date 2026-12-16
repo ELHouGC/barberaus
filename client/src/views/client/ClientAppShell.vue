@@ -73,9 +73,9 @@ const tabs = computed(() => [
         </RouterLink>
       </header>
 
-      <main class="min-h-0 flex-1">
+      <div class="min-h-0 flex-1">
         <RouterView />
-      </main>
+      </div>
 
       <nav
         class="sticky bottom-0 z-40 grid grid-cols-3 border-t border-border-subtle bg-app-bg/95 px-3 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] backdrop-blur-xl"
