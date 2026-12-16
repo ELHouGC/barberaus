@@ -1,136 +1,96 @@
-# Delivery Handoff — Finish Client Discovery Before Become a Barber
+# Delivery Handoff — Become a Barber: B1 Ownership and Session Context
 
-**Snapshot date:** 2026-12-13  
+**Snapshot date:** 2026-12-16  
 **Repository:** `ELHouGC/barberaus`  
-**Base branch:** `main` at `aa9cafe660edefcc1f25e699b0d7e03f65a29bf9`  
-**Working branch:** `feat/postgis-barber-discovery`  
-**Implementation head covered by this handoff (before the documentation-only commit):** `eb9a8852415b9592db96272e215fd146d05d6d34`  
-**Pull request:** [#17 — Implement unified barber discovery and persisted follows](https://github.com/ELHouGC/barberaus/pull/17), open, draft, not merged  
-**Immediate objective:** Verify the client discovery/onboarding slice before starting the Become a Barber workflow.
+**Main baseline:** `85ab4c3100ca41606557a15cbd3efed1f2bfa345`  
+**Next product mission:** Become a Barber  
+**Current implementation slice:** B1 — separate barber-profile ownership from the active session workspace.
+
+## Current GitHub state
+
+- [PR #17](https://github.com/ELHouGC/barberaus/pull/17) is merged: barber directory, PostGIS discovery, follow/unfollow and onboarding completion route.
+- [PR #18](https://github.com/ELHouGC/barberaus/pull/18) is merged: client-first accounts and immediate early portfolio publication.
+- [PR #19](https://github.com/ELHouGC/barberaus/pull/19) is open and draft: initial Client Home, Discover/Profile navigation and limited Profile Overview. The user considers it a useful starting point; professional UX refinement is deferred until a design partner is available. PR #19 has no recorded build/device verification yet and must not be merged without explicit approval.
+
+The user supplied a successful discovery-baseline run with 86 server tests and a successful client build (148 modules) before PR #19 was opened. Do not attribute those results to PR #19. Ignore the unrelated Arcanex output.
 
 ## Product rules to preserve
 
-1. Every new account starts as a client. Do not add an account-type choice to signup.
-2. A client later adds barber capability from Account Settings, without creating another account or losing client capabilities.
-3. In the early product phase, a completed barber profile/portfolio is published immediately when submitted. Do not add a pre-publication manual review or identity/legal gate.
-4. Public listing is not identity or credential verification. Do not display a verified badge or imply checks that have not happened.
-5. Legal/identity confirmation workflows are deferred for a later product phase.
-6. The client's discovery location and radius are transient request inputs. Require explicit confirmation for each discovery entry; do not save them to the profile.
+1. Every account starts in the client experience.
+2. Becoming a barber adds a capability to the same account; it must not create a second account or remove client functionality.
+3. A client who already owns a barber profile sees “Switch to Barber Profile”; a client without one sees “Become a Barber”.
+4. A completed barber profile is published immediately upon explicit submission in this early product phase.
+5. Public publication is not identity/credential verification. Do not add an identity or legal gate.
+6. Barber branch locations are persisted only after explicit branch confirmation. GPS positions the map marker; it does not prove a business operates at that point.
+7. Specialties are selected from a predefined catalogue. Services, pricing and durations are a separate future feature.
+8. Do not use Figma Make's React, demo data, API code, state management or persistence. Implement in the existing Vue 3 / TypeScript / Pinia / Tauri client and Rust / Axum / PostgreSQL server.
 
-The first five product rules are recorded in documentation-only PR #18, which is open and not merged as of this snapshot. Do not silently treat that separate PR as merged.
+## Existing backend facts to reuse
 
-## What PR #17 implements
+- `barber_profiles` has a stable `barber_id`, optional unique `user_id`, public profile fields and `is_listed`.
+- `barber_profiles.user_id` references `user_credentials(user_id)` and is currently unique, allowing at most one owned barber profile per account.
+- A profile's public projection is keyed by `barber_id` in `user_views.barber_profile`.
+- Existing PostGIS `locations` and `barber_location_assignments` are already used for multiple branches; assignments include `is_primary`.
+- `UserAccountAggregate` already contains `has_barber_profile` and `EnableBarberProfile`, but no current workflow creates an owned `barber_profiles` row.
+- `user_credentials.is_barber_profile_active` is returned as account state and currently determines whether `open_session()` creates a `BARBER` or `CLIENT` active-profile context.
 
-### Public barber identity and discovery
+See [Become a Barber specification](../product/specs/barber-onboarding.md) for the detailed model and proposed request contract.
 
-- `barber_profiles` is the normalized write-side source for public directory profiles. A stable `barber_id` exists independently of a Barberaus login account.
-- A projection trigger writes the public barber fields into the canonical `user_views.barber_profile` read model.
-- The existing PostGIS `locations` table, geography column and GiST index are reused. Branch assignments reference `barber_profiles`.
-- Authenticated `POST /api/v1/me/barbers/search` uses `ST_DWithin` in metres and returns each listed barber once, using the nearest in-radius branch.
-- The client removes the static demo dataset. It searches only after an explicit GPS/place confirmation; free text without coordinates is not a search point.
-- Missing ratings and availability remain unavailable; do not fabricate business facts.
+## B1 — Ownership and session-context separation
 
-### Follow/unfollow
+This is the immediate next implementation slice. Before creating profiles, ensure the application can correctly distinguish:
 
-- Authenticated routes:
-  - `POST /api/v1/me/barbers/{barber_id}/follow`
-  - `DELETE /api/v1/me/barbers/{barber_id}/follow`
-- Follow uses the existing `FollowBarber` / `BarberFollowed` model. Unfollow adds `UnfollowBarber` / `BarberUnfollowed`; repeating an unfollow is an idempotent no-op.
-- `GET /api/v1/me/profile` returns `followed_barber_ids`; the client restores this state and only updates UI state after API success.
-- Discovery follower counts use the current unified client-profile followed-ID projections.
+- **Capability:** the authenticated account owns a barber profile.
+- **Active workspace:** the current session is operating in the client or barber experience.
 
-### Onboarding integration
+Recommended rules:
 
-- The final Continue action now replaces the onboarding route with authenticated `clientfeed`, instead of targeting the unregistered `onboarding-barbers` route.
-- `ClientFeed.vue` is still a placeholder. Treat the route correction and the finished client landing experience as separate items.
+- Treat `barber_profiles.user_id = authenticated_user_id` as the canonical ownership association.
+- Keep `barber_id` distinct from `user_id`; new self-created profiles receive a new generated ID.
+- Do not allow self-service claiming of old directory records where `user_id IS NULL`. That needs a separate claim/verification design.
+- Login should default to `CLIENT`, even when the account has barber capability.
+- Switching to `BARBER` must explicitly check ownership and issue/update session context. Switching to `CLIENT` must remain available.
+- Do not perform a database write and a separate CQRS event and assume they are atomic. Decide how the legacy `is_barber_profile_active` and `has_barber_profile` representations remain consistent or are safely retired.
 
-## Verification plan — do this before review or merge
+### B1 acceptance criteria
 
-### 1. Establish the branch baseline
+- An account with no owned profile is reported as having no barber capability.
+- An account that owns a barber profile is reported as having barber capability.
+- A manually provisioned profile with `user_id IS NULL` is not treated as owned by a client.
+- At most one barber profile can be associated with an account.
+- Login defaults to the client workspace.
+- Switching to barber workspace is rejected without an owned profile and succeeds only for its owner.
+- Switching back to the client workspace works without altering either profile.
+- Existing refresh/session behavior remains correct; client-profile routes and discovery continue to work.
 
-Run on the exact PR #17 head:
+## B2 — Create and publish profile (after B1)
 
-```powershell
-cd server
-cargo test
+- Add an authenticated submission endpoint that derives owner identity from `AuthContext`; the client does not submit `user_id` or `barber_id`.
+- Generate a new stable `barber_id`.
+- Validate the public profile, canonical specialties and one-or-more branch locations.
+- Require exactly one primary branch.
+- Insert the profile, locations and assignments within one PostgreSQL transaction.
+- Set `is_listed = TRUE` only on successful final submission, consistent with immediate-publication policy.
+- Keep rating and availability null until real workflows exist.
+- Test rollback, duplicate creation, ownership, coordinate bounds, specialty allowlist, primary-branch rules and discovery projection.
 
-cd ../client
-npm run build
-```
+## B3 — Vue onboarding (after the backend contract)
 
-Record the exact commit SHA, command output and any failures. Distinguish a failure introduced by PR #17 from a pre-existing baseline failure. Do not claim a check passed based on an earlier branch's output.
+Build the Introduction, Public Profile, Specialties, Branch Map/Branch List, Preview and Publish Success screens in the existing app architecture. Use the existing Nominatim and native GPS integrations. A map tap or GPS read alone must not add a branch; the barber must confirm it first.
 
-### 2. Verify migrations and the public-profile projection
+The profile image source is still pending: decide whether to reuse the client avatar, allow a separate barber image upload, or both. Do not make an image mandatory without a product decision.
 
-- Apply the complete migration set to a resettable local PostgreSQL/PostGIS database. The new barber-discovery migration is `20261213000001_barber_discovery_profiles.sql`.
-- Confirm the migration reuses the existing PostGIS extension, `locations` table, geography column and GiST index. Do not create a parallel location table or duplicate the extension.
-- Create a profile through the documented provisioning procedure and confirm the projection trigger populates `user_views.barber_profile`.
-- Verify the stable `barber_id`, listing state, profile fields, and branch assignment references.
-- Do not write directly to `user_views`; do not create fake `user_credentials` rows to make a public barber discoverable.
+## Explicitly out of scope for this mission
 
-Provisioning reference: [Manual barber directory provisioning](../operations/barber-discovery-provisioning.md).
+- Service menu, custom services, prices, durations or branch-specific service availability.
+- Booking, payments, schedules, ratings/reviews, staff management.
+- Legal/identity verification or a public verification badge.
+- Self-service claims of manually provisioned unowned profiles.
+- Social feed APIs or client photo publishing (future separate mission).
 
-### 3. Verify PostGIS search semantics
+## Working rules
 
-Use only verified profile details and verified branch coordinates for any manually provisioned directory entry.
-
-- Confirm unlisted profiles are excluded and listed profiles with no qualifying branch do not appear.
-- Test points inside, exactly on, and outside the requested radius boundary.
-- Confirm distance values are in metres and use the intended WGS84 geography calculation.
-- Give one barber multiple branches and verify the API returns that barber once, selecting the nearest branch that is inside the radius.
-- Check specialty filters and response fields against the actual stored profile values.
-- Confirm the client submits only an explicitly confirmed coordinate pair. Free-text input alone must not execute a coordinate search.
-- Confirm the selected client point/radius are not written to client-profile events or `user_views`.
-
-Do not seed fabricated people, businesses or coordinates. If no genuine verified directory data is available, keep the production directory empty and cover geometry/radius cases with isolated integration-test fixtures.
-
-### 4. Verify follow/unfollow persistence
-
-- Follow a real provisioned test profile and confirm the event and projection update.
-- Repeat follow and verify the documented duplicate-follow response; do not create duplicate followed IDs.
-- Unfollow and confirm the event/projection update.
-- Repeat unfollow and confirm the idempotent no-op behavior.
-- Reload the authenticated profile and confirm `followed_barber_ids` is restored.
-- Verify cards/profile sheets update only after a successful API response.
-- Verify follower counts come from the projection and are not hardcoded or fabricated.
-
-### 5. Verify the Android client path
-
-Run the full integrated path on the user's Android test device:
-
-1. Start from a clean or signed-in client state as appropriate.
-2. Complete location selection through GPS or a manually selected, geocoded place; confirm that search does not run before confirmation.
-3. Verify discovery with provisioned test data, or the expected empty state when no real profiles are provisioned.
-4. Follow a barber, open the profile sheet, unfollow, and confirm the UI and API remain consistent.
-5. Continue from discovery and confirm navigation reaches authenticated `clientfeed`.
-6. Close and reopen the app; verify the signed-in profile and followed IDs restore without reopening the one-time onboarding flow.
-
-The saved-avatar re-crop path has already been user-tested on Android (gallery selection/save → Style DNA → Back → re-crop). A subsequent white screen after clearing app data was traced to a stale PowerShell/Vite process; it was not established as an application regression. Neither result is a substitute for this PR #17 integrated test.
-
-iOS build, location permission behavior, and device E2E remain separate verification work.
-
-## Known gaps and constraints
-
-- No fake barber profiles or branch coordinates are seeded. An empty discovery result is expected until genuine data is provisioned.
-- `ClientFeed.vue` is a placeholder; the final onboarding route is fixed, but the client landing experience is not finished.
-- No barber self-registration/account claiming, Become a Barber UI, barber-side tools, shop management, booking, payments, ratings/review aggregation, or schedules/availability workflows are included in PR #17.
-- Location persistence is deliberately out of scope and must not be reintroduced as a supposed prerequisite.
-- No GitHub Actions workflow is expected; local verification is the selected approach.
-
-## Exit criteria before starting Become a Barber
-
-- [ ] PR #17 server tests pass on the current head, or any baseline failures are isolated and understood.
-- [ ] Client production build passes on the current head.
-- [ ] Clean/resettable PostGIS migration and profile-projection checks pass.
-- [ ] Radius boundary, distance, nearest-branch deduplication and filtering checks pass.
-- [ ] Follow, duplicate-follow, unfollow, repeated-unfollow and profile-restoration checks pass.
-- [ ] Android discovery-to-clientfeed E2E passes.
-- [ ] The minimal client landing gap is resolved or explicitly scoped and accepted as the next separate client task.
-- [ ] PR #17 has been reviewed and explicitly approved before merge.
-- [ ] PR #18 product decisions are reviewed/merged before they become the implementation contract.
-
-## Next milestone boundary — Become a Barber
-
-Once the client path is stable, implement barber capability as an extension of the existing client account. Reuse the stable `barber_id`, `barber_profiles`, public-profile projection and existing location/branch model established here. The future workflow should create/update the same public profile structures, not create a second account identity or parallel directory model.
-
-In the early phase, profile submission publishes immediately. Keep publication status distinct from identity/credential verification; the latter is deferred. Do not expand this handoff into booking, shop management, payment, review, or availability workflows.
+- Inspect the exact current main/PR branch before coding.
+- Keep this milestone narrow and test the production path, not only helper functions.
+- Report implemented versus verified separately.
+- No scope expansion and no PR merge without explicit approval.
