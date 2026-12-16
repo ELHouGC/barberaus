@@ -21,11 +21,23 @@ The inspected repository contains these migrations, in filename order:
 
 Inspect the actual SQL before relying on table/column details. The migration filenames alone are not a complete schema specification.
 
-## Event and projection data
+## Current event and projection data
 
-The server README describes event stores for user/account and client-profile behavior and a unified user-view projection stored as JSONB. The email-verification saga listens for EmailVerified and initializes the client profile.
+The physical `user_views` table is a generic JSONB projection keyed by `view_id`. The Rust `UnifiedUserView` contains `identity`, `client_profile` and `barber_profile` sections. Both the user-account and client-profile CQRS projections use this table and view type.
 
-Do not treat projection rows as independent write models. Follow the aggregate/event path for domain changes and verify projection consistency.
+The current barber-profile SQL trigger also writes `barber_profile` into `user_views`, but keys that row by `barber_id`. Account/client projections are keyed by `user_id`. This only appears unified for legacy records where both IDs happen to match; self-created barber profiles are designed to have a distinct `barber_id`, so the owner account and public barber profile occupy different rows.
+
+Discovery and follow-target validation currently depend on that mixed projection. Treat this as a read-model boundary to correct, not as a reason to rewrite the event store.
+
+## Recommended read-model boundary (proposed)
+
+- Keep the existing physical `user_views` table initially, but make it account-scoped: one row keyed by authenticated `user_id`, containing identity and client-profile data only.
+- Keep `barber_profiles` as the canonical barber-profile source, keyed by `barber_id` and linked to its owner through nullable unique `user_id`. Read barber data and its shop/branch/mobile relationships through barber-scoped queries.
+- Do not create a barber-profile projection table until a demonstrated query or performance need justifies one.
+- Keep barbershops, memberships, branches, mobile service areas, services, schedules and appointments in their own normalized relational models and purpose-built read queries. Do not embed them in the account JSONB payload.
+- Calculate profile-completion percentage from canonical data. Do not store it as a mutable source-of-truth field in `user_views` or `barber_profiles`.
+
+See [read-model boundaries](read-models.md) for the verified current behavior, target shape, consumer migration and acceptance criteria.
 
 ## PostGIS and Nominatim
 
