@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import BarberCapabilityCard from '@/components/client/BarberCapabilityCard.vue'
@@ -84,18 +83,12 @@ function formatStyleTag(value: string): string {
       </p>
     </section>
 
-    <RouterLink
-      :to="{ name: 'client-discovery' }"
-      class="flex min-h-14 items-center justify-between rounded-2xl border border-border-subtle bg-app-surface px-4 transition hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-    >
-      <span>
-        <span class="block text-sm font-bold text-tx-primary">{{ t('client.profile.followingTitle') }}</span>
-        <span class="mt-1 block text-xs text-tx-secondary">{{ t('client.profile.followingCount', { count: followedBarberCount }) }}</span>
+    <section class="flex min-h-14 items-center justify-between rounded-2xl border border-border-subtle bg-app-surface px-4">
+      <span class="text-sm font-bold text-tx-primary">{{ t('client.profile.followingTitle') }}</span>
+      <span class="rounded-full bg-brand/10 px-3 py-1.5 text-xs font-bold text-brand">
+        {{ t('client.profile.followingCount', { count: followedBarberCount }) }}
       </span>
-      <svg viewBox="0 0 24 24" class="size-5 text-tx-muted" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="m9 18 6-6-6-6" />
-      </svg>
-    </RouterLink>
+    </section>
 
     <BarberCapabilityCard :is-barber-profile-active="authStore.isBarberActive" />
   </div>
