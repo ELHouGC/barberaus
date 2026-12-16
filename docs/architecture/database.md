@@ -15,7 +15,7 @@ The inspected repository contains these migrations, in filename order:
 1. 20260920131134_init_auth_schema.sql
 2. 20260920141732_init_cqrs_events.sql
 3. 20260920175008_email_verification.sql
-4. 20260925213950_user_view.sql
+4. 20260925213950_account_views.sql
 5. 20261009184848_index_for_user_gender.sql
 6. 20261107194740_barber_location.sql
 
@@ -53,7 +53,7 @@ The product direction is not defined as Algeria-only by this infrastructure choi
 
 Migrations are currently applied manually in filename order. There is no migration command in the server Cargo manifest and the server does not apply migrations at startup. See [database migrations](../engineering/database-migrations.md).
 
-For the account-view refactor, the product owner has explicitly confirmed that the current development database contains no important data to preserve. The implementation target is to rename the original migration file to `20260925213950_account_views.sql` and rewrite its SQL to create `account_views` keyed by `user_id`. The current development database will be recreated and migrations reapplied from empty. This allowance applies only to the local development database; valuable shared/production data requires a separate forward migration.
+For the account-view refactor, the product owner has explicitly confirmed that the current development database contains no important data to preserve. The implementation target is to rename the original migration file to `20260925213950_account_views.sql` and rewrite its SQL to create `account_views`. The pinned `postgres-es 0.5.0` view adapter requires a `view_id` column, so this column stores `user_id` as UUID text. The current development database will be recreated and migrations reapplied from empty. This allowance applies only to the local development database; valuable shared/production data requires a separate forward migration.
 
 ## Schema documentation rule
 
