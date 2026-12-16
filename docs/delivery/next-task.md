@@ -75,15 +75,15 @@ Recommended rules:
 
 Before adding more barber-domain relationships:
 
-- Keep `user_views` account-scoped and keyed by `user_id`, containing identity and client-profile data only.
+- Rename `user_views` to `account_views`, keyed by `user_id`, containing identity and client-profile data only.
 - Add barber-scoped repository/query ports against `barber_profiles` for profile reads, discovery and follow-target validation.
 - Repoint discovery and follow-target validation away from `user_views.barber_profile`.
 - Stop the `barber_profiles` trigger from inserting public barber data into the account view only after all consumers have moved.
-- Narrow/rename `UnifiedUserView` to an account-oriented projection type. Keep the physical table name initially; no full CQRS rewrite or immediate table rename.
+- Rename `UnifiedUserView` to `AccountView` and update every projection repository to use `account_views`; do not preserve the old table/type names just for compatibility.
 - Derive barber capability from `barber_profiles.user_id` for authorization, not from a cached JSON boolean.
 - Add tests for accounts whose `user_id` and `barber_id` differ, projection replay, discovery and follow behavior.
 
-See [Read-model boundaries](../architecture/read-models.md) for migration ordering and acceptance criteria.
+Rename `20260925213950_user_view.sql` to `20260925213950_account_views.sql` and rewrite it for the new table. Reset the current development DB and apply migrations from empty; preserve existing API and feature behavior rather than preserving unimportant local rows. See [Read-model boundaries](../architecture/read-models.md) for acceptance criteria.
 
 ## B3 — Barbershop, branch and mobile coverage domain
 
