@@ -11,7 +11,7 @@
 - [PR #17](https://github.com/ELHouGC/barberaus/pull/17) is merged: barber directory, PostGIS discovery, follow/unfollow and onboarding completion route.
 - [PR #18](https://github.com/ELHouGC/barberaus/pull/18) is merged: client-first accounts and immediate early barber-profile publication.
 - [PR #19](https://github.com/ELHouGC/barberaus/pull/19) is open and draft: initial Client Home, Discover/Profile navigation and limited Profile Overview. Professional UX refinement is deferred until a design partner is available. PR #19 has no recorded build/device verification here and must not be merged without explicit approval.
-- [PR #20](https://github.com/ELHouGC/barberaus/pull/20) is open and draft: Become a Barber ownership and shop-affiliation design. Documentation only; no code or schema changes.
+- [PR #20](https://github.com/ELHouGC/barberaus/pull/20) is open and draft: Become a Barber ownership and work-arrangement design. Documentation only; no code or schema changes.
 
 The user supplied a successful discovery-baseline run with 86 server tests and a successful client build (148 modules) before PR #19 was opened. Do not attribute those results to PR #19. Ignore the unrelated Arcanex output.
 
@@ -21,11 +21,14 @@ The user supplied a successful discovery-baseline run with 86 server tests and a
 2. Becoming a barber adds a capability to the same account; it must not create a second account or remove client functionality.
 3. A client who already owns a barber profile sees “Switch to Barber Profile”; a client without one sees “Become a Barber”.
 4. A completed barber profile is published immediately upon explicit submission in this early product phase. Public publication does not imply identity/credential verification.
-5. Barber onboarding includes a shop-affiliation decision **before work locations/branches are selected**: join an existing barbershop or create a new one.
-6. Joining a shop requires authorization; selecting a public shop in the UI alone must not grant membership.
-7. Work locations are confirmed branch selections. GPS/map selection only positions a candidate marker and does not prove that a business operates there.
-8. Specialties are selected from a predefined catalogue. Services, pricing and durations are a separate future feature.
-9. Do not use Figma Make's React, demo data, API code, state management or persistence. Implement in the existing Vue 3 / TypeScript / Pinia / Tauri client and Rust / Axum / PostgreSQL server.
+5. A barber can join multiple barbershops and can also offer home visits. These arrangements can be combined.
+6. Replace the generic “Work locations” UX with “How do you work?”: shop-based work, home visits, or both. A mobile-only barber does not need a shop.
+7. Shop work requires an authorized membership and explicit assignment to the branch(es) where the barber actually works. Membership does not imply work at every branch.
+8. Creating a new shop includes adding its first exact physical branch location through a map picker; additional branches use the same flow.
+9. Home-visit coverage is selected using towns/communes. The customer's precise destination is collected later for an appointment, not stored as the barber's public address.
+10. GPS/map selection only positions a candidate marker; the user explicitly confirms the exact branch point before it is saved.
+11. Specialties are selected from a predefined catalogue. Services, pricing and durations are a separate future feature.
+12. Do not use Figma Make's React, demo data, API code, state management or persistence. Implement in the existing Vue 3 / TypeScript / Pinia / Tauri client and Rust / Axum / PostgreSQL server.
 
 ## Existing backend facts to reuse
 
@@ -38,7 +41,7 @@ The user supplied a successful discovery-baseline run with 86 server tests and a
 - `UserAccountAggregate` already contains `has_barber_profile` and `EnableBarberProfile`, but no current workflow creates an owned `barber_profiles` row.
 - `user_credentials.is_barber_profile_active` is returned as account state and currently determines whether `open_session()` creates a `BARBER` or `CLIENT` active-profile context.
 
-See [Become a Barber specification](../product/specs/barber-onboarding.md) for the ownership and proposed barbershop model.
+See [Become a Barber specification](../product/specs/barber-onboarding.md) for the proposed ownership, shop, branch, map-picker and mobile-coverage model.
 
 ## B1 — Ownership and session-context separation
 
@@ -67,59 +70,64 @@ Recommended rules:
 - Switching back to the client workspace works without altering either profile.
 - Refresh rotation preserves the active workspace; existing client-profile routes and discovery continue to work.
 
-## Next barbershop and location design decisions
-
-Before implementing B2, settle these questions:
-
-- **Join authorization:** invitation, join request with owner approval, or another controlled method. A user must not be able to attach themselves to a shop without authorization.
-- **Independent barber path:** should the flow offer “I work independently” in addition to Join / Create? This is proposed, not confirmed.
-- **Shop membership cardinality:** can a barber belong to multiple shops in V1, or only one active shop?
-- **Shop roles:** who can create/edit/delete branches and who can assign barbers to branches?
-- **Shop publication:** PR #18 confirms immediate barber-profile publication; whether a created shop gets its own public listing/lifecycle needs a separate decision.
-
-The proposed conceptual data relationships are:
-
-- Barbershop: separate public business identity with owner.
-- Membership: account/barber profile ↔ shop, with role and lifecycle status.
-- Shop branch: shop ↔ a canonical PostGIS location.
-- Barber branch assignment: barber ↔ the specific shop branch where they work.
-
-Do not duplicate one shop's branch addresses for every barber. Do not assume every barber member works at every branch. The existing direct `barber_location_assignments` model does not express these relationships and needs a deliberate migration/evolution plan.
-
-## B2 — Barbershop and branch domain
+## B2 — Barbershop, branch and mobile coverage domain
 
 After B1:
 
-- Finalize the shop, membership, branch and barber-branch-assignment relationships.
-- Decide the V1 join authorization mechanism, independent-barber path, membership cardinality and management roles.
-- Define shop creation ownership and branch permissions.
-- Design transaction boundaries and integration with existing `barber_profiles` and PostGIS `locations`; do not add an unrelated parallel location system.
-- Add integration tests for unauthorized joins, membership state transitions, branch ownership, and transaction rollback.
+- Finalize the shop, membership, branch and barber-branch-assignment relationships. A barber may belong to multiple shops.
+- Define mobile service-area persistence using stable commune/town identifiers. Select the authoritative administrative-area dataset and import/update strategy.
+- Decide the V1 join authorization mechanism. A selected public shop must not create membership without authorization.
+- Define shop creation ownership and branch-management permissions.
+- Model shop-based work and home visits as combinable arrangements, not one exclusive employment/work-mode value.
+- Integrate shop branches with existing PostGIS `locations`; do not add an unrelated parallel location system.
+- Define how each shop's first branch and subsequent branches receive exact, explicitly confirmed map coordinates.
+- Keep the customer's appointment destination separate from the barber's public branch locations and mobile coverage.
+
+### Design decisions already confirmed
+
+- Multiple active shop memberships per barber are supported.
+- Shop work and home visits can be offered together.
+- Home-visit coverage is selected by towns/communes.
+- A barber can onboard with mobile coverage only, without shop affiliation.
+
+Still open: join authorization, shop roles/permissions, administrative-area dataset, tile provider, and whether a newly created shop has a separate public listing/lifecycle.
 
 ## B3 — Create and publish barber profile
 
 - Add authenticated application/API operation; derive owner identity from `AuthContext`.
 - Generate a new stable `barber_id`.
-- Support joining an authorized existing shop or creating a new shop.
-- Validate canonical specialties, shop affiliation, and one or more confirmed authorized work branches.
-- For a newly created shop, persist shop identity, branches, owner membership, barber profile and assignments consistently.
+- Support multiple authorized existing-shop memberships, creating a new shop, mobile coverage, or any valid combination.
+- For a new shop, persist shop identity, first confirmed branch/location, owner membership, barber profile and branch assignments consistently.
+- Validate canonical specialties, shop affiliation, branch assignments, mobile area IDs and the requirement for at least one configured customer-service arrangement.
 - Set `is_listed = TRUE` only after successful final submission, consistent with immediate barber-profile publication.
 - Keep rating and availability null until real workflows exist.
-- Test rollback/recovery, duplicate creation, ownership, join authorization, invalid coordinates/specialties, branch constraints and discovery projection.
+- Test rollback/recovery, duplicate creation, ownership, join authorization, invalid coordinates/specialties, branch constraints, mobile-area validation and discovery projection.
 
-## B4 — Vue onboarding
+## B4 — Vue onboarding and map picker
 
-Build the screens in this order using our existing Vue 3 / TypeScript / Pinia / router / transport / i18n architecture:
+Build the screens in our existing Vue 3 / TypeScript / Pinia / router / transport / i18n architecture:
 
 1. Introduction.
 2. Personal barber profile.
 3. Specialties.
-4. Barbershop affiliation: Join existing / Create new.
-5. Branch/work locations: select existing shop branches or create shop branches as authorized; include GPS marker placement and explicit confirmation.
-6. Preview.
-7. Publish success.
+4. **How do you work?** — select at barbershops, home visits, or both.
+5. Configure shop affiliations:
+   - Join one or more existing shops, wait for authorization, and select the branch(es) where the barber works.
+   - Or create a new shop and add its first branch using the exact map picker. Add subsequent branches the same way.
+6. Configure home visits by selecting one or more towns/communes.
+7. Preview.
+8. Publish success.
 
-The independent-barber path stays out until confirmed. Existing shop members cannot add or edit shop branches unless their role authorizes it. The profile image source is still pending; do not assume the client avatar must be reused or that an image is mandatory.
+**Map implementation direction:** Leaflet is the recommended first candidate for this 2D picker in the existing Vue/Tauri WebView stack because it is lightweight, mobile-friendly and does not make WebGL a requirement. This is a recommendation, not an installed dependency or verified Android/iOS integration. Validate it in the real Android and iOS WebViews before committing to it.
+
+Keep the map library, tile source and geocoder as separate concerns:
+- The map library renders the interactive map and marker.
+- A configurable OSM-derived tile provider or self-hosted tile source supplies map imagery. Do not assume the public OSM tile server is a guaranteed production API; preserve attribution and comply with provider terms.
+- Existing Nominatim integration provides place search/reverse geocoding; it does not provide map tiles.
+- GPS may initialize the map position, but the user must confirm the exact branch point.
+- Keep candidate positions transient until explicit confirmation and final submission.
+
+The independent mobile path is confirmed, so it must not stay deferred. Profile image source remains pending; do not assume the client avatar must be reused or that an image is mandatory.
 
 ## Explicitly out of scope for this mission
 
