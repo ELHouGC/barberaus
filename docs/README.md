@@ -21,6 +21,7 @@ This directory is the maintained project knowledge base. It supplements, rather 
 
 ## Product
 
+- [Product decision records](product/decisions/README.md)
 - [Vision](product/vision.md)
 - [Scope and release boundaries](product/scope.md)
 - [Primary user journeys](product/user-journeys.md)
