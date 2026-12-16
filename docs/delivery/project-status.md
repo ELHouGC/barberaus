@@ -13,9 +13,10 @@ This document distinguishes repository state, user-reported checks, and work sti
 
 - Every account starts with the client experience. Becoming a barber adds a capability to the same account; it does not create a second account or remove client capabilities.
 - A barber retains client capability and can explicitly switch between Client and Barber workspaces.
-- Early barber profiles publish immediately after the user completes and submits the profile. Public publication does not imply identity, qualifications, or legal credentials have been verified.
+- Minimal barber profiles publish immediately after the user completes and submits initial onboarding (basic public identity plus at least one specialty). Public publication does not imply identity, qualifications, or legal credentials have been verified. A published profile is not locally discoverable until it has at least one valid customer-service arrangement.
 - A barber can join multiple barbershops and can also offer home visits. These arrangements can be combined; a mobile-only barber does not need shop affiliation.
-- Replace the generic “Work locations” step with “How do you work?”: shop-based work, home visits, or both.
+- Initial barber onboarding is intentionally short and does not ask for work arrangements. Shop affiliations, branch assignments and mobile coverage are completed progressively afterward.
+- The Barber workspace should show a freelance-marketplace-style profile-completion percentage and actionable checklist. The percentage is guidance; explicit readiness rules control discoverability and future booking eligibility.
 - Shop membership must be authorized. The barber then selects the branch(es) where they actually work; membership does not imply working at every shop branch.
 - Creating a new shop includes placing its first branch at an exact physical location using an interactive map picker. Additional branches use the same flow.
 - Home-visit coverage is selected by towns/communes. The customer's exact destination is collected later for an appointment, not stored as the barber's public address.
@@ -37,7 +38,7 @@ This document distinguishes repository state, user-reported checks, and work sti
 | Client Home / Profile Overview / shell | Implemented on draft PR #19 | Adds Home / Discover / Profile navigation, a limited profile overview, and an honest empty community-feed state. It introduces no demo posts or fake persistence. PR #19 remains open and unmerged. |
 | Future social feed | Not implemented | Intended future sources are followed barbers' posts and publicly shared client photos. No feed API or publishing workflow exists. |
 | Client UX polish | Deferred | Current Client Home is a functional starting point, not professionally designed. Refinement is deferred until a design partner is available. |
-| Become a Barber | Not implemented | Existing barber directory foundation is reusable, but self-onboarding, multiple shop memberships, shop-owned branches, mobile coverage and barber workspace are not implemented. PR #20 records the proposed design only. |
+| Become a Barber | Not implemented | Existing barber directory foundation is reusable, but minimal self-onboarding, profile-completion progress, multiple shop memberships, shop-owned branches, mobile coverage and barber workspace are not implemented. PR #20 records the proposed design only. |
 | iOS | Unverified | Shared Vue client code exists; iOS build, permissions, navigation and device E2E remain separate verification tasks. |
 
 ## Verification evidence
