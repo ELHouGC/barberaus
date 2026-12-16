@@ -6,14 +6,14 @@
       <header class="mt-6">
         <h1 class="text-2xl font-bold tracking-[-0.025em]">Find Barbers in Your Area</h1>
         <p class="mt-2 text-sm leading-6 text-tx-secondary">
-          Set your search area, explore nearby talent, and follow anyone you like.
+          Choose where you want to search. We'll show barber profiles within your selected distance.
         </p>
       </header>
 
       <SearchAreaCard
-        :city="onboardingStore.city"
+        :city="confirmedLocation?.city ?? manualAreaLabel"
         :query="locationQuery"
-        :has-verified-coordinates="onboardingStore.latitude !== null && onboardingStore.longitude !== null"
+        :has-verified-coordinates="confirmedLocation !== null"
         :location-status="locationStatus"
         :suggested-location="suggestedLocation"
         :location-search-suggestions="locationSearchSuggestions"
@@ -28,53 +28,113 @@
         @confirm-location="handleManualLocationApply"
       />
 
-      <div class="mt-7 flex items-end justify-between gap-4">
-        <div>
-          <h2 class="text-lg font-bold tracking-[-0.02em]">Suggested for you</h2>
-          <p class="mt-1 text-xs text-tx-muted">Demo profiles for UI development</p>
+      <section class="mt-7">
+        <div class="flex items-end justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-bold tracking-[-0.02em]">Nearby barbers</h2>
+            <p class="mt-1 text-xs text-tx-muted">
+              {{ confirmedLocation ? `Within ${searchRadiusKm} km of ${confirmedLocation.city}` : 'Select a place to start discovering' }}
+            </p>
+          </div>
+          <span
+            v-if="barberSearchStatus === 'loaded' && nearbyBarbers.length > 0"
+            class="text-xs text-tx-muted"
+          >
+            {{ nearbyBarbers.length }} {{ nearbyBarbers.length === 1 ? 'barber' : 'barbers' }}
+          </span>
         </div>
-      </div>
 
-      <DiscoveryFilterChips
-        :search-radius-km="onboardingStore.searchRadiusKm"
-        :min-rating="activeFilters.minRating.value"
-        :selected-services-count="activeFilters.selectedServices.value.length"
-        :available-only="activeFilters.availableOnly.value"
-        :active-filter-count="activeFilterCount"
-        @open-filter="openFilter"
-      />
-
-      <div v-if="filteredBarbers.length" class="mt-4 grid grid-cols-2 gap-3">
-        <BarberCard
-          v-for="barber in filteredBarbers"
-          :key="barber.id"
-          :barber="barber"
-          :followed="isFollowed(barber.id)"
-          @open-profile="openBarberProfile"
-          @toggle-follow="toggleFollow"
+        <DiscoveryFilterChips
+          v-if="confirmedLocation"
+          :search-radius-km="searchRadiusKm"
+          :selected-services-count="activeFilters.selectedServices.value.length"
+          :active-filter-count="activeFilterCount"
+          @open-filter="openFilter"
         />
-      </div>
 
-      <div
-        v-else
-        class="mt-4 rounded-2xl border border-border-subtle bg-app-surface px-5 py-8 text-center"
-      >
-        <h3 class="text-sm font-bold text-tx-primary">No barbers match these filters</h3>
-        <p class="mt-2 text-xs leading-5 text-tx-secondary">
-          Try a wider search distance or remove some filters.
-        </p>
-        <button
-          type="button"
-          class="mt-4 rounded-xl bg-brand px-4 py-2.5 text-xs font-bold text-app-bg"
-          @click="resetFilters"
+        <div
+          v-if="!confirmedLocation"
+          class="mt-4 rounded-2xl border border-border-subtle bg-app-surface px-5 py-8 text-center"
         >
-          Reset filters
-        </button>
-      </div>
+          <h3 class="text-sm font-bold text-tx-primary">Choose a place to find barbers</h3>
+          <p class="mt-2 text-xs leading-5 text-tx-secondary">
+            Use your current location or select a suggested place. Your position is used for this search only and isn't saved to your profile.
+          </p>
+          <p v-if="locationMessage" class="mt-3 text-xs leading-5 text-amber-300">
+            {{ locationMessage }}
+          </p>
+        </div>
 
-      <p class="mt-4 text-center text-[10px] text-tx-muted">
-        Illustrative profiles only — live barber results aren't connected yet.
-      </p>
+        <div
+          v-else-if="barberSearchStatus === 'loading'"
+          class="mt-4 rounded-2xl border border-border-subtle bg-app-surface px-5 py-8 text-center"
+          role="status"
+        >
+          <div class="mx-auto size-6 animate-spin rounded-full border-2 border-border-subtle border-t-brand" />
+          <p class="mt-3 text-sm font-semibold text-tx-primary">Finding nearby barbers…</p>
+          <p class="mt-1 text-xs text-tx-muted">Searching within {{ searchRadiusKm }} km.</p>
+        </div>
+
+        <div
+          v-else-if="barberSearchStatus === 'error'"
+          class="mt-4 rounded-2xl border border-border-subtle bg-app-surface px-5 py-8 text-center"
+          role="alert"
+        >
+          <h3 class="text-sm font-bold text-tx-primary">Couldn't load nearby barbers</h3>
+          <p class="mt-2 text-xs leading-5 text-tx-secondary">
+            {{ barberSearchError || 'Something went wrong while searching.' }}
+          </p>
+          <button
+            type="button"
+            class="mt-4 rounded-xl bg-brand px-4 py-2.5 text-xs font-bold text-app-bg"
+            @click="loadNearbyBarbers"
+          >
+            Try again
+          </button>
+        </div>
+
+        <div
+          v-else-if="barberSearchStatus === 'empty'"
+          class="mt-4 rounded-2xl border border-border-subtle bg-app-surface px-5 py-8 text-center"
+        >
+          <h3 class="text-sm font-bold text-tx-primary">No barbers found nearby yet</h3>
+          <p class="mt-2 text-xs leading-5 text-tx-secondary">
+            There are no listed barber profiles within {{ searchRadiusKm }} km of this place. Try a wider search distance or choose another area.
+          </p>
+        </div>
+
+        <template v-else-if="barberSearchStatus === 'loaded'">
+          <div v-if="filteredBarbers.length" class="mt-4 grid grid-cols-2 gap-3">
+            <BarberCard
+              v-for="barber in filteredBarbers"
+              :key="barber.barber_id"
+              :barber="barber"
+              :is-following="onboardingStore.followedBarberIds.includes(barber.barber_id)"
+              :follow-pending="followPendingBarberId === barber.barber_id"
+              :follow-error="followErrorBarberId === barber.barber_id ? followActionError : null"
+              @open-profile="openBarberProfile"
+              @toggle-follow="toggleBarberFollow"
+            />
+          </div>
+
+          <div
+            v-else
+            class="mt-4 rounded-2xl border border-border-subtle bg-app-surface px-5 py-8 text-center"
+          >
+            <h3 class="text-sm font-bold text-tx-primary">No barbers match these services</h3>
+            <p class="mt-2 text-xs leading-5 text-tx-secondary">
+              Try removing one or more service filters.
+            </p>
+            <button
+              type="button"
+              class="mt-4 rounded-xl bg-brand px-4 py-2.5 text-xs font-bold text-app-bg"
+              @click="resetFilters"
+            >
+              Clear service filters
+            </button>
+          </div>
+        </template>
+      </section>
     </div>
 
     <BottomAction @click="emit('next')">Continue</BottomAction>
@@ -83,41 +143,25 @@
       <BarberProfileSheet
         v-if="selectedBarber"
         :barber="selectedBarber"
-        :followed="isFollowed(selectedBarber.id)"
+        :is-following="onboardingStore.followedBarberIds.includes(selectedBarber.barber_id)"
+        :follow-pending="followPendingBarberId === selectedBarber.barber_id"
+        :follow-error="followErrorBarberId === selectedBarber.barber_id ? followActionError : null"
+        @toggle-follow="toggleSelectedBarberFollow"
         @close="closeBarberProfile"
-        @toggle-follow="toggleFollow"
       />
-
-      <div
-        v-if="toastMessage"
-        role="status"
-        aria-live="polite"
-        class="fixed bottom-24 left-1/2 z-[70] w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-xl border border-border-subtle bg-[#27272A] px-4 py-3 text-sm font-medium text-tx-primary shadow-xl"
-      >
-        {{ toastMessage }}
-      </div>
 
       <DiscoveryFiltersSheet
         v-if="activeSheet"
         :active-sheet="activeSheet"
         :title="activeSheetTitle"
-        :manual-city="locationQuery"
-        :location-search-status="locationSearchStatus"
-        :selected-location-suggestion="selectedLocationSuggestion"
         :draft-radius="draftFilters.draftRadius.value"
-        :draft-min-rating="draftFilters.draftMinRating.value"
         :draft-services="draftFilters.draftServices.value"
-        :draft-available-only="draftFilters.draftAvailableOnly.value"
         :services="availableServices"
         @close="handleCloseFilter"
         @apply="applyFilters"
         @reset="resetFilters"
-        @apply-location="handleManualLocationApply"
         @toggle-service="toggleDraftService"
-        @update:manual-city="handleManualCityChange"
         @update:draft-radius="draftFilters.draftRadius.value = $event"
-        @update:draft-min-rating="draftFilters.draftMinRating.value = $event"
-        @update:draft-available-only="draftFilters.draftAvailableOnly.value = $event"
       />
 
       <LocationServicesDialog
@@ -132,7 +176,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BottomAction from '@/components/onboarding/BottomAction.vue'
 import OnboardingStepHeader from '@/components/onboarding/OnboardingStepHeader.vue'
 import BarberCard from '@/components/onboarding/discovery/BarberCard.vue'
@@ -141,9 +185,14 @@ import DiscoveryFilterChips from '@/components/onboarding/discovery/DiscoveryFil
 import DiscoveryFiltersSheet from '@/components/onboarding/discovery/DiscoveryFiltersSheet.vue'
 import LocationServicesDialog from '@/components/onboarding/discovery/LocationServicesDialog.vue'
 import SearchAreaCard from '@/components/onboarding/discovery/SearchAreaCard.vue'
-import { useBarberFilters, availableServices } from '@/composables/discovery/useBarberFilters'
-import { demoBarbers } from '@/data/demoBarbers'
+import { useBarberFilters } from '@/composables/discovery/useBarberFilters'
 import { getCurrentDeviceLocation } from '@/composables/useLocation'
+import { barberDiscoveryApi } from '@/transport/barber-discovery.api'
+import { profileApi } from '@/transport/profile.api'
+import type {
+  BarberSearchStatus,
+  NearbyBarber,
+} from '@/transport/barber-discovery.contracts'
 import { locationApi } from '@/transport/location.api'
 import type {
   LocationSearchSuggestion,
@@ -152,29 +201,28 @@ import type {
 } from '@/transport/location.contracts'
 import { openLocationSettings } from 'tauri-plugin-location-settings-api'
 import { useOnboardingStore } from '@/stores/onboarding.store'
-import type { DemoBarber, LocationStatus } from '@/types/discovery'
+import { useClientProfileStore } from '@/stores/client-profile.store'
+import type { LocationStatus } from '@/types/discovery'
 
 const emit = defineEmits<{
   (event: 'next'): void
 }>()
 
 const onboardingStore = useOnboardingStore()
-const {
-  activeSheet,
-  activeSheetTitle,
-  activeFilterCount,
-  activeFilters,
-  draftFilters,
-  filteredBarbers,
-  openFilter,
-  closeFilter,
-  toggleDraftService,
-  applyFilters,
-  resetFilters,
-  isFollowed,
-} = useBarberFilters()
+const clientProfileStore = useClientProfileStore()
 
-const locationQuery = ref(onboardingStore.city)
+// Discovery coordinates are deliberately transient. Clear any previous area
+// whenever this view is entered; no client position is written to the profile.
+onboardingStore.setCity('')
+
+const locationQuery = ref('')
+const manualAreaLabel = ref('')
+const confirmedLocation = ref<{
+  city: string
+  latitude: number
+  longitude: number
+} | null>(null)
+const locationMessage = ref<string | null>(null)
 const locationServicesDialogOpen = ref(false)
 const locationStatus = ref<LocationStatus>('idle')
 const suggestedLocation = ref<ReverseLocationResponse | null>(null)
@@ -182,19 +230,50 @@ const pendingCoordinates = ref<{ latitude: number; longitude: number } | null>(n
 const locationSearchSuggestions = ref<LocationSearchSuggestion[]>([])
 const locationSearchStatus = ref<LocationSearchStatus>('idle')
 const selectedLocationSuggestion = ref<LocationSearchSuggestion | null>(null)
+
+const nearbyBarbers = ref<NearbyBarber[]>([])
+const barberSearchStatus = ref<BarberSearchStatus>('idle')
+const barberSearchError = ref<string | null>(null)
+let barberSearchRequestId = 0
 let locationSearchTimeout: ReturnType<typeof setTimeout> | undefined
 let locationSearchRequestId = 0
 let locationRequestId = 0
+
 const isOpeningLocationSettings = ref(false)
 const locationSettingsError = ref<string | null>(null)
-const selectedBarber = ref<DemoBarber | null>(null)
-const toastMessage = ref<string | null>(null)
-
+const selectedBarber = ref<NearbyBarber | null>(null)
+const followPendingBarberId = ref<string | null>(null)
+const followErrorBarberId = ref<string | null>(null)
+const followActionError = ref<string | null>(null)
 let waitingForSettingsReturn = false
-let toastTimeout: ReturnType<typeof setTimeout> | undefined
+
+const {
+  searchRadiusKm,
+  activeSheet,
+  activeSheetTitle,
+  activeFilterCount,
+  activeFilters,
+  draftFilters,
+  availableServices,
+  filteredBarbers,
+  openFilter,
+  closeFilter,
+  toggleDraftService,
+  applyFilters,
+  resetFilters,
+} = useBarberFilters(nearbyBarbers)
+
+watch(
+  searchRadiusKm,
+  () => {
+    // Radius changes are applied only after the user confirms the filter sheet.
+    if (confirmedLocation.value) void loadNearbyBarbers()
+  },
+)
 
 onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  void clientProfileStore.restoreForCurrentSession()
 })
 
 onBeforeUnmount(() => {
@@ -202,7 +281,7 @@ onBeforeUnmount(() => {
   if (locationSearchTimeout) clearTimeout(locationSearchTimeout)
   locationSearchRequestId += 1
   locationRequestId += 1
-  if (toastTimeout) clearTimeout(toastTimeout)
+  barberSearchRequestId += 1
 })
 
 async function detectLocation() {
@@ -210,6 +289,9 @@ async function detectLocation() {
 
   const requestId = ++locationRequestId
   clearLocationSearchState()
+  clearConfirmedLocation()
+  locationMessage.value = null
+  manualAreaLabel.value = ''
   suggestedLocation.value = null
   pendingCoordinates.value = null
   locationStatus.value = 'requesting'
@@ -295,17 +377,19 @@ function handleManualCityChange(value: string) {
   selectedLocationSuggestion.value = null
   locationSearchSuggestions.value = []
   locationSearchStatus.value = 'idle'
+  manualAreaLabel.value = ''
 
-  // Manual editing wins over an in-flight or still-unconfirmed GPS lookup.
+  // Editing the input invalidates the previous confirmed search area immediately.
   locationRequestId += 1
+  clearConfirmedLocation()
   suggestedLocation.value = null
   pendingCoordinates.value = null
+  locationMessage.value = null
   if (locationStatus.value !== 'idle') locationStatus.value = 'idle'
 
   if (locationSearchTimeout) clearTimeout(locationSearchTimeout)
 
-  // Invalidate an in-flight request immediately so stale results cannot
-  // replace suggestions for the user's newer input.
+  // Invalidate in-flight suggestions before scheduling a request for new text.
   const requestId = ++locationSearchRequestId
   const query = value.trim()
 
@@ -363,18 +447,25 @@ function selectLocationSuggestion(suggestion: LocationSearchSuggestion) {
     suggestion.display_name
   locationSearchSuggestions.value = []
   locationSearchStatus.value = 'results'
+  locationMessage.value = null
 }
 
 function useManualLocationText() {
   clearLocationSearchState()
+  selectedLocationSuggestion.value = null
+  locationMessage.value =
+    'Choose one of the suggested places to search by distance. Typed text alone cannot be used for a radius search.'
 }
 
 function beginLocationChange() {
   locationRequestId += 1
-  locationQuery.value = onboardingStore.city
+  locationQuery.value = confirmedLocation.value?.city || manualAreaLabel.value || locationQuery.value
+  manualAreaLabel.value = ''
+  clearConfirmedLocation()
   clearLocationSearchState()
   suggestedLocation.value = null
   pendingCoordinates.value = null
+  locationMessage.value = null
   locationStatus.value = 'idle'
 }
 
@@ -390,8 +481,16 @@ function clearLocationSearchState() {
   locationSearchStatus.value = 'idle'
 }
 
+function clearConfirmedLocation() {
+  confirmedLocation.value = null
+  nearbyBarbers.value = []
+  barberSearchError.value = null
+  barberSearchStatus.value = 'idle'
+  barberSearchRequestId += 1
+  selectedBarber.value = null
+}
+
 function handleCloseFilter() {
-  clearLocationSearchState()
   closeFilter()
 }
 
@@ -400,35 +499,33 @@ function handleManualLocationApply() {
   const selected = selectedLocationSuggestion.value
 
   if (selected) {
-    // These are Nominatim's returned place-centroid coordinates, not device GPS.
     const city =
       selected.name ||
       selected.locality ||
       selected.display_name.split(',')[0]?.trim() ||
       selected.display_name
 
-    onboardingStore.setCity(city)
-    onboardingStore.setCoordinates(selected.latitude, selected.longitude)
-    locationQuery.value = city
+    confirmSearchLocation(city, selected.latitude, selected.longitude)
     clearLocationSearchState()
     suggestedLocation.value = null
     pendingCoordinates.value = null
     locationStatus.value = 'idle'
-    closeFilter()
     return
   }
 
-  // A free-text area is intentionally not geocoded and must clear old coordinates.
+  // Free text remains a helpful label but has no fabricated coordinates.
   const city = locationQuery.value.trim()
   if (!city) return
 
-  onboardingStore.setCity(city)
+  clearConfirmedLocation()
   locationQuery.value = city
+  manualAreaLabel.value = city
   clearLocationSearchState()
   suggestedLocation.value = null
   pendingCoordinates.value = null
   locationStatus.value = 'idle'
-  closeFilter()
+  locationMessage.value =
+    'Choose a suggested place to find barbers within a radius. This text-only area cannot be measured.'
 }
 
 function confirmSuggestedLocation() {
@@ -443,14 +540,7 @@ function confirmSuggestedLocation() {
     suggestion.country ||
     suggestion.display_name
 
-  // setCity intentionally clears stale coordinates, so set the confirmed
-  // GPS coordinates immediately afterwards.
-  onboardingStore.setCity(city)
-  onboardingStore.setCoordinates(
-    coordinates.latitude,
-    coordinates.longitude,
-  )
-  locationQuery.value = city
+  confirmSearchLocation(city, coordinates.latitude, coordinates.longitude)
 
   suggestedLocation.value = null
   pendingCoordinates.value = null
@@ -458,30 +548,106 @@ function confirmSuggestedLocation() {
   clearLocationSearchState()
 }
 
-function openBarberProfile(barber: DemoBarber) {
+function confirmSearchLocation(city: string, latitude: number, longitude: number) {
+  confirmedLocation.value = { city, latitude, longitude }
+  manualAreaLabel.value = ''
+  locationQuery.value = city
+  locationMessage.value = null
+  void loadNearbyBarbers()
+}
+
+async function loadNearbyBarbers() {
+  const location = confirmedLocation.value
+  if (!location) return
+
+  const requestId = ++barberSearchRequestId
+  nearbyBarbers.value = []
+  barberSearchError.value = null
+  barberSearchStatus.value = 'loading'
+
+  try {
+    const response = await barberDiscoveryApi.searchNearby({
+      latitude: location.latitude,
+      longitude: location.longitude,
+      radius_km: searchRadiusKm.value,
+    })
+
+    if (requestId !== barberSearchRequestId || confirmedLocation.value !== location) {
+      return
+    }
+
+    if (!response.success) {
+      barberSearchStatus.value = 'error'
+      barberSearchError.value = 'The barber search service could not complete your request.'
+      return
+    }
+
+    nearbyBarbers.value = response.data
+    barberSearchStatus.value = response.data.length > 0 ? 'loaded' : 'empty'
+  } catch (error) {
+    if (requestId !== barberSearchRequestId) return
+    console.error('[onboarding] Nearby barber search failed:', error)
+    barberSearchStatus.value = 'error'
+    barberSearchError.value = 'Please check your connection and try again.'
+  }
+}
+
+function openBarberProfile(barber: NearbyBarber) {
+  followErrorBarberId.value = null
+  followActionError.value = null
   selectedBarber.value = barber
+}
+
+function toggleSelectedBarberFollow() {
+  if (selectedBarber.value) void toggleBarberFollow(selectedBarber.value)
+}
+
+async function toggleBarberFollow(barber: NearbyBarber) {
+  if (followPendingBarberId.value !== null) return
+
+  const wasFollowing = onboardingStore.followedBarberIds.includes(barber.barber_id)
+  followPendingBarberId.value = barber.barber_id
+  followErrorBarberId.value = barber.barber_id
+  followActionError.value = null
+
+  try {
+    const response = wasFollowing
+      ? await profileApi.unfollowBarber(barber.barber_id)
+      : await profileApi.followBarber(barber.barber_id)
+
+    if (!response.success) {
+      followActionError.value = 'Could not update your followed barbers. Please try again.'
+      return
+    }
+
+    const nextIds = wasFollowing
+      ? onboardingStore.followedBarberIds.filter(id => id !== barber.barber_id)
+      : [...onboardingStore.followedBarberIds, barber.barber_id]
+    clientProfileStore.setFollowedBarberIds(nextIds)
+    followErrorBarberId.value = null
+    followActionError.value = null
+
+    const followerDelta = wasFollowing ? -1 : 1
+    const updatedBarber: NearbyBarber = {
+      ...barber,
+      follower_count: Math.max(0, barber.follower_count + followerDelta),
+    }
+    nearbyBarbers.value = nearbyBarbers.value.map(item =>
+      item.barber_id === barber.barber_id ? updatedBarber : item,
+    )
+    if (selectedBarber.value?.barber_id === barber.barber_id) {
+      selectedBarber.value = updatedBarber
+    }
+  } catch (error) {
+    console.error('[onboarding] Follow action failed:', error)
+    followErrorBarberId.value = barber.barber_id
+    followActionError.value = 'Could not update your followed barbers. Please try again.'
+  } finally {
+    followPendingBarberId.value = null
+  }
 }
 
 function closeBarberProfile() {
   selectedBarber.value = null
-}
-
-function toggleFollow(barberId: string) {
-  const barber = demoBarbers.find((item) => item.id === barberId)
-  if (!barber) return
-
-  const wasFollowed = isFollowed(barberId)
-  onboardingStore.toggleFollowedBarber(barberId)
-  showToast(wasFollowed ? `Unfollowed ${barber.name}` : `You're now following ${barber.name}`)
-}
-
-function showToast(message: string) {
-  toastMessage.value = message
-  if (toastTimeout) clearTimeout(toastTimeout)
-
-  toastTimeout = setTimeout(() => {
-    toastMessage.value = null
-    toastTimeout = undefined
-  }, 2500)
 }
 </script>

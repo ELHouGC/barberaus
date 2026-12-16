@@ -10,7 +10,19 @@
       class="max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border-subtle bg-app-surface pb-6 sm:rounded-3xl"
     >
       <div class="relative">
-        <img :src="barber.image" :alt="barber.imageAlt" class="aspect-[16/9] w-full object-cover" />
+        <img
+          v-if="barber.profile_image_url"
+          :src="barber.profile_image_url"
+          :alt="barber.profile_image_alt || barber.display_name"
+          class="aspect-[16/9] w-full object-cover"
+        />
+        <div
+          v-else
+          class="flex aspect-[16/9] w-full items-center justify-center bg-[#27272A] text-5xl font-bold text-tx-muted"
+          aria-hidden="true"
+        >
+          {{ barber.display_name.trim().charAt(0).toUpperCase() }}
+        </div>
 
         <button
           type="button"
@@ -20,27 +32,53 @@
         >
           ×
         </button>
-
-        <span
-          v-if="barber.available"
-          class="absolute bottom-3 left-3 rounded-full bg-app-bg/90 px-3 py-1.5 text-xs font-semibold text-emerald-400"
-        >
-          Available today
-        </span>
       </div>
 
       <div class="p-5">
-        <h2 id="barber-profile-title" class="text-xl font-bold text-tx-primary">{{ barber.name }}</h2>
-        <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span class="font-bold text-brand">★ {{ barber.rating.toFixed(1) }}</span>
-          <span class="text-tx-secondary">{{ barber.distance }} km away</span>
+        <h2 id="barber-profile-title" class="text-xl font-bold text-tx-primary">
+          {{ barber.display_name }}
+        </h2>
+        <p v-if="barber.business_name" class="mt-1 text-sm text-tx-secondary">
+          {{ barber.business_name }}
+        </p>
+
+        <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span class="text-tx-secondary">{{ barber.distance_km.toFixed(1) }} km away</span>
+          <span v-if="barber.location_name" class="text-tx-muted">· {{ barber.location_name }}</span>
+        </div>
+        <p v-if="barber.location_address" class="mt-2 text-xs leading-5 text-tx-muted">
+          {{ barber.location_address }}
+        </p>
+
+        <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-tx-secondary">
+          <span>{{ barber.rating === null ? 'Rating not yet available' : '★ ' + barber.rating.toFixed(1) + ' rating' }}</span>
+          <span>{{ barber.follower_count }} followers</span>
+          <span>
+            {{ barber.available === null
+              ? 'Availability not provided'
+              : barber.available
+                ? 'Available now'
+                : 'Not currently available' }}
+          </span>
         </div>
 
-        <div class="mt-5">
-          <h3 class="text-sm font-bold text-tx-primary">Specialties</h3>
+        <button
+          type="button"
+          class="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-brand px-4 text-sm font-bold text-app-bg transition disabled:cursor-not-allowed disabled:opacity-60"
+          :disabled="followPending"
+          @click="emit('toggle-follow')"
+        >
+          {{ followPending ? 'Saving…' : isFollowing ? 'Following · Unfollow' : 'Follow barber' }}
+        </button>
+        <p v-if="followError" class="mt-2 text-xs text-red-400" role="alert">
+          {{ followError }}
+        </p>
+
+        <div v-if="barber.specialties.length" class="mt-5">
+          <h3 class="text-sm font-bold text-tx-primary">Services and specialties</h3>
           <div class="mt-3 flex flex-wrap gap-2">
             <span
-              v-for="service in [barber.specialty, barber.secondarySpecialty]"
+              v-for="service in barber.specialties"
               :key="service"
               class="rounded-full border border-border-subtle bg-app-bg px-3 py-2 text-xs font-medium text-tx-secondary"
             >
@@ -48,35 +86,24 @@
             </span>
           </div>
         </div>
-
-        <p class="mt-5 text-xs leading-5 text-tx-muted">
-          Demo profile for UI development. Detailed business information and real availability will come from the backend.
-        </p>
-
-        <button
-          type="button"
-          class="mt-5 h-12 w-full rounded-xl text-sm font-bold transition"
-          :class="followed ? 'border border-border-subtle bg-app-bg text-tx-primary' : 'bg-brand text-app-bg hover:bg-brand-hover'"
-          :aria-pressed="followed"
-          @click="emit('toggle-follow', barber.id)"
-        >
-          {{ followed ? 'Following ✓' : 'Follow barber' }}
-        </button>
+        <p v-else class="mt-5 text-xs text-tx-muted">Specialties not provided.</p>
       </div>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { DemoBarber } from '@/types/discovery'
+import type { NearbyBarber } from '@/transport/barber-discovery.contracts'
 
 defineProps<{
-  barber: DemoBarber
-  followed: boolean
+  barber: NearbyBarber
+  isFollowing: boolean
+  followPending: boolean
+  followError: string | null
 }>()
 
 const emit = defineEmits<{
   (event: 'close'): void
-  (event: 'toggle-follow', barberId: string): void
+  (event: 'toggle-follow'): void
 }>()
 </script>

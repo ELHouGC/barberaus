@@ -1,6 +1,6 @@
 # Specification — Client Location Resolution
 
-**Status:** A4.1 implementation contract. Confirmed-location persistence is a separate A4.2 task.
+**Status:** A4.1 location-resolution contract; nearby barber discovery is defined in [barber-discovery.md](barber-discovery.md). The client position remains transient and is intentionally not persisted.
 
 ## User outcome
 
@@ -76,10 +76,12 @@ The API can use the Cloudflare `CF-IPCountry` header as an initial country hint 
 - A reverse-geocoded result is only a suggestion until the user taps **Use this area**.
 - Text search does not request device location permission.
 - A text-search result is only a suggestion until the user selects it and taps **Use selected area**. The selected place's returned centroid coordinates and a concise place label are then placed in the transient onboarding store.
-- If the user uses the free-text fallback without selecting a result, the text is stored in the transient onboarding city field and any previous coordinates are cleared. Do not invent coordinates for an un-geocoded string.
+- If the user uses the free-text fallback without selecting a result, the text may remain as a manual label, but it has no coordinates and must not trigger a radius-based barber search. Do not invent coordinates for an un-geocoded string.
 - Search suggestions are protected by authentication, debounced on the client, limited to five results, and stale responses must not overwrite results for newer input.
-- The current city, coordinates, and radius remain transient Pinia state in A4.1. Durable profile storage and restoration belong to A4.2.
-- Barber suggestions still use the existing demo data in this slice. Real barber suggestions and persisted follow state are later A4 work.
+- The selected point is held only in the active discovery view. It is not written to the client profile, CQRS events, user_views, or another persistent client-location table. The discovery screen clears the prior point on each entry so the client chooses an area again.
+- The selected radius is a transient discovery control. Confirming a geocoded point immediately requests real nearby barber profiles from the authenticated PostGIS search endpoint; changing the radius repeats that query.
+- Free-text manual fallback remains coordinate-free. It can be retained as a display label, but the user must select a geocoded suggestion or confirm the GPS reverse result before barber discovery can run.
+- No demo barber records are used. An empty list is expected until genuine public barber profiles and verified branch positions are manually provisioned. See [barber-discovery.md](barber-discovery.md) and [the provisioning guide](../../operations/barber-discovery-provisioning.md).
 - The UI displays OpenStreetMap contributor attribution when showing reverse-geocoded or text-search results.
 
 ## Client UI integration
@@ -94,7 +96,7 @@ The location experience is presented inline in the discovery step rather than in
 - A manual text confirmation stores the text only and clears prior coordinates so an old verified point cannot be retained accidentally.
 - Tapping **Use my current location** immediately starts the native authorization flow; do not show a second in-app permission/rationale prompt. On Android, request the runtime location permission first even when device-wide Location Services are off, then check the system switch. On iOS, request When-In-Use authorization when the system-wide Location Services switch permits it; when that global switch is off, iOS cannot present the app-specific authorization sheet and the native bridge returns `services-disabled` so the existing **Turn on Location Services** dialog is shown. After authorization, check device-wide services, retrieve coordinates, and reverse-resolve through the configured Nominatim instance. The result remains pending until the user confirms the resolved area. Do not duplicate the settings dialog with an inline warning in the location card.
 - When device-wide Location Services are disabled, show the existing location-services dialog. Android opens the system Location settings screen. iOS opens Barberaus's app-specific Settings page; the dialog explains that the user may need to navigate manually to **Settings → Privacy & Security → Location Services**, because the app cannot open that global page directly. Returning to the app retries location acquisition.
-- The discovery filters, filter sheet behavior, barber cards, and barber results layout are not part of this location-component redesign and remain unchanged.
+- The location card retains the inline autocomplete and GPS-confirmation behavior. Barber discovery is now connected to the real search response; cards display only supplied profile, specialty, branch, and calculated distance fields. Ratings, availability, and follow controls are not shown without trusted backing data.
 
 ## Runtime configuration and global coverage
 

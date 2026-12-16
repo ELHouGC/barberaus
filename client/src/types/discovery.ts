@@ -1,26 +1,6 @@
 import type { SearchRadiusKm } from '@/stores/onboarding.store'
 
-export interface DemoBarber {
-  id: string
-  name: string
-  distance: number
-  rating: number
-  specialty: string
-  secondarySpecialty: string
-  available?: boolean
-  image: string
-  imageAlt: string
-}
-
-export type FilterSheet =
-  | 'location'
-  | 'distance'
-  | 'rating'
-  | 'services'
-  | 'availability'
-  | 'all'
-  | null
-
+export type FilterSheet = 'distance' | 'services' | 'all' | null
 export type FilterSheetName = Exclude<FilterSheet, null>
 export type { SearchRadiusKm }
 

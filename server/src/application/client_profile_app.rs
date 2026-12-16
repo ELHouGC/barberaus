@@ -165,6 +165,17 @@ impl ClientProfileApp {
 
         Ok(())
     }
+
+    pub async fn unfollow_barber(&self, user_id: Uuid, barber_id: Uuid) -> Result<(), AppError> {
+        let aggregate_id = user_id.to_string();
+        self.cqrs
+            .execute(
+                &aggregate_id,
+                ClientProfileCommand::UnfollowBarber { barber_id },
+            )
+            .await?;
+        Ok(())
+    }
 }
 
 fn map_client_profile(

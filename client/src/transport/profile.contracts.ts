@@ -33,6 +33,7 @@ export interface ClientProfileResponse {
   is_initialized: boolean
   avatar: PersistedClientAvatar | null
   selected_styles: string[]
+  followed_barber_ids: string[]
 }
 
 export interface StylePreferencesResponse {

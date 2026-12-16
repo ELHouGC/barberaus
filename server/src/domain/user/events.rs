@@ -85,6 +85,11 @@ pub enum ClientProfileEvent {
         barber_id: Uuid,
         followed_at: DateTime<Utc>,
     },
+    BarberUnfollowed {
+        client_id: Uuid,
+        barber_id: Uuid,
+        unfollowed_at: DateTime<Utc>,
+    },
 }
 
 fn default_registered_at() -> DateTime<Utc> {

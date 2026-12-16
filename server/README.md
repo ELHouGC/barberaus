@@ -1,8 +1,8 @@
 # Barberaus Server
 
-The Rust API behind Barberaus. It handles account registration, password authentication, email verification, Redis-backed sessions, client avatar metadata, and haircut-style preferences.
+The Rust API behind Barberaus. It handles account registration, password authentication, email verification, Redis-backed sessions, client avatar metadata, haircut-style preferences, Nominatim place resolution, and (on the current feature branch) PostGIS-based nearby barber search.
 
-**Not implemented yet:** barber search, follow endpoints, booking, and shop management. The discovery screen in the client uses local demo data, not this API. See [Known limitations](#known-limitations) for implementation gaps that matter before any production use.
+**Implemented on the current Draft PR #17 branch:** unified public barber profile projection, PostGIS discovery, persisted follow/unfollow, and client profile restoration of followed IDs. Booking and shop management remain deferred. The branch still needs local migrations, tests, build and Android/iOS verification before merge; discovery returns no results until verified barber/branch data is provisioned.
 
 ## Contents
 
@@ -40,7 +40,7 @@ The Rust API behind Barberaus. It handles account registration, password authent
 
 The API binds to `0.0.0.0:8080`. `/health` only reports that the process is up. It does not check PostgreSQL or Redis.
 
-The Compose stack exposes the Nominatim HTTP API at `http://localhost:8081`, so it does not conflict with the API's port 8080. Nominatim is not needed for any current API workflow.
+The Compose stack exposes the Nominatim HTTP API at `http://localhost:8081`, so it does not conflict with the API's port 8080. The location reverse and text-search endpoints call this configured service. The current imported dataset is Algeria-only.
 
 ## Configuration
 
@@ -114,14 +114,14 @@ Successful endpoints generally return `{ "success": true, "data": ... }`. Failur
 `src/domain/user/` defines:
 
 - `UserAccountAggregate`: registration, email verification, and enabling client or barber profiles.
-- `ClientProfileAggregate`: initialization, avatar updates, style-preference additions, and follows.
+- `ClientProfileAggregate`: initialization, avatar updates, style-preference additions, follows, and unfollows.
 - Account and client-profile events.
 
 `src/cqrs.rs` creates PostgreSQL event stores and generic view queries. `UnifiedUserView` projects both event streams into identity, client-profile, and barber-profile sections of the `user_views` JSONB table.
 
 An email-verification saga listens for `EmailVerified` and initializes the client profile. It logs profile-initialization failures but does not propagate them.
 
-The aggregates contain more concepts than the exposed API. The follow operation has an application method and a handler, but no registered route.
+The client-profile aggregate persists follow/unfollow events. The current feature branch mounts the handlers and exposes both operations using the stable public barber profile ID.
 
 ### Persistence and infrastructure
 
@@ -162,8 +162,10 @@ The three routes marked "Bearer" use the `require_auth` middleware.
 | `POST /client/avatar` | Bearer | Body: `avatar_url`, `crop_coordinates` (`x`, `y`, `width`, `height`). Validates the URL against the configured Cloudinary host, cloud, and the user's folder, and checks for positive crop dimensions. Then records an avatar-update command. |
 | `PUT /me/style-preferences` | Bearer | Body: `selected_style_photo_ids` (array). Resolves catalog IDs to normalized style tags. Rejects missing, duplicate, or unknown IDs. Returns the selected tags. An empty array is accepted. |
 | `GET /style-photos?category={gents,ladies,all}` | Public | Returns six catalog entries for the category. `category` is required. Missing, duplicated, or unsupported values produce validation errors. |
-
-There is no follow endpoint and no barber-search endpoint.
+| `GET /me/profile` | Bearer | Returns the initialized client profile, avatar metadata, selected style tags, and persisted `followed_barber_ids`. |
+| `POST /me/barbers/search` | Bearer | Body: `latitude`, `longitude`, and `radius_km` (3, 5, 10, or 25). Returns listed barber profiles from the unified `user_views.barber_profile` section, branch/location data, current follower count, nullable rating/availability, and PostGIS-computed distance. Client coordinates are not persisted. |
+| `POST /me/barbers/{barber_id}/follow` | Bearer | Persists follow via `ClientProfileCommand::FollowBarber`; rejects self-follow and duplicate follows. |
+| `DELETE /me/barbers/{barber_id}/follow` | Bearer | Persists `BarberUnfollowed` when currently followed. Repeated DELETE is a successful no-op. |
 
 ### Examples
 
@@ -248,7 +250,7 @@ The server catalog maps stable photo IDs to semantic style tags. The authenticat
 
 ### Barber follows
 
-The client aggregate enforces: profile initialized, not self, not already following. The application service also checks that the target has an initialized barber profile in the unified view. No route exposes this, and the demo UI only toggles local state.
+The client aggregate enforces an initialized client profile, disallows self-follow, and rejects duplicate follow events. The application service verifies that the target barber has an initialized profile in the unified user view. The feature branch exposes POST/DELETE follow routes; DELETE is retry-safe and idempotent. Followed IDs are returned by the client profile API and restored by the client store.
 
 ## Database and persistence
 
@@ -260,6 +262,7 @@ The client aggregate enforces: profile initialized, not self, not already follow
 | `user_shop_memberships` | Membership and role records, unique per user and tenant |
 | `email_verifications` | Code digests, expiry, consumption time, user foreign key |
 | `events` | CQRS event envelopes keyed by aggregate type, ID, and sequence |
+| `barber_profiles` | Normalized public barber profile source with optional account linkage; trigger-projects fields into `user_views.barber_profile` |
 | `user_views` | JSONB projected views with indexes for identity, city, styles, followed barbers, and barber fields |
 
 The working tree also contains `20261107194740_barber_location.sql`, which adds PostGIS `locations` and barber-location assignment tables. No service or route reads or writes them yet.
@@ -278,7 +281,7 @@ Account activation updates `email_verifications` and `user_credentials` in one t
 
 **Email.** Development uses `ConsoleEmailSender`, which prints the message to server output. Production uses `ResendEmailSender` with `RESEND_API_KEY`. Only plain-text verification emails are sent.
 
-**Location.** A Nominatim Compose definition and a PostGIS schema exist. No Rust geocoding adapter, location endpoint, or link from client coordinates to discovery is implemented.
+**Location and barber discovery.** The API resolves GPS and selected place suggestions through the configured Nominatim adapter. The current feature branch adds a protected barber-search endpoint that uses `ST_DWithin` on the existing PostGIS `GEOGRAPHY(POINT, 4326)` column. `barber_profiles` holds public directory fields and `barber_location_assignments` associates a profile with one or more stored branch locations. The client search point is supplied per request and is not stored. Manual profile/branch provisioning is documented in [barber-discovery-provisioning.md](../docs/operations/barber-discovery-provisioning.md).
 
 ## Testing
 
@@ -314,5 +317,5 @@ These are implementation gaps, mostly from development-stage choices. They are n
 | Validation | Server-side email and password rules are weaker than the client's. | Enforce the same rules in `SignupRequest::validate`. |
 | Logout response | Returns a plain JSON string, not the standard success envelope. | Return the envelope. |
 | Health check | `/health` does not check PostgreSQL or Redis. | Add a readiness endpoint. |
-| Schema | The unused `refresh_tokens` table and unused location tables can mislead readers. | Remove or mark as planned. |
+| Schema | The unused `refresh_tokens` table remains; the PostGIS locations and barber-assignment tables are now used by the current barber-discovery branch. | Remove or mark the unused token table separately; keep PostGIS schema for discovery. |
 | Migrations | Applied manually. | Add a migration runner. |

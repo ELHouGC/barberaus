@@ -46,6 +46,8 @@ pub struct ClientProfileResponse {
     pub is_initialized: bool,
     pub avatar: Option<ClientProfileAvatarResponse>,
     pub selected_styles: Vec<String>,
+    #[serde(default)]
+    pub followed_barber_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -69,6 +71,7 @@ impl From<ClientProfileViewSection> for ClientProfileResponse {
             is_initialized: profile.is_initialized,
             avatar,
             selected_styles: profile.selected_styles,
+            followed_barber_ids: profile.followed_barber_ids,
         }
     }
 }
@@ -126,11 +129,6 @@ pub struct SignatureResponse {
     pub folder: String,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct FollowBarberRequest {
-    pub barber_id: Uuid,
-}
-
 #[cfg(test)]
 mod style_preference_tests {
     use uuid::Uuid;
@@ -166,7 +164,7 @@ mod style_preference_tests {
         let value = serde_json::to_value(response).unwrap();
         let data = value.as_object().unwrap();
 
-        assert_eq!(data.len(), 3);
+        assert_eq!(data.len(), 4);
         assert_eq!(value["is_initialized"], true);
         assert_eq!(
             value["avatar"]["crop_coordinates"],
@@ -176,6 +174,7 @@ mod style_preference_tests {
             value["selected_styles"],
             serde_json::json!(["fade", "textured"])
         );
+        assert_eq!(value["followed_barber_ids"], serde_json::json!([]));
         assert!(value.get("city").is_none());
         assert!(value.get("search_radius_km").is_none());
         assert!(value.get("onboarding_completed").is_none());

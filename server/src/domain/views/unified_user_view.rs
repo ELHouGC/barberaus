@@ -50,13 +50,16 @@ pub struct ClientProfileAvatar {
     pub crop_cordinate: CropCoordinates,
 }
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct BarberProfileViewSection {
     pub is_initialized: bool,
+    pub display_name: String,
+    pub is_listed: bool,
     pub business_name: Option<String>,
     pub city: Option<String>,
     pub follower_count: i32,
 
-    // Discovery information
+    // Optional until a verified rating source and schedule workflow exist.
     pub image_url: Option<String>,
     pub image_alt: Option<String>,
     pub specialties: Vec<String>,
@@ -186,6 +189,16 @@ impl View<ClientProfileAggregate> for UnifiedUserView {
                 }
                 self.updated_at = Some(*followed_at);
             }
+            ClientProfileEvent::BarberUnfollowed {
+                barber_id,
+                unfollowed_at,
+                ..
+            } => {
+                if let Some(profile) = &mut self.client_profile {
+                    profile.followed_barber_ids.retain(|id| id != barber_id);
+                }
+                self.updated_at = Some(*unfollowed_at);
+            }
         }
     }
 }
@@ -266,4 +279,33 @@ mod tests {
             ["fade", "curly", "volume"]
         );
     }
+
+    #[test]
+    fn barber_unfollowed_projection_removes_the_barber_id() {
+        let client_id = Uuid::new_v4();
+        let barber_id = Uuid::new_v4();
+        let mut view = UnifiedUserView {
+            client_profile: Some(ClientProfileViewSection {
+                is_initialized: true,
+                followed_barber_ids: vec![barber_id],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let unfollowed_at = Utc::now();
+        let event = EventEnvelope::<ClientProfileAggregate> {
+            aggregate_id: client_id.to_string(),
+            sequence: 2,
+            payload: ClientProfileEvent::BarberUnfollowed {
+                client_id,
+                barber_id,
+                unfollowed_at,
+            },
+            metadata: HashMap::new(),
+        };
+        view.update(&event);
+        assert!(view.client_profile.unwrap().followed_barber_ids.is_empty());
+        assert_eq!(view.updated_at, Some(unfollowed_at));
+    }
+
 }

@@ -109,6 +109,11 @@ export const useOnboardingStore = defineStore('onboarding', () => {
 
     // Do not reverse-map semantic tags to arbitrary inspiration photos.
     persistedStyleTags.value = [...profile.selected_styles]
+    setFollowedBarberIds(profile.followed_barber_ids ?? [])
+  }
+
+  function setFollowedBarberIds(ids: string[]) {
+    followedBarberIds.value = [...new Set(ids)]
   }
 
   function setPersistedStyleTags(tags: string[]) {
@@ -205,6 +210,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     setCoordinates,
     setSearchRadius,
     toggleFollowedBarber,
+    setFollowedBarberIds,
     resetDraft,
   }
 })

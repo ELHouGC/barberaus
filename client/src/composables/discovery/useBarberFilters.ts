@@ -1,77 +1,57 @@
-import { computed, ref } from 'vue'
-import { useOnboardingStore } from '@/stores/onboarding.store'
-import { demoBarbers } from '@/data/demoBarbers'
-import type { DemoBarber, FilterSheet, FilterSheetName, SearchRadiusKm } from '@/types/discovery'
+import { computed, ref, type Ref } from 'vue'
+import type { NearbyBarber } from '@/transport/barber-discovery.contracts'
+import type { FilterSheet, FilterSheetName, SearchRadiusKm } from '@/types/discovery'
 
-export const availableServices = [
-  'Skin fades',
-  'Beards',
-  'Textured cuts',
-  'Tapers',
-  'Classic cuts',
-  'Hot towel',
-  'Creative cuts',
-  'Color',
-] as const
-
-export function useBarberFilters() {
-  const onboardingStore = useOnboardingStore()
+export function useBarberFilters(barbers: Readonly<Ref<NearbyBarber[]>>) {
+  const searchRadiusKm = ref<SearchRadiusKm>(5)
 
   const activeSheet = ref<FilterSheet>(null)
-  const manualCity = ref('')
-  const minRating = ref(0)
   const selectedServices = ref<string[]>([])
-  const availableOnly = ref(false)
 
-  // Draft values prevent un-applied changes from affecting displayed results.
-  const draftRadius = ref<SearchRadiusKm>(onboardingStore.searchRadiusKm)
-  const draftMinRating = ref(0)
+  // Draft changes are only reflected in results after the user applies them.
+  const draftRadius = ref<SearchRadiusKm>(searchRadiusKm.value)
   const draftServices = ref<string[]>([])
-  const draftAvailableOnly = ref(false)
+
+  // Service choices are derived from actual profiles. No static catalog or
+  // unsupported service claims are introduced by the client.
+  const availableServices = computed(() => {
+    const services = new Set<string>()
+    for (const barber of barbers.value) {
+      for (const specialty of barber.specialties) {
+        const value = specialty.trim()
+        if (value) services.add(value)
+      }
+    }
+    return [...services].sort((a, b) => a.localeCompare(b))
+  })
 
   const activeFilterCount = computed(() => {
     let count = 0
-    if (onboardingStore.searchRadiusKm !== 10) count++
-    if (minRating.value > 0) count++
+    if (searchRadiusKm.value !== 5) count++
     if (selectedServices.value.length > 0) count++
-    if (availableOnly.value) count++
     return count
   })
 
   const activeSheetTitle = computed(() => {
     switch (activeSheet.value) {
-      case 'location': return 'Choose your area'
       case 'distance': return 'Search distance'
-      case 'rating': return 'Minimum rating'
       case 'services': return 'Services'
-      case 'availability': return 'Availability'
       case 'all': return 'All filters'
       default: return ''
     }
   })
 
-  const filteredBarbers = computed(() => demoBarbers.filter((barber: DemoBarber) => {
-    if (barber.distance > onboardingStore.searchRadiusKm) return false
-    if (barber.rating < minRating.value) return false
-    if (availableOnly.value && !barber.available) return false
+  const filteredBarbers = computed(() => {
+    if (selectedServices.value.length === 0) return barbers.value
 
-    if (selectedServices.value.length > 0) {
-      const barberServices = [barber.specialty, barber.secondarySpecialty]
-      const hasSelectedService = selectedServices.value.some((service) =>
-        barberServices.includes(service),
-      )
-      if (!hasSelectedService) return false
-    }
-
-    return true
-  }))
+    return barbers.value.filter((barber) =>
+      selectedServices.value.some((service) => barber.specialties.includes(service)),
+    )
+  })
 
   function openFilter(sheet: FilterSheetName) {
-    manualCity.value = onboardingStore.city
-    draftRadius.value = onboardingStore.searchRadiusKm
-    draftMinRating.value = minRating.value
+    draftRadius.value = searchRadiusKm.value
     draftServices.value = [...selectedServices.value]
-    draftAvailableOnly.value = availableOnly.value
     activeSheet.value = sheet
   }
 
@@ -86,58 +66,37 @@ export function useBarberFilters() {
   }
 
   function applyFilters() {
-    onboardingStore.setSearchRadius(draftRadius.value)
-    minRating.value = draftMinRating.value
+    searchRadiusKm.value = draftRadius.value
     selectedServices.value = [...draftServices.value]
-    availableOnly.value = draftAvailableOnly.value
     closeFilter()
   }
 
   function resetFilters() {
-    onboardingStore.setSearchRadius(10)
-    minRating.value = 0
+    searchRadiusKm.value = 5
     selectedServices.value = []
-    availableOnly.value = false
+    draftRadius.value = 5
+    draftServices.value = []
     closeFilter()
-  }
-
-  function applyManualLocation(): boolean {
-    const city = manualCity.value.trim()
-    if (!city) return false
-
-    // Manual city entry invalidates the previous coordinates; it does not geocode.
-    onboardingStore.setCity(city)
-    closeFilter()
-    return true
-  }
-
-  function isFollowed(barberId: string) {
-    return onboardingStore.followedBarberIds.includes(barberId)
   }
 
   return {
+    searchRadiusKm,
     activeSheet,
     activeSheetTitle,
     activeFilterCount,
     activeFilters: {
-      minRating,
       selectedServices,
-      availableOnly,
     },
     draftFilters: {
       draftRadius,
-      draftMinRating,
       draftServices,
-      draftAvailableOnly,
     },
-    manualCity,
+    availableServices,
     filteredBarbers,
     openFilter,
     closeFilter,
     toggleDraftService,
     applyFilters,
     resetFilters,
-    applyManualLocation,
-    isFollowed,
   }
 }

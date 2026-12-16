@@ -31,4 +31,12 @@ export const profileApi = {
       selected_style_photo_ids: selectedStylePhotoIds,
     })
   },
+
+  async followBarber(barberId: string): Promise<ApiResponse<void>> {
+    return api.post<void>('/me/barbers/' + encodeURIComponent(barberId) + '/follow')
+  },
+
+  async unfollowBarber(barberId: string): Promise<ApiResponse<void>> {
+    return api.delete<void>('/me/barbers/' + encodeURIComponent(barberId) + '/follow')
+  },
 }

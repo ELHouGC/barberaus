@@ -3,7 +3,7 @@ use crate::{
     application::error::AppError,
     transport::{
         dto::client_profile::{
-            ClientProfileResponse, FollowBarberRequest, SignatureResponse,
+            ClientProfileResponse, SignatureResponse,
             StylePreferencesResponse, UpdateAvatarRequest, UpdateStylePreferencesRequest,
         },
         response::ApiResponse,
@@ -11,10 +11,11 @@ use crate::{
 };
 use axum::{
     Json,
-    extract::{State, rejection::JsonRejection},
+    extract::{Path, State, rejection::JsonRejection},
 };
 
 use crate::transport::http::extractors::auth_context::AuthContext;
+use uuid::Uuid;
 
 pub async fn handle_get_client_profile(
     State(state): State<AppState>,
@@ -92,11 +93,24 @@ pub async fn handle_append_style_preferences(
 pub async fn handle_follow_barber_command(
     State(state): State<AppState>,
     auth: AuthContext,
-    Json(payload): Json<FollowBarberRequest>,
+    Path(barber_id): Path<Uuid>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
         .client_profile_app
-        .follow_barber(auth.claims.sub, payload.barber_id)
+        .follow_barber(auth.user_id(), barber_id)
+        .await?;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn handle_unfollow_barber_command(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(barber_id): Path<Uuid>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .client_profile_app
+        .unfollow_barber(auth.user_id(), barber_id)
         .await?;
 
     Ok(Json(ApiResponse::success(())))
