@@ -58,34 +58,36 @@ All these paths must be updated together. Renaming only the SQL table would brea
 
 ## 3. Target account-view schema
 
-The intended physical table is:
+The target physical table is:
 
 ~~~sql
 CREATE TABLE account_views (
-    user_id UUID PRIMARY KEY
-        REFERENCES user_credentials(user_id) ON DELETE CASCADE,
+    view_id VARCHAR(255) PRIMARY KEY,
     version BIGINT NOT NULL DEFAULT 0,
     payload JSONB NOT NULL,
     last_updated TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 ~~~
 
-This is the target shape, not a migration that has already been applied.
+**Important adapter constraint:** the pinned `postgres-es 0.5.0` `PostgresViewRepository` implementation hardcodes the `view_id` column in its INSERT, UPDATE and SELECT statements. We therefore keep the standard `view_id` column and store the authenticated `user_id` as UUID text in it. The logical identity of an account view is the account's `user_id`; the physical column remains `view_id` to stay compatible with the existing CQRS adapter. Changing the column to a UUID `user_id` primary key would require replacing/customizing that adapter, which adds no value for this refactor.
 
-Keep the existing useful JSONB indexes for account identity and client-profile queries, but rename them consistently (for example, `idx_account_views_identity_email`, `idx_account_views_client_city`, `idx_account_views_client_styles`, and `idx_account_views_client_followed_barbers`).
+The migration should document this convention. It must not add barber IDs as separate view IDs.
+
+Keep the useful JSONB indexes, renamed consistently (for example, `idx_account_views_identity_email`, `idx_account_views_identity_verified`, `idx_account_views_client_city`, `idx_account_views_client_styles`, and `idx_account_views_client_followed_barbers`). Remove the old barber-section indexes because barber data no longer lives here.
 
 The `payload` should conceptually contain:
 
 ~~~json
 {
-  "user_id": "account UUID",
+  "user_id": "authenticated account UUID",
   "identity": {
     "email": "...",
     "full_name": "...",
     "date_of_birth": null,
     "gender": null,
     "is_email_verified": true,
-    "has_client_profile": true
+    "has_client_profile": true,
+    "has_barber_profile": false
   },
   "client_profile": {
     "is_initialized": true,
@@ -100,15 +102,16 @@ The `payload` should conceptually contain:
 }
 ~~~
 
-The payload example is illustrative. Exact API serialization can retain existing response DTO shapes where needed.
+The `has_barber_profile` field is retained temporarily as a legacy projection/API compatibility summary. It is not an authorization source of truth; ownership is checked against `barber_profiles.user_id`. Remove the field from the account projection after all current consumers are migrated. Exact API response DTOs can retain a computed field during that transition.
 
 ### Rust type and repository names
 
 - Rename `UnifiedUserView` to `AccountView`.
 - Remove `BarberProfileViewSection` from this projection type.
-- Keep `IdentityViewSection` and `ClientProfileViewSection`, subject to removal of legacy barber-capability duplication described below.
-- Rename repository aliases to `AccountViewRepository` (or another consistently account-scoped name).
-- Both `UserAccountAggregate` and `ClientProfileAggregate` may continue projecting to this same account view because both aggregate IDs are the same `user_id`.
+- Keep `IdentityViewSection` and `ClientProfileViewSection`. Retain the legacy `has_barber_profile` event-derived summary only during the compatibility transition; do not trust it for authorization.
+- Keep the standard `view_id` property/column because of the pinned adapter contract. Its value is always `user_id.to_string()`.
+- Name the two typed repository aliases by their aggregate responsibility (for example, `ClientProfileViewRepository` and `UserAccountViewRepository`) while both point to the same `account_views` table.
+- Both `UserAccountAggregate` and `ClientProfileAggregate` may continue projecting to this same account view because both aggregate IDs are the same authenticated `user_id`.
 - Configure both repositories against `account_views`.
 
 The table is not a generic bucket for different aggregate identities. It is specifically the account read model.
@@ -186,7 +189,7 @@ These remain normalized domain records with dedicated query paths. A shop-specif
 
 The product owner has confirmed there is no important development data to preserve. For the current development database, prefer a clean, deterministic schema rather than maintaining compatibility with the flawed `user_views` layout.
 
-1. Rename the migration file to `20260925213950_account_views.sql` and update its SQL to create `account_views` with a UUID `user_id` primary key.
+1. Rename the migration file to `20260925213950_account_views.sql` and update its SQL to create `account_views` with the adapter-required `view_id VARCHAR(255)` primary key, populated with the account `user_id` as UUID text.
 2. Update the migration's JSONB indexes to target the renamed table and new account-view key.
 3. Remove barber-profile projection trigger/function creation from `20261213000001_barber_discovery_profiles.sql`; `barber_profiles` remains the normalized write-side source.
 4. Update every Rust view-repository table name, type alias, projection type and SQL query to `AccountView` / `account_views`.
