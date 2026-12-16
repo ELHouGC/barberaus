@@ -4,8 +4,8 @@
 **Main baseline:** `85ab4c3100ca41606557a15cbd3efed1f2bfa345`  
 **Merged milestones:** [#17 — barber discovery and follows](https://github.com/ELHouGC/barberaus/pull/17), [#18 — client-first account and publication decision](https://github.com/ELHouGC/barberaus/pull/18)  
 **Open feature PR:** [#19 — initial Client Home and profile navigation](https://github.com/ELHouGC/barberaus/pull/19), draft, not merged  
-**Open design PR:** [#20 — Become a Barber ownership and shop-affiliation design](https://github.com/ELHouGC/barberaus/pull/20), draft, documentation only  
-**Next mission:** Become a Barber — start with ownership and active-workspace separation, then barbershop affiliation and work branches.
+**Open design PR:** [#20 — Become a Barber ownership and work-arrangement design](https://github.com/ELHouGC/barberaus/pull/20), draft, documentation only  
+**Next mission:** Become a Barber — start with ownership and active-workspace separation, then shop/branch and mobile-coverage domain design.
 
 This document distinguishes repository state, user-reported checks, and work still pending. A successful check on an earlier branch is not attributed to a later PR.
 
@@ -14,8 +14,12 @@ This document distinguishes repository state, user-reported checks, and work sti
 - Every account starts with the client experience. Becoming a barber adds a capability to the same account; it does not create a second account or remove client capabilities.
 - A barber retains client capability and can explicitly switch between Client and Barber workspaces.
 - Early barber profiles publish immediately after the user completes and submits the profile. Public publication does not imply identity, qualifications, or legal credentials have been verified.
-- The Become a Barber flow must include a choice to join an existing barbershop or create a new barbershop **before selecting work locations/branches**.
-- Barber branch/work locations must be explicitly confirmed. GPS positions a candidate marker but does not prove that a business operates there.
+- A barber can join multiple barbershops and can also offer home visits. These arrangements can be combined; a mobile-only barber does not need shop affiliation.
+- Replace the generic “Work locations” step with “How do you work?”: shop-based work, home visits, or both.
+- Shop membership must be authorized. The barber then selects the branch(es) where they actually work; membership does not imply working at every shop branch.
+- Creating a new shop includes placing its first branch at an exact physical location using an interactive map picker. Additional branches use the same flow.
+- Home-visit coverage is selected by towns/communes. The customer's exact destination is collected later for an appointment, not stored as the barber's public address.
+- GPS/map selection positions a candidate marker; the user explicitly confirms a shop branch point before it is saved.
 - Specialties use a predefined catalogue. Services, custom service creation, prices, durations and branch-specific service availability are separate future functionality.
 - Client discovery location and radius are transient and are not persisted.
 
@@ -33,7 +37,7 @@ This document distinguishes repository state, user-reported checks, and work sti
 | Client Home / Profile Overview / shell | Implemented on draft PR #19 | Adds Home / Discover / Profile navigation, a limited profile overview, and an honest empty community-feed state. It introduces no demo posts or fake persistence. PR #19 remains open and unmerged. |
 | Future social feed | Not implemented | Intended future sources are followed barbers' posts and publicly shared client photos. No feed API or publishing workflow exists. |
 | Client UX polish | Deferred | Current Client Home is a functional starting point, not professionally designed. Refinement is deferred until a design partner is available. |
-| Become a Barber | Not implemented | Existing barber directory foundation is reusable, but self-onboarding, shop affiliation, barber-owned branch/work assignments and barber workspace are not implemented. PR #20 records the proposed design only. |
+| Become a Barber | Not implemented | Existing barber directory foundation is reusable, but self-onboarding, multiple shop memberships, shop-owned branches, mobile coverage and barber workspace are not implemented. PR #20 records the proposed design only. |
 | iOS | Unverified | Shared Vue client code exists; iOS build, permissions, navigation and device E2E remain separate verification tasks. |
 
 ## Verification evidence
@@ -52,16 +56,21 @@ The merged directory schema has:
 
 It does **not** yet have a first-class barbershop/business entity, shop membership, shop-owned branch model, or assignment linking a barber to the branch where they work. The existing `business_name` is only a string; it is not a shared shop identity.
 
-The new onboarding requirement changes the conceptual model:
+The confirmed onboarding model therefore needs to support:
 
-1. A barber chooses to join an existing barbershop or create a new one.
-2. Shop membership must be authorized; selecting a shop is not enough to grant membership.
-3. A shop can have multiple physical branches and multiple barbers.
-4. A barber must select the branch(es) where they actually work; membership in a shop does not imply working at every branch.
-5. Creating/editing shop branches must be permission-controlled.
-6. GPS/map selection positions a candidate marker; the user explicitly confirms before the location is added.
+1. A barber joining multiple existing barbershops or creating a new one.
+2. Authorization before joining an existing shop.
+3. Multiple barbers and multiple physical branches per shop.
+4. Explicit barber-to-branch assignments for the branches where they actually work.
+5. Home visits alongside shop work, or as the only work arrangement.
+6. Mobile coverage selected by towns/communes; a customer's precise appointment destination remains separate.
+7. Exact map-based location confirmation for each new shop branch.
 
-The detailed proposed relationship model and open decisions are in [Become a Barber](../product/specs/barber-onboarding.md). In particular, join authorization, one-versus-multiple shop membership, the independent-barber option, shop roles and the separate shop-publication lifecycle still need product/technical decisions.
+The current direct `barber_location_assignments` model does not express these relationships and needs a deliberate migration/evolution plan. See [Become a Barber](../product/specs/barber-onboarding.md) for the detailed proposed model, map-picker direction and remaining decisions.
+
+## Map picker direction
+
+Leaflet is the recommended first candidate for the 2D branch-location picker in the Vue/Tauri WebView client. It is not installed or verified yet. The UI library, map tile provider and geocoder are separate choices: existing Nominatim handles place search/reverse geocoding, while a separately selected tile source supplies the visible basemap. Production tile hosting and its terms/attribution still need a decision. Android and iOS WebView verification is required before committing to the map dependency.
 
 ## Critical technical finding before onboarding
 
