@@ -265,7 +265,7 @@ mod tests {
     fn barber_unfollowed_projection_removes_the_barber_id() {
         let client_id = Uuid::new_v4();
         let barber_id = Uuid::new_v4();
-        let mut view = UnifiedUserView {
+        let mut view = AccountView {
             client_profile: Some(ClientProfileViewSection {
                 is_initialized: true,
                 followed_barber_ids: vec![barber_id],
