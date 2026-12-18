@@ -36,11 +36,13 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 - Design and implement first-class shops and shop-owned branches.
 - Support multiple authorized shop memberships per barber.
 - Require explicit barber-to-branch assignments; joining a shop does not imply working at every branch.
-- Support mobile/home-visit coverage by stable commune/town identifiers. Shop and mobile arrangements can coexist; mobile-only barbers need no shop.
+- Support mobile/home-visit coverage by selected towns/communes using the existing self-hosted Nominatim service and its OpenStreetMap data, after verifying suitable OSM object references and boundary geometry. Do not introduce a separate geocoder or geographic dataset unless required by a demonstrated gap. Shop and mobile arrangements can coexist; mobile-only barbers need no shop.
 - Reuse the existing PostGIS `locations` table as canonical physical locations.
-- Inspect and deliberately evolve `barber_location_assignments`; do not duplicate branch coordinates per barber.
+- Use OpenStreetMap-derived map tiles for branch pin selection, with a configurable production-appropriate tile provider/deployment and visible attribution.
+- Inspect and deliberately evolve `barber_location_assignments`; the current development database is disposable, so no legacy row backfill is required. Verify all migrations from an empty database.
 - Define shop creation, joining/approval, membership lifecycle, and branch-management authorization before implementing those operations.
 - Keep customer home-visit destinations out of public work-arrangement data; they belong to a future reservation.
+- Defer Support-approved branch hard deletion and closed-shop owner account-deletion resolution until a future Backoffice management system exists. In B2, branch deactivation is supported but hard deletion is not; owner account deletion remains blocked while the account owns a closed shop.
 
 B2 excludes service CRUD, schedules, slot availability, booking APIs/UI, payments, cancellations, and reviews.
 
