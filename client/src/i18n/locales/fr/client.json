@@ -41,6 +41,41 @@
     "becomeAction": "Devenir barbier",
     "switchAction": "Passer au profil barbier",
     "newNotice": "L'intégration des barbiers est la prochaine fonctionnalité à développer. Votre compte client et votre profil enregistré restent inchangés.",
-    "existingNotice": "La capacité de profil barbier est active sur ce compte. L'espace de gestion barbier sera développé dans une prochaine étape."
+    "existingNotice": "La capacité de profil barbier est active sur ce compte. L'espace de gestion barbier sera développé dans une prochaine étape.",
+    "switching": "Changement en cours…"
+  },
+  "barberOnboarding": {
+    "eyebrow": "DEVENIR BARBIER",
+    "title": "Ajoutez votre profil barbier",
+    "intro": "Créez un profil public de barbier avec votre compte actuel. Votre profil client et vos préférences restent conservés.",
+    "continue": "Continuer",
+    "back": "Retour",
+    "publicIdentityTitle": "Votre nom public",
+    "publicIdentityDescription": "Choisissez le nom que les clients verront sur votre profil barbier.",
+    "displayNameLabel": "Nom public",
+    "specialtiesTitle": "Vos spécialités",
+    "specialtiesDescription": "Choisissez au moins une spécialité dans le catalogue.",
+    "reviewTitle": "Vérifiez votre profil",
+    "reviewDescription": "Votre profil sera publié dès sa création. Vous pourrez configurer vos lieux de travail plus tard.",
+    "createAction": "Créer le profil barbier",
+    "loadingCatalog": "Chargement des spécialités…",
+    "catalogUnavailable": "Le catalogue des spécialités n'a pas pu être chargé. Réessayez.",
+    "retry": "Réessayer",
+    "createFailed": "Le profil n'a pas pu être créé.",
+    "switchFailed": "Votre profil a été créé, mais le changement d'espace a échoué. Vous pouvez réessayer depuis votre profil.",
+    "switchAction": "Ouvrir l'espace barbier",
+    "clientReturnAction": "Continuer dans l'espace client",
+    "selectedSpecialties": "Spécialités sélectionnées",
+    "createdTitle": "Votre profil barbier est prêt"
+  },
+  "barberWorkspace": {
+    "eyebrow": "ESPACE BARBIER",
+    "title": "Votre profil barbier",
+    "published": "Publié",
+    "specialties": "Vos spécialités",
+    "clientWorkspace": "Passer à l'espace client",
+    "loading": "Chargement de votre profil barbier…",
+    "loadFailed": "Votre profil barbier n'a pas pu être chargé.",
+    "noProfile": "Aucun profil barbier n'est associé à ce compte."
   }
 }

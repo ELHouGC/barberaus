@@ -41,6 +41,41 @@
     "becomeAction": "Become a Barber",
     "switchAction": "Switch to Barber Profile",
     "newNotice": "Barber onboarding is the next workflow to implement. Your client account and saved profile remain unchanged.",
-    "existingNotice": "The barber profile capability is active on this account. The barber workspace is the next workflow to implement."
+    "existingNotice": "The barber profile capability is active on this account. The barber workspace is the next workflow to implement.",
+    "switching": "Switching…"
+  },
+  "barberOnboarding": {
+    "eyebrow": "BECOME A BARBER",
+    "title": "Add your barber profile",
+    "intro": "Create a public barber profile on your existing account. Your client profile and saved preferences stay with you.",
+    "continue": "Continue",
+    "back": "Back",
+    "publicIdentityTitle": "Your public name",
+    "publicIdentityDescription": "Choose the name customers will see on your barber profile.",
+    "displayNameLabel": "Public display name",
+    "specialtiesTitle": "Your specialties",
+    "specialtiesDescription": "Choose at least one specialty from the catalogue.",
+    "reviewTitle": "Review your profile",
+    "reviewDescription": "Your profile will be published when you create it. You can configure where you work later.",
+    "createAction": "Create barber profile",
+    "loadingCatalog": "Loading specialties…",
+    "catalogUnavailable": "The specialty catalogue could not be loaded. Try again.",
+    "retry": "Retry",
+    "createFailed": "The profile could not be created.",
+    "switchFailed": "Your profile was created, but the workspace could not be switched. You can retry from your profile.",
+    "switchAction": "Open Barber workspace",
+    "clientReturnAction": "Continue in Client workspace",
+    "selectedSpecialties": "Selected specialties",
+    "createdTitle": "Your barber profile is ready"
+  },
+  "barberWorkspace": {
+    "eyebrow": "BARBER WORKSPACE",
+    "title": "Your barber profile",
+    "published": "Published",
+    "specialties": "Your specialties",
+    "clientWorkspace": "Switch to Client",
+    "loading": "Loading your barber profile…",
+    "loadFailed": "Your barber profile could not be loaded.",
+    "noProfile": "No barber profile is associated with this account."
   }
 }
