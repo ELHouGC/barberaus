@@ -59,15 +59,40 @@ The existing onboarding integration covers reverse lookup and autocomplete-style
 - [Nominatim reverse API documentation](https://nominatim.org/release-docs/latest/api/Reverse/)
 - [Nominatim administration and replication](https://nominatim.org/release-docs/latest/admin/Replication/)
 
-## Map tiles — OpenStreetMap-derived
+## Map rendering — MapLibre GL JS and Stadia Maps vector tiles
 
-**Product direction:** branch location selection uses map tiles derived from OpenStreetMap data. The concrete tile host/provider is not selected yet.
+**Decision:** use **MapLibre GL JS** as the renderer in the existing Vue 3 application running inside the Tauri Android/iOS WebView. Use vector tiles in Mapbox Vector Tile/OpenMapTiles-compatible format. **Stadia Maps is the initial hosted tile-provider integration target**, but provider endpoints, styles, and credentials remain configuration-driven so a different compatible provider or a self-hosted tile stack can replace it without changing the shop/location domain model.
 
-- Use a tile endpoint compatible with the chosen client map library and keep the URL/provider configurable so it can be changed without an application release.
-- Choose either a hosted OSM-derived tile service whose plan and terms permit the expected production/mobile usage, or a self-hosted tile deployment. Verify availability, usage limits, commercial terms, attribution, caching, and any offline-use restrictions before selecting it.
-- Keep visible OpenStreetMap contributor attribution on the map. A provider may require additional attribution.
-- Do not assume the community-operated standard raster endpoint (`tile.openstreetmap.org`) is a production SLA-backed tile service. Its official policy is best-effort, requires visible attribution and cache compliance, and prohibits bulk tile downloads/offline prefetch. See the [OSMF Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/) and [Switch2OSM provider guidance](https://switch2osm.org/providers/).
-- The tile provider is separate from Nominatim: Nominatim resolves place candidates; the tile service renders the map.
+### Zoom and tile levels
+
+- Stadia's documented OpenMapTiles vector endpoint supplies native tile zoom levels 0–14. Above source zoom 14, MapLibre renders by overzooming the z14 tile; this is not additional source detail and must not cause requests for fictitious z15+ source tiles. Read the source `maxzoom` from the provider's style/TileJSON metadata and do not raise it to the map camera limit.
+- For the branch location picker, use a provisional camera `maxZoom: 18` while keeping the source maximum at the provider-reported value (currently 14 for Stadia's documented OpenMapTiles source). Camera zoom and source tile zoom are separate controls. Verify pin placement usability on dense urban and rural locations and supported Android/iOS devices before treating 18 as final.
+- Do not assume that increasing camera max zoom improves underlying map detail once the source maximum is reached. Panning into new geographic coverage can still request different z14 tiles.
+
+### Tile-request and credit controls
+
+- Initialize the map only when a user opens a map workflow. Avoid duplicate MapLibre instances, duplicate basemap sources, unnecessary style reloads, and automatic recreation caused by unrelated Vue state changes.
+- Reuse the active map instance during the location-selection workflow. Let MapLibre's built-in in-memory tile cache operate; its current default is a dynamically sized cache spanning five zoom levels. Do not lower the cache or add an arbitrary hard cap before measuring memory and request behavior on target devices.
+- Allow normal HTTP caching local to the client device and respect the provider's response cache headers. Under Stadia's current terms, client-local cache retention may not exceed the returned HTTP caching headers, or seven days when no such header is returned. Do not create a server-side tile cache, backend tile proxy, shared cache, or custom cache that bypasses provider limits.
+- Do not prefetch surrounding map areas or multiple zoom levels. Use one basemap style by default. Keep branch markers and Barberaus coverage overlays in our own API/PostGIS data rather than generating duplicate tile sources.
+- Offline map packs and bulk tile downloads are not part of the initial B2 implementation. Revisit only with an explicit offline requirement and a provider-term review; Stadia's current mobile offline exception is limited to 100 MB per device.
+- Treat the Stadia account dashboard as the usage source of truth. Keep the default 80% credit-use warning enabled and do not enable paid overage automatically without a separate cost approval. Usage exhaustion can hard-limit tile requests until a new billing cycle or plan change.
+
+### Credentials, attribution, and portability
+
+- Do not commit Stadia API keys or place them in `VITE_*` variables. Mobile/desktop applications need API-key authentication; keys accessible to end users can be extracted. Before production, define per-environment/app keys, secure storage or authenticated delivery, rotation, and usage monitoring. Do not proxy tile requests through Barberaus to hide the key.
+- Keep the tile style URL/provider identifier configurable. Keep Nominatim separate: Nominatim resolves place candidates and OSM administrative objects; Stadia serves rendered vector tiles.
+- Show visible OpenStreetMap contributor attribution and all additional provider-required notices.
+- Verify MapLibre GL JS WebGL2 behavior in the actual Tauri Android and iOS WebViews. Android WebView uses the device's selected system provider, so source compatibility alone is not device verification.
+
+### Official integration references
+
+- [Stadia vector tiles](https://docs.stadiamaps.com/vector/) — MVT/OpenMapTiles compatibility, MapLibre recommendations, and source zoom levels.
+- [Stadia service limits](https://docs.stadiamaps.com/limits/) — credit alerts, exhausted-credit behavior, and restrictions.
+- [Stadia terms](https://stadiamaps.com/terms-of-service/) — local client-cache limits, no general server-side caching/proxying, and offline exception.
+- [Stadia integration security](https://docs.stadiamaps.com/guides/securing-your-integration/) — mobile key storage, API key exposure, rotation, and no-proxy guidance.
+- [MapLibre GL JS MapOptions](https://maplibre.org/maplibre-gl-js/docs/API/type-aliases/MapOptions/) — camera maximum and tile-cache controls.
+- [Tauri WebView versions](https://tauri.app/reference/webview-versions/) — device-dependent Android WebView runtime.
 
 ## Tauri native capabilities
 
