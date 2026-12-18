@@ -21,14 +21,14 @@ use crate::{
     },
     cqrs::{
         ClientProfileCqrsFramework, ClientProfileViewRepository, UserCqrsFramework,
-        UserViewRepository,
+        UserAccountViewRepository,
     },
     domain::{
         user::{
             account_aggregate::{UserAccountAggregate, UserAccountCommand},
             client_profile_aggregate::{ClientProfileAggregate, ClientProfileCommand},
         },
-        views::unified_user_view::UnifiedUserView,
+        views::account_view::AccountView,
     },
 };
 
@@ -47,7 +47,7 @@ pub struct VerificationRecoveryService {
     outbox: Arc<dyn VerificationRecoveryOutbox>,
     user_cqrs: Arc<UserCqrsFramework>,
     client_profile_cqrs: Arc<ClientProfileCqrsFramework>,
-    user_view_repo: Arc<UserViewRepository>,
+    user_account_view_repo: Arc<UserAccountViewRepository>,
     client_profile_view_repo: Arc<ClientProfileViewRepository>,
 }
 
@@ -57,7 +57,7 @@ impl VerificationRecoveryService {
         outbox: Arc<dyn VerificationRecoveryOutbox>,
         user_cqrs: Arc<UserCqrsFramework>,
         client_profile_cqrs: Arc<ClientProfileCqrsFramework>,
-        user_view_repo: Arc<UserViewRepository>,
+        user_account_view_repo: Arc<UserAccountViewRepository>,
         client_profile_view_repo: Arc<ClientProfileViewRepository>,
     ) -> Self {
         Self {
@@ -65,7 +65,7 @@ impl VerificationRecoveryService {
             outbox,
             user_cqrs,
             client_profile_cqrs,
-            user_view_repo,
+            user_account_view_repo,
             client_profile_view_repo,
         }
     }
@@ -217,7 +217,7 @@ impl VerificationRecoveryService {
         let aggregate_id = user_id.to_string();
 
         let user_view = self
-            .user_view_repo
+            .user_account_view_repo
             .load(&aggregate_id)
             .await
             .map_err(AppError::internal)?;
@@ -276,8 +276,8 @@ impl VerificationRecoveryService {
     async fn replay_user_projection(&self, aggregate_id: &str) -> Result<(), AppError> {
         let dispatch_failed = Arc::new(AtomicBool::new(false));
         let dispatch_failed_for_query = Arc::clone(&dispatch_failed);
-        let mut query = GenericQuery::<_, UnifiedUserView, UserAccountAggregate>::new(
-            Arc::clone(&self.user_view_repo),
+        let mut query = GenericQuery::<_, AccountView, UserAccountAggregate>::new(
+            Arc::clone(&self.user_account_view_repo),
         );
         query.use_error_handler(Box::new(move |error| {
             dispatch_failed_for_query.store(true, Ordering::SeqCst);
@@ -310,7 +310,7 @@ impl VerificationRecoveryService {
     ) -> Result<(), AppError> {
         let dispatch_failed = Arc::new(AtomicBool::new(false));
         let dispatch_failed_for_query = Arc::clone(&dispatch_failed);
-        let mut query = GenericQuery::<_, UnifiedUserView, ClientProfileAggregate>::new(
+        let mut query = GenericQuery::<_, AccountView, ClientProfileAggregate>::new(
             Arc::clone(&self.client_profile_view_repo),
         );
         query.use_error_handler(Box::new(move |error| {

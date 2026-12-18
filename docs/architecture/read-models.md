@@ -1,6 +1,6 @@
 # Account Views and Domain Read Models
 
-**Status:** Target architecture confirmed for the next implementation slice. This document describes the intended refactor; no application code or SQL migration has been changed yet.
+**Status:** The account/client read-model refactor is implemented in PR #21. The client-capability cleanup is included in that implementation. The reset instructions apply only to the disposable local development database.
 
 ## 1. Decision
 
@@ -86,7 +86,6 @@ The `payload` should conceptually contain:
     "date_of_birth": null,
     "gender": null,
     "is_email_verified": true,
-    "has_client_profile": true,
     "has_barber_profile": false
   },
   "client_profile": {
@@ -160,16 +159,25 @@ EXISTS (
 
 This ownership association is the authorization source of truth. The account JSONB view must not be used to prove ownership.
 
-The current `IdentityViewSection.has_barber_profile` and `UserAccountAggregate.BarberProfileEnabled` are legacy capability representations. During the refactor:
+The current `IdentityViewSection.has_barber_profile` and `UserAccountAggregate.BarberProfileEnabled` are legacy barber-capability representations. During the refactor:
 
-- Preserve persisted event deserialization/replay compatibility; do not casually delete or rename old event variants.
 - Do not use the legacy boolean as the authorization authority.
+- Preserve the legacy barber event until its remaining compatibility consumers are explicitly retired.
 - Preserve any existing API response field required by the client, but compute its value from the canonical ownership query at the application/auth boundary rather than relying on an independently updated JSON projection.
 - Remove the duplicate field from `AccountView` once no projection/API consumer needs it.
 - Keep session `active_profile` as the selected Client/Barber workspace, separate from whether the account owns a barber profile.
 - Preserve login, refresh rotation, logout, client navigation and explicit workspace-switch behavior. The target login default remains Client.
 
 This provides compatibility at the behavior/API boundary without preserving the incorrect mixed projection model.
+
+### Client capability is implicit
+
+Every registered account starts with the client experience. There is no separate client signup-capability state.
+
+- `ClientProfileAggregate` and `ClientProfileInitialized` represent whether the actual client profile has been initialized.
+- The unused `has_client_profile` identity flag, `EnableClientProfile` command and `ClientProfileEnabled` account event are removed. A source-use check found no application/API caller for that command; its only behavior was to set the redundant flag.
+- The current development database and event store are disposable. Reset them after this change; old event rows containing `ClientProfileEnabled` are intentionally not supported by the cleaned event enum.
+- This is not a production data-migration strategy. Any future environment with valuable historical events must retain an event upcaster/compatibility path rather than applying this cleanup directly.
 
 ## 6. Other domain data stays separate
 

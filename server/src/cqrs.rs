@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::domain::user::{
     account_aggregate::UserAccountAggregate, client_profile_aggregate::ClientProfileAggregate,
 };
-use crate::domain::views::unified_user_view::UnifiedUserView;
+use crate::domain::views::account_view::AccountView;
 
 pub type UserEventStore = PersistedEventStore<PostgresEventRepository, UserAccountAggregate>;
 pub type UserCqrsFramework = CqrsFramework<UserAccountAggregate, UserEventStore>;
@@ -19,8 +19,8 @@ pub type ClientProfileCqrsFramework =
 
 // View repository type for read-side queries
 pub type ClientProfileViewRepository =
-    PostgresViewRepository<UnifiedUserView, ClientProfileAggregate>;
-pub type UserViewRepository = PostgresViewRepository<UnifiedUserView, UserAccountAggregate>;
+    PostgresViewRepository<AccountView, ClientProfileAggregate>;
+pub type UserAccountViewRepository = PostgresViewRepository<AccountView, UserAccountAggregate>;
 
 pub fn create_cqrs_framework(
     pool: PgPool,
@@ -28,10 +28,10 @@ pub fn create_cqrs_framework(
     UserCqrsFramework,
     Arc<ClientProfileCqrsFramework>,
     Arc<ClientProfileViewRepository>,
-    Arc<UserViewRepository>,
+    Arc<UserAccountViewRepository>,
 ) {
     // 1. Client Profile View Query Setup
-    let client_view_repo = Arc::new(ClientProfileViewRepository::new("user_views", pool.clone()));
+    let client_view_repo = Arc::new(ClientProfileViewRepository::new("account_views", pool.clone()));
     let mut client_view_query = GenericQuery::new(Arc::clone(&client_view_repo));
     client_view_query.use_error_handler(Box::new(|error| {
         tracing::error!(?error, "Client-profile projection update failed");
@@ -46,11 +46,11 @@ pub fn create_cqrs_framework(
     ));
 
     // 2. User Account View Query & Saga Setup
-    let user_view_repo = Arc::new(PostgresViewRepository::<
-        UnifiedUserView,
+    let user_account_view_repo = Arc::new(PostgresViewRepository::<
+        AccountView,
         UserAccountAggregate,
-    >::new("user_views", pool.clone()));
-    let mut user_view_query = GenericQuery::new(Arc::clone(&user_view_repo));
+    >::new("account_views", pool.clone()));
+    let mut user_view_query = GenericQuery::new(Arc::clone(&user_account_view_repo));
     user_view_query.use_error_handler(Box::new(|error| {
         tracing::error!(?error, "User-account projection update failed");
     }));
@@ -65,5 +65,5 @@ pub fn create_cqrs_framework(
         (),
     );
 
-    (user_cqrs, client_cqrs, client_view_repo, user_view_repo)
+    (user_cqrs, client_cqrs, client_view_repo, user_account_view_repo)
 }

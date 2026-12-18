@@ -29,36 +29,29 @@ impl BarberDiscoveryRepository for PgBarberDiscoveryRepository {
         longitude: f64,
         radius_km: i32,
     ) -> Result<Vec<NearbyBarberRecord>, RepoError> {
-        // Search the unified user_views projection, not a parallel directory DTO.
-        // barber_profiles is the normalized write-side source projected into it.
+        // Barber data comes directly from its normalized write-side table.
+        // The account read model is queried only for follower counts.
         let rows = sqlx::query_as::<_, BarberDiscoveryRow>(
             r#"
             SELECT
-                profile_view.view_id::uuid AS barber_id,
-                unified_profile.profile_data->>'display_name' AS display_name,
-                unified_profile.profile_data->>'business_name' AS business_name,
-                unified_profile.profile_data->>'image_url' AS profile_image_url,
-                unified_profile.profile_data->>'image_alt' AS profile_image_alt,
-                ARRAY(
-                    SELECT jsonb_array_elements_text(
-                        COALESCE(unified_profile.profile_data->'specialties', '[]'::jsonb)
-                    )
-                ) AS specialties,
+                profile.barber_id,
+                profile.display_name,
+                profile.business_name,
+                profile.profile_image_url,
+                profile.profile_image_alt,
+                profile.specialties,
                 COALESCE(followers.follower_count, 0) AS follower_count,
-                NULLIF(unified_profile.profile_data->>'rating', '')::double precision AS rating,
-                NULLIF(unified_profile.profile_data->>'available', '')::boolean AS available,
+                profile.rating::double precision AS rating,
+                profile.available,
                 nearest.location_name,
                 nearest.location_address,
                 nearest.distance_meters / 1000.0 AS distance_km
-            FROM user_views AS profile_view
-            CROSS JOIN LATERAL (
-                SELECT profile_view.payload->'barber_profile' AS profile_data
-            ) AS unified_profile
+            FROM barber_profiles AS profile
             LEFT JOIN LATERAL (
                 SELECT COUNT(*)::integer AS follower_count
-                FROM user_views AS client_view
+                FROM account_views AS client_view
                 WHERE (client_view.payload->'client_profile'->'followed_barber_ids')
-                      ? profile_view.view_id
+                      ? profile.barber_id::text
             ) AS followers ON TRUE
             CROSS JOIN LATERAL (
                 SELECT
@@ -71,7 +64,7 @@ impl BarberDiscoveryRepository for PgBarberDiscoveryRepository {
                 FROM barber_location_assignments AS assignment
                 INNER JOIN locations AS location
                     ON location.location_id = assignment.location_id
-                WHERE assignment.barber_id::text = profile_view.view_id
+                WHERE assignment.barber_id = profile.barber_id
                   AND ST_DWithin(
                       location.location,
                       ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
@@ -80,9 +73,8 @@ impl BarberDiscoveryRepository for PgBarberDiscoveryRepository {
                 ORDER BY distance_meters ASC, location.location_id
                 LIMIT 1
             ) AS nearest
-            WHERE unified_profile.profile_data->>'is_initialized' = 'true'
-              AND unified_profile.profile_data->>'is_listed' = 'true'
-            ORDER BY nearest.distance_meters ASC, display_name ASC
+            WHERE profile.is_listed = TRUE
+            ORDER BY nearest.distance_meters ASC, profile.display_name ASC
             LIMIT 100
             "#,
         )
@@ -110,6 +102,16 @@ impl BarberDiscoveryRepository for PgBarberDiscoveryRepository {
                 distance_km: row.distance_km,
             })
             .collect())
+    }
+
+    async fn profile_exists(&self, barber_id: uuid::Uuid) -> Result<bool, RepoError> {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM barber_profiles WHERE barber_id = $1)",
+        )
+        .bind(barber_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db_err("barber_profile.exists"))
     }
 }
 

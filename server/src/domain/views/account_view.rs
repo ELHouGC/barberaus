@@ -10,14 +10,13 @@ use crate::domain::user::events::UserAccountEvent;
 use crate::domain::user::value_objects::CropCoordinates;
 
 // -----------------------------------------------------------------------------
-// Unified View Data Structure
+// Account View Data Structure
 // -----------------------------------------------------------------------------
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
-pub struct UnifiedUserView {
+pub struct AccountView {
     pub user_id: Option<Uuid>,
     pub identity: Option<IdentityViewSection>,
     pub client_profile: Option<ClientProfileViewSection>,
-    pub barber_profile: Option<BarberProfileViewSection>,
     pub updated_at: Option<DateTime<Utc>>,
 }
 
@@ -28,7 +27,6 @@ pub struct IdentityViewSection {
     pub date_of_birth: Option<NaiveDate>,
     pub gender: Option<Gender>,
     pub is_email_verified: bool,
-    pub has_client_profile: bool,
     pub has_barber_profile: bool,
 }
 
@@ -49,28 +47,10 @@ pub struct ClientProfileAvatar {
     pub avatar_url: Option<String>,
     pub crop_cordinate: CropCoordinates,
 }
-#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
-pub struct BarberProfileViewSection {
-    pub is_initialized: bool,
-    pub display_name: String,
-    pub is_listed: bool,
-    pub business_name: Option<String>,
-    pub city: Option<String>,
-    pub follower_count: i32,
-
-    // Optional until a verified rating source and schedule workflow exist.
-    pub image_url: Option<String>,
-    pub image_alt: Option<String>,
-    pub specialties: Vec<String>,
-    pub rating: Option<f64>,
-    pub available: Option<bool>,
-}
-
 // -----------------------------------------------------------------------------
 // 1. UserAccount Projection Logic
 // -----------------------------------------------------------------------------
-impl View<UserAccountAggregate> for UnifiedUserView {
+impl View<UserAccountAggregate> for AccountView {
     fn update(&mut self, event: &EventEnvelope<UserAccountAggregate>) {
         match &event.payload {
             UserAccountEvent::UserRegistered {
@@ -89,7 +69,6 @@ impl View<UserAccountAggregate> for UnifiedUserView {
                     date_of_birth: *date_of_birth,
                     gender: *gender,
                     is_email_verified: false,
-                    has_client_profile: false,
                     has_barber_profile: false,
                 });
                 self.updated_at = Some(*registered_at);
@@ -100,13 +79,6 @@ impl View<UserAccountAggregate> for UnifiedUserView {
                     identity.is_email_verified = true;
                 }
                 self.updated_at = Some(*verified_at);
-            }
-
-            UserAccountEvent::ClientProfileEnabled { enabled_at, .. } => {
-                if let Some(identity) = &mut self.identity {
-                    identity.has_client_profile = true;
-                }
-                self.updated_at = Some(*enabled_at);
             }
 
             UserAccountEvent::BarberProfileEnabled { enabled_at, .. } => {
@@ -122,7 +94,7 @@ impl View<UserAccountAggregate> for UnifiedUserView {
 // -----------------------------------------------------------------------------
 // 2. ClientProfile Projection Logic
 // -----------------------------------------------------------------------------
-impl View<ClientProfileAggregate> for UnifiedUserView {
+impl View<ClientProfileAggregate> for AccountView {
     fn update(&mut self, event: &EventEnvelope<ClientProfileAggregate>) {
         match &event.payload {
             ClientProfileEvent::ClientProfileInitialized { created_at, .. } => {
@@ -211,7 +183,7 @@ mod tests {
     use cqrs_es::{EventEnvelope, View};
     use uuid::Uuid;
 
-    use super::{ClientProfileViewSection, UnifiedUserView};
+    use super::{AccountView, ClientProfileViewSection, IdentityViewSection};
     use crate::domain::user::{
         client_profile_aggregate::ClientProfileAggregate, events::ClientProfileEvent,
     };
@@ -219,10 +191,10 @@ mod tests {
     #[test]
     fn avatar_removed_projection_clears_the_saved_avatar() {
         let asset_id = Uuid::new_v4();
-        let mut view = UnifiedUserView {
+        let mut view = AccountView {
             client_profile: Some(ClientProfileViewSection {
                 is_initialized: true,
-                avatar: Some(crate::domain::views::unified_user_view::ClientProfileAvatar {
+                avatar: Some(crate::domain::views::account_view::ClientProfileAvatar {
                     asset_id,
                     avatar_url: Some("https://res.cloudinary.com/test/image/upload/avatar.jpg".to_string()),
                     crop_cordinate: Default::default(),
@@ -250,7 +222,7 @@ mod tests {
 
     #[test]
     fn style_preference_projection_appends_event_styles_without_duplicates() {
-        let mut view = UnifiedUserView {
+        let mut view = AccountView {
             client_profile: Some(ClientProfileViewSection {
                 selected_styles: vec!["fade".to_string()],
                 ..Default::default()
@@ -284,7 +256,7 @@ mod tests {
     fn barber_unfollowed_projection_removes_the_barber_id() {
         let client_id = Uuid::new_v4();
         let barber_id = Uuid::new_v4();
-        let mut view = UnifiedUserView {
+        let mut view = AccountView {
             client_profile: Some(ClientProfileViewSection {
                 is_initialized: true,
                 followed_barber_ids: vec![barber_id],
@@ -307,5 +279,35 @@ mod tests {
         assert!(view.client_profile.unwrap().followed_barber_ids.is_empty());
         assert_eq!(view.updated_at, Some(unfollowed_at));
     }
+
+
+    #[test]
+    fn client_profile_initialization_is_projected_as_profile_state() {
+        let user_id = Uuid::new_v4();
+        let mut view = AccountView {
+            identity: Some(IdentityViewSection {
+                email: "client@example.com".to_string(),
+                full_name: "Client".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let event = EventEnvelope::<ClientProfileAggregate> {
+            aggregate_id: user_id.to_string(),
+            sequence: 1,
+            payload: ClientProfileEvent::ClientProfileInitialized {
+                client_id: user_id,
+                created_at: Utc::now(),
+            },
+            metadata: HashMap::new(),
+        };
+
+        view.update(&event);
+
+        assert!(view.client_profile.as_ref().unwrap().is_initialized);
+        let payload = serde_json::to_value(view).unwrap();
+        assert!(payload["identity"].get("has_client_profile").is_none());
+    }
+
 
 }

@@ -29,4 +29,7 @@ pub trait BarberDiscoveryRepository: Send + Sync {
         longitude: f64,
         radius_km: i32,
     ) -> Result<Vec<NearbyBarberRecord>, RepoError>;
+
+    /// Checks the canonical barber profile by barber_id, never through an account view.
+    async fn profile_exists(&self, barber_id: Uuid) -> Result<bool, RepoError>;
 }

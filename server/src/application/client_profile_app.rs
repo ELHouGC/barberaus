@@ -8,6 +8,7 @@ use crate::{
         error::{AppError, ConflictKind, Resource},
         ports::avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
         services::{
+            barber_discovery::BarberDiscoveryService,
             cloudinary_service::CloudinaryService, style_photo_catalog::StylePhotoCatalogService,
         },
     },
@@ -27,6 +28,7 @@ pub struct ClientProfileApp {
     pub cloudinary: Arc<CloudinaryService>,
     avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox>,
     style_photo_catalog: Arc<StylePhotoCatalogService>,
+    barber_discovery: Arc<BarberDiscoveryService>,
 }
 
 impl ClientProfileApp {
@@ -36,6 +38,7 @@ impl ClientProfileApp {
         view_repo: Arc<ClientProfileViewRepository>,
         avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox>,
         style_photo_catalog: Arc<StylePhotoCatalogService>,
+        barber_discovery: Arc<BarberDiscoveryService>,
     ) -> Self {
         Self {
             cqrs,
@@ -43,6 +46,7 @@ impl ClientProfileApp {
             cloudinary,
             avatar_cleanup_outbox,
             style_photo_catalog,
+            barber_discovery,
         }
     }
 
@@ -138,24 +142,12 @@ impl ClientProfileApp {
     }
 
     pub async fn follow_barber(&self, user_id: Uuid, barber_id: Uuid) -> Result<(), AppError> {
-        // 1. Load the target barber's unified user view.
-        let barber_aggregate_id = barber_id.to_string();
-
-        let barber_view = self
-            .view_repo
-            .load(&barber_aggregate_id)
-            .await
-            .map_err(AppError::internal)?
-            .ok_or(AppError::NotFound(Resource::User))?;
-
-        // 2. Verify that the barber profile exists and is initialized.
-        let has_initialized_profile = barber_view
-            .barber_profile
-            .as_ref()
-            .is_some_and(|profile| profile.is_initialized);
-
-        if !has_initialized_profile {
-            return Err(AppError::NotFound(Resource::BarberProfile));
+        // Validate the target through the barber-scoped repository. A barber_id
+        // is not an account-view key and must never be loaded from account_views.
+        if !self.barber_discovery.profile_exists(barber_id).await? {
+            // Preserve the existing not-found response for an unknown barber
+            // ID; previously the account-view lookup returned Resource::User.
+            return Err(AppError::NotFound(Resource::User));
         }
 
         // 3. Execute the follow command against the client's aggregate.
@@ -179,7 +171,7 @@ impl ClientProfileApp {
 }
 
 fn map_client_profile(
-    client_profile: Option<crate::domain::views::unified_user_view::ClientProfileViewSection>,
+    client_profile: Option<crate::domain::views::account_view::ClientProfileViewSection>,
 ) -> Result<ClientProfileResponse, AppError> {
     let profile = client_profile.ok_or(AppError::ClientProfile(
         ClientDomainError::ProfileNotInitialized,
@@ -200,7 +192,7 @@ mod profile_read_tests {
     use crate::{
         application::error::AppError,
         domain::errors::ClientDomainError,
-        domain::views::unified_user_view::ClientProfileViewSection,
+        domain::views::account_view::ClientProfileViewSection,
     };
 
     #[test]
