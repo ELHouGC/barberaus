@@ -94,7 +94,10 @@ Use foreign keys and constraints so assignments cannot attach a barber to a bran
 - The creator becomes the initial shop owner.
 - Creating the shop includes registering its first branch at an exact physical location using the interactive map picker. A shop may then have additional branches, each with its own confirmed location.
 - The creator assigns their own barber profile to the branch(es) where they personally work. Shop ownership alone must not silently imply an assignment to every branch.
-- Shop creation, first-branch creation, owner membership, barber profile creation and branch assignment must have a clear transaction/lifecycle boundary. Do not leave an orphaned public shop if the barber profile submission fails.
+- A shop starts as a private draft. It becomes published/discoverable only after its public identity and first confirmed branch are submitted and at least one eligible barber is assigned to that branch.
+- For this initial publication requirement, an eligible/discoverable barber must have an active shop membership, an explicit assignment to that branch, and a listed public barber profile. Merely being the shop owner/manager or having a membership without a branch assignment does not count.
+- A shop may have additional branches after creation; each branch has its own confirmed physical location and explicit barber assignments.
+- Shop creation, first-branch creation, owner membership, barber branch assignment and initial publication must have a clear transaction/lifecycle boundary. Do not leave an orphaned public shop if the required first-branch or eligible-barber setup fails.
 
 ### Mobile / home visits
 
@@ -322,7 +325,7 @@ Payments, cancellations, reviews, and business analytics are later features. Com
 - **Administrative areas:** choose and validate the authoritative towns/communes dataset and its update/import process.
 - **Completion checklist and weights:** agree the exact V1 fields and category weights after the V1 profile-field inventory. The percentage is guidance, not a publication/discovery/booking gate.
 - **Map tiles:** select a production tile provider/self-hosting arrangement and verify its licensing, attribution, caching and commercial-use terms. Leaflet is a recommendation, not an installed dependency or verified device integration yet.
-- **Shop publication:** PR #18 confirms immediate publication of the completed barber profile. Whether a newly created shop itself has a separate public listing/lifecycle needs an explicit decision.
+- **Shop publication:** confirmed — a shop starts as a private draft and is published/discoverable only after public identity + first confirmed branch + at least one eligible barber assigned to that branch. An eligible barber has an active shop membership, an explicit branch assignment, and a listed public barber profile. The ongoing behavior when a shop later loses its last eligible barber remains to be specified.
 - **Profile image:** decide whether V1 reuses the saved client avatar, offers a separate barber-profile image upload, or supports both. Do not silently assume an image is mandatory.
 
 The following are now confirmed and should not be reopened as unresolved questions: multiple shop memberships per barber; shop work and home visits may be combined; mobile coverage is selected by towns/communes; a mobile-only barber does not need a shop.
