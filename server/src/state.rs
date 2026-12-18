@@ -6,6 +6,7 @@ use crate::{
     application::{
         auth_app::AuthApp,
         barber_profile_app::BarberProfileApp,
+        shop_app::ShopApp,
         client_profile_app::ClientProfileApp,
         services::{
             avatar_asset_cleanup::AvatarAssetCleanupService,
@@ -24,7 +25,7 @@ use crate::{
         },
     },
     config::{AppEnvironment, Config},
-    cqrs::create_cqrs_framework,
+    cqrs::{create_cqrs_framework, create_shop_cqrs},
     infrastructure::{
         argon2_password_hasher::Argon2PasswordHasher,
         email_sender::{ConsoleEmailSender, ResendEmailSender},
@@ -34,6 +35,7 @@ use crate::{
             pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
             pg_barber_discovery_repository::PgBarberDiscoveryRepository,
             pg_barber_profile_repository::PgBarberProfileRepository,
+            pg_shop_repository::PgShopRepository,
             pg_email_verification_repository::PostgresEmailVerificationRepo,
             pg_style_photo_catalog_repository::PostgresStylePhotoCatalogRepository,
             pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
@@ -45,6 +47,7 @@ use crate::{
 pub struct AppState {
     pub auth_app: AuthApp,
     pub barber_profile_app: Arc<BarberProfileApp>,
+    pub shop_app: Arc<ShopApp>,
     pub client_profile_app: Arc<ClientProfileApp>,
     pub style_photo_catalog: Arc<StylePhotoCatalogService>,
     pub verification_recovery: Arc<VerificationRecoveryService>,
@@ -136,9 +139,19 @@ impl AppState {
         let barber_discovery =
             Arc::new(BarberDiscoveryService::new(barber_discovery_repository));
 
-        let barber_profile_repository =
+        let barber_profile_repository: Arc<dyn BarberProfileRepository> =
             Arc::new(PgBarberProfileRepository::new(db_pool.clone()));
-        let barber_profile_app = Arc::new(BarberProfileApp::new(barber_profile_repository));
+        let barber_profile_app = Arc::new(BarberProfileApp::new(Arc::clone(
+            &barber_profile_repository,
+        )));
+
+        let shop_repository: Arc<dyn ShopRepository> =
+            Arc::new(PgShopRepository::new(db_pool.clone()));
+        let shop_app = Arc::new(ShopApp::new(
+            create_shop_cqrs(db_pool.clone()),
+            shop_repository,
+            barber_profile_repository,
+        ));
 
         let client_profile_app = Arc::new(ClientProfileApp::new(
             client_profile_cqrs_framework,
@@ -152,6 +165,7 @@ impl AppState {
         Self {
             auth_app,
             barber_profile_app,
+            shop_app,
             client_profile_app,
             style_photo_catalog,
             verification_recovery,
