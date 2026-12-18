@@ -32,6 +32,14 @@ impl PgShopProjectionQuery {
 
         let mut tx = self.pool.begin().await?;
 
+        // Serialize projection writes per shop. Concurrent commands can commit
+        // sequential event-store versions but enter their asynchronous query
+        // dispatches in a different order.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(aggregate_shop_id.to_string())
+            .execute(&mut *tx)
+            .await?;
+
         let last_sequence = sqlx::query_scalar::<_, Option<i64>>(
             "SELECT MAX(event_sequence) FROM shop_audit_events WHERE shop_id = $1",
         )
@@ -169,11 +177,12 @@ impl PgShopProjectionQuery {
                     let result = sqlx::query(
                         r#"
                         UPDATE shop_branches
-                        SET status = 'deactivated', updated_at = $2
-                        WHERE branch_id = $1
+                        SET status = 'deactivated', updated_at = $3
+                        WHERE branch_id = $1 AND shop_id = $2
                         "#,
                     )
                     .bind(branch_id)
+                    .bind(aggregate_shop_id)
                     .bind(changed_at)
                     .execute(&mut *tx)
                     .await?;
@@ -201,11 +210,12 @@ impl PgShopProjectionQuery {
                     let result = sqlx::query(
                         r#"
                         UPDATE shop_branches
-                        SET status = 'active', updated_at = $2
-                        WHERE branch_id = $1
+                        SET status = 'active', updated_at = $3
+                        WHERE branch_id = $1 AND shop_id = $2
                         "#,
                     )
                     .bind(branch_id)
+                    .bind(aggregate_shop_id)
                     .bind(changed_at)
                     .execute(&mut *tx)
                     .await?;
@@ -303,14 +313,31 @@ async fn insert_branch(
 impl Query<ShopAggregate> for PgShopProjectionQuery {
     async fn dispatch(&self, aggregate_id: &str, events: &[EventEnvelope<ShopAggregate>]) {
         for event in events {
-            if let Err(error) = self.apply_event(aggregate_id, event).await {
-                tracing::error!(
-                    aggregate_id,
-                    sequence = event.sequence,
-                    error = ?error,
-                    "shop projection update failed"
-                );
-                return;
+            let mut attempts = 0_u32;
+
+            loop {
+                match self.apply_event(aggregate_id, event).await {
+                    Ok(()) => break,
+                    Err(sqlx::Error::Protocol(message))
+                        if message.contains("sequence gap") && attempts < 5 =>
+                    {
+                        // A later command's projection may run before the prior
+                        // command's projection finishes. Retry briefly after
+                        // releasing the per-shop advisory transaction lock.
+                        let delay_ms = 10_u64.saturating_mul(2_u64.pow(attempts));
+                        attempts += 1;
+                        tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                    }
+                    Err(error) => {
+                        tracing::error!(
+                            aggregate_id,
+                            sequence = event.sequence,
+                            error = ?error,
+                            "shop projection update failed"
+                        );
+                        return;
+                    }
+                }
             }
         }
     }
