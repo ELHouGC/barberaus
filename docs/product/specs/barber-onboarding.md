@@ -267,96 +267,49 @@ Do not add service prices or durations to the current barber onboarding. Do not 
 
 ## 7. Implementation sequence
 
-The exact routes, tables and persistence adapters must be finalized against existing server conventions before coding.
+Initial account capability and minimal barber-profile creation are already implemented in the open PR stack:
 
-### B1 — Capability, ownership, and session context
+- **B1 — Capability, ownership, and session context:** PR #22.
+- **Initial barber profile creation/onboarding:** PR #23, stacked on #22. This initial profile step is deliberately separate from the following B2–B5 product milestones.
 
-**First slice implemented on PR #22; local verification pending:**
+The agreed next milestones are:
 
-- Resolve the canonical capability from `barber_profiles.user_id` and expose `has_barber_profile` in the auth/session response.
-- Keep capability separate from the typed `active_workspace` session value.
-- Default login and email-verification sessions to `CLIENT`.
-- Retire `user_credentials.is_barber_profile_active` after its one-time discovery-profile backfill.
-- Preserve the selected workspace during refresh rotation and re-resolve capability from normalized ownership.
+### B2 — Shops, memberships, branches, mobile coverage
 
-**Workspace switching implemented on PR #22; full local/E2E verification is intentionally deferred until the barber onboarding path is available:**
+- Add first-class shops and shop-owned branches.
+- Support multiple authorized shop memberships for one barber.
+- Require explicit barber-to-branch assignments; shop membership alone does not imply work at all branches.
+- Support mobile/home-visit coverage using stable commune/town IDs.
+- Allow shop and mobile arrangements together, or mobile-only operation.
+- Reuse PostGIS `locations` as the canonical physical-location source and evolve `barber_location_assignments` based on an inspected migration plan.
+- Decide the shop membership authorization lifecycle and branch-management permissions before implementation.
+- Keep exact customer destination information out of public work-arrangement data.
 
-- `POST /auth/session/workspace` accepts `CLIENT` or `BARBER`.
-- `AuthContext` supplies the account ID and current workspace; no owner ID is accepted from the client.
-- Switching to `BARBER` requires the canonical ownership query; switching to `CLIENT` is always allowed.
-- The refresh credential must match the authenticated account and current workspace.
-- A Redis Lua operation atomically consumes the old refresh credential, stores the new workspace session and blacklists the old access token.
-- The client auth transport/store can request the switch and replace its in-memory session from the response.
+B2 does not include service CRUD, schedules, availability slots, booking, payments, cancellations, or reviews.
 
-### B2 — Barbershop, membership, branch, mobile coverage and completion rules
+### B3 — Service catalogue and barber-owned service management
 
-- Finalize the shop, membership, branch and barber-branch-assignment relationships. Support multiple shop memberships per barber.
-- Define mobile service-area persistence using stable commune/town identifiers.
-- Decide the V1 join authorization mechanism.
-- Define shop creation ownership and branch-management permissions.
-- Define discoverability readiness independently from profile-completion percentage.
-- Design transaction boundaries and integration with existing `barber_profiles` and PostGIS `locations`; do not add an unrelated parallel location system.
-- Select the administrative-area dataset for town/commune coverage.
-- Inventory the profile fields that actually ship in V1 and define a transparent, versioned completion checklist. Do not choose arbitrary weights before that inventory.
+- Design a suggested service catalogue separately from the specialty catalogue.
+- Allow barbers to create/manage their actual service offerings.
+- Define service name/description, price/currency, duration, active state, and delivery/branch applicability.
+- Keep specialties non-bookable. Selecting a specialty does not create a customer service offering.
 
-### B3 — Minimal barber profile creation and publication
+### B4 — Availability and schedules
 
+- Define working schedules, exceptions, and any approved branch-opening constraints.
+- Determine schedule ownership and applicability for shop and mobile work.
+- Define the authoritative availability contract based on active services and real schedules.
+- Do not use `barber_profiles.available` as a schedule or slot calculation.
 
+### B5 — Booking workflow
 
-**Initial backend implementation is in draft PR #23; local verification is deferred until the Vue onboarding flow is integrated.**
+- Design the client reservation flow using the work arrangements, service offerings, and availability delivered by B2–B4.
+- Define provider-side reservation management as part of the same booking milestone.
+- Decide booking lifecycle and conflict/idempotency behavior at B5; do not implement or pre-decide it during B2.
 
+### Later
 
-
-- Add authenticated application/API operation; derive owner identity from `AuthContext`.
-
-- Generate a new stable `barber_id` independently in PostgreSQL.
-
-- Require a nonblank public display name and at least one unique active specialty key from the `barber_specialties` catalogue.
-
-- Create and publish the profile (`is_listed = TRUE`) only after explicit submission.
-
-- Keep rating and availability NULL, and do not require or create an image, business name, shop, branch, mobile area, service or schedule.
-
-- Enforce one owned profile per account through the unique `barber_profiles.user_id` constraint; concurrent duplicate submissions return a conflict.
-
-- Provide an authenticated read operation for the current account's owned profile and a catalogue endpoint for available specialties.
-
-- Preserve client capability; no `EnableBarberProfile` event or parallel capability flag is written.
-
-- The initial specialty seed is a starter V1 catalogue: `haircutting`, `fades_and_tapers`, `beard_grooming`, `hair_styling`, `hair_coloring` and `hair_design`. Its labels and coverage can be reviewed as product data; profile creation accepts only active catalogue keys.
-
-- Focused application tests cover required data, duplicate specialty selection, unsupported keys and successful published profile creation. Repository/HTTP/database and Android E2E verification remain part of the consolidated onboarding checkpoint.
-
-### B4 — Progressive profile completion and work arrangements
-
-- Add profile-completion read model/API with percentage, version, completed/pending sections and explicit readiness flags.
-- Add authenticated operations to create a shop, request/join existing shops, assign branches and manage mobile coverage.
-- Persist multiple authorized shop memberships, shop-owned branches, barber-branch assignments and mobile coverage consistently.
-- Ensure a profile without a valid service arrangement remains published but is not returned by local discovery.
-- Support Leaflet map-picker integration for exact branch placement after Android/iOS WebView verification.
-- Test authorization, branch constraints, location confirmation, mobile-area validation, score recalculation and readiness transitions.
-
-### B5 — Vue progressive completion experience
-
-- Keep initial Become a Barber onboarding short: introduction, basic public identity, specialties, review and create.
-- After creation, show a profile-strength percentage with actionable section checklist and direct navigation to each completion task.
-- Let barbers add one or more shop affiliations and mobile coverage independently, in either order.
-- Do not force a user to finish every checklist item before leaving the screen or using the Barber workspace.
-- Show explicit explanations when a feature is unavailable because its readiness requirements are not met (for example, not discoverable before adding a service area or assigned shop branch).
-
-### B6 — Barber workspace and profile management
-
-This is a separate milestone after profile creation/completion foundations. It includes profile editing, shop membership management, authorized branch management and mobile coverage editing. Services, booking, payments, scheduling, reviews and identity verification remain separate future features.
-
-## 8. Reprioritized delivery note — reservations first
-
-After the initial owned barber-profile onboarding is integrated, reservations and the supporting service/availability foundations take priority over community sharing.
-
-The existing B2 work-arrangement model remains a prerequisite, but implement the minimum shop/branch and mobile-coverage capabilities needed for a valid reservation path. Service management, schedule/availability, and the reservation lifecycle are specified separately in [Reservations and Appointments](reservations-and-booking.md).
-
-Do not make a full profile-completion percentage/checklist a prerequisite for booking. Calculate explicit bookability from the selected service, an eligible delivery arrangement, valid schedule, and actual capacity. The completion score is guidance only.
-
-Community sharing (portfolio posts, client photo sharing, social feed, interactions, and moderation) is deferred. See [Community and Sharing](community-sharing.md). Do not build it ahead of the reservation journey.
+Payments, cancellations, reviews, and business analytics are later features. Community sharing is also deferred; see [Community and Sharing](community-sharing.md).
 
 ## 9. Pending contract details
 
