@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use cqrs_es::{EventEnvelope, Query};
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
