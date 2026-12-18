@@ -1,14 +1,14 @@
-# Barberaus Roadmap — Client Foundation, Barber Onboarding, and Reservations
+# Barberaus Roadmap — Client Foundation and Barber Platform
 
 **Status:** Product-owner-aligned roadmap. These phases are the agreed order of work; implementation and verification remain separate from this documentation update.
 
 ## Objective
 
-The client onboarding and discovery foundation is the platform baseline. Initial barber ownership/profile creation and workspace switching are now implemented in open PRs #22 and #23; the user reports 100 Rust tests passing and has exercised the integrated flow on Android. Two client-side regressions were found and targeted fixes were pushed afterward; those latest fixes still need a focused retest.
+The client onboarding/discovery foundation and initial barber-profile onboarding are the current platform base. PRs #22 and #23 contain the capability/workspace separation and initial owned barber-profile flow. The user reports 100 Rust tests passing and has run Android E2E; two client-side regressions were found and targeted fixes pushed afterward. Those latest fixes still need a focused retest.
 
-**The next major product priority is reservations and the complete booking journey.** This includes the minimum work-arrangement model, service management, schedules/availability, reservation lifecycle, conflict prevention, client/provider management, and reliable notifications. Do not build booking on top of the current nullable `barber_profiles.available` flag or the unmodeled `business_name` / direct-location scaffolding.
+**The next milestone is B2 — shops, memberships, branches, and mobile coverage.** Continue the barber platform in its agreed order: B2 work arrangements, B3 service catalogue and barber-owned service management, B4 availability and schedules, then B5 booking workflow.
 
-Community sharing is explicitly deferred until the reservation journey is usable and reliable. Payments remain subject to separate commercial decisions.
+Do not jump to the booking workflow while its foundations are not yet delivered. Community sharing is recorded as a later feature and is deferred behind this roadmap.
 
 ## Platform and delivery rules
 
@@ -37,6 +37,64 @@ The earlier Phase A sections below preserve the client-onboarding foundation and
 Community sharing (barber portfolio posts, client-shared photos, feed, reactions, comments, and moderation) is deferred. Its recommended direction is documented in [Community and Sharing](../product/specs/community-sharing.md). Reservation requirements and domain constraints are recorded in [Reservations and Appointments](../product/specs/reservations-and-booking.md).
 
 The initial barber profile remains intentionally minimal. The next work should build only the shop/mobile and service/availability foundations required by reservations; a full profile-completion percentage/checklist must not become a blocker to the booking journey.
+
+## Intended barber-platform roadmap
+
+This is the agreed milestone order. The active milestone is B2; booking is B5, not the current task.
+
+| Milestone | Scope |
+|---|---|
+| **B2** | Shops, memberships, branches, mobile coverage |
+| **B3** | Service catalogue and barber-owned service management |
+| **B4** | Availability and schedules |
+| **B5** | Booking workflow |
+| **Later** | Payments, cancellations, reviews and business analytics |
+
+### B2 — current next milestone
+
+Inspect and design the normalized work-arrangement model before changing schema:
+
+- First-class shops and shop-owned branches, using the existing PostGIS `locations` table as the canonical physical-location source.
+- Authorized memberships between barber profiles/accounts and shops; one barber can belong to multiple shops.
+- Explicit barber-to-branch assignments. Membership in a shop must not imply working at every branch.
+- Mobile/home-visit coverage selected by stable commune/town identifiers. Mobile work can coexist with shop work; a mobile-only barber does not need a shop.
+- Authorization and lifecycle rules for creating a shop, joining an existing shop, branch management, and branch assignment.
+- Migration/evolution of the existing direct `barber_location_assignments` relationship without duplicating physical locations.
+- Keep customer destination details out of public barber/work-arrangement records; they belong to an individual future reservation.
+
+Do not add service CRUD, schedules, availability slots, booking endpoints, payment processing, cancellations, or reviews during B2.
+
+### B3 — service catalogue and barber-owned service management
+
+After B2 is designed and implemented:
+
+- Define a curated catalogue of suggested service templates separately from specialties.
+- Let each barber create and manage their actual service offerings, including custom offerings where approved.
+- Model customer-facing name/description, price and currency, duration, active state, and supported delivery mode.
+- Model explicit branch applicability where a service is not offered at every branch.
+- Keep mobile-service applicability distinct from the barber's selected mobile coverage.
+- Do not make a specialty automatically bookable.
+
+No schedules or reservation flow are part of B3.
+
+### B4 — availability and schedules
+
+After services and work arrangements exist:
+
+- Define working schedules and exceptions for the supported delivery arrangements.
+- Define branch opening constraints, barber working windows, time-zone handling, and any approved buffers.
+- Provide truthful availability information based on active services, schedules, and existing commitments where relevant to the agreed scope.
+- Do not treat `barber_profiles.available` as a schedule or a bookable slot.
+
+No client booking workflow is part of B4.
+
+### B5 — booking workflow
+
+Only after B2, B3, and B4 foundations are usable, design and implement the customer reservation workflow. Its exact lifecycle, confirmation behavior, conflict rules, and client/provider experiences will be specified at that milestone. Do not pre-empt those product decisions during B2.
+
+### Later
+
+Payments, cancellations, reviews, business analytics, and community sharing are outside B2–B5 as currently scoped. Community-sharing direction is recorded in [Community and Sharing](../product/specs/community-sharing.md). A future B5 booking specification is retained in [Reservations and Appointments](../product/specs/reservations-and-booking.md), but it is not a current design or implementation task.
 
 ## Phase A — Onboarding completion roadmap
 
