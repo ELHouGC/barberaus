@@ -348,7 +348,17 @@ The exact routes, tables and persistence adapters must be finalized against exis
 
 This is a separate milestone after profile creation/completion foundations. It includes profile editing, shop membership management, authorized branch management and mobile coverage editing. Services, booking, payments, scheduling, reviews and identity verification remain separate future features.
 
-## 8. Pending contract details
+## 8. Reprioritized delivery note — reservations first
+
+After the initial owned barber-profile onboarding is integrated, reservations and the supporting service/availability foundations take priority over community sharing.
+
+The existing B2 work-arrangement model remains a prerequisite, but implement the minimum shop/branch and mobile-coverage capabilities needed for a valid reservation path. Service management, schedule/availability, and the reservation lifecycle are specified separately in [Reservations and Appointments](reservations-and-booking.md).
+
+Do not make a full profile-completion percentage/checklist a prerequisite for booking. Calculate explicit bookability from the selected service, an eligible delivery arrangement, valid schedule, and actual capacity. The completion score is guidance only.
+
+Community sharing (portfolio posts, client photo sharing, social feed, interactions, and moderation) is deferred. See [Community and Sharing](community-sharing.md). Do not build it ahead of the reservation journey.
+
+## 9. Pending contract details
 
 - **Join authorization:** invitation, join request/owner approval, or another controlled method.
 - **Shop roles:** exact owner/manager/barber permissions for membership, branch creation/editing and barber-to-branch assignment.
