@@ -6,9 +6,9 @@
 
 Barberaus already has persistent barber follow/unfollow relationships. The current Client Home presents an honest empty community-feed state, but publishing, feed delivery, reactions, comments, moderation, and sharing workflows are not implemented.
 
-Community sharing should be treated as a product domain of its own. It should complement barber discovery and reservations, not become a dependency for either.
+Community sharing should be treated as a product domain of its own. It should complement barber discovery and the reservation journey, not become a dependency for either.
 
-**Priority decision:** reservations and their prerequisites (services, work arrangements, availability, and appointment lifecycle) take priority. Community-sharing implementation is deferred until the reservation journey is usable and reliable.
+**Priority decision:** community sharing is a later feature. It is not part of B2, B3, B4, or B5 and has no scheduled implementation milestone yet. The agreed sequence remains B2 work arrangements → B3 service management → B4 availability/schedules → B5 booking workflow. Community work may be reprioritized only after these milestones or by an explicit product decision.
 
 ## 2. Recommended product shape
 
