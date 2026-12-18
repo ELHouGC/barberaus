@@ -147,7 +147,7 @@ Do not make the optional presentation or contact fields prerequisites for creati
 - Do not ask the barber to enter their own home address as a service location.
 - A customer's exact home or other destination is collected for the appointment later. It should not be exposed as the barber's public address.
 - A barber may configure mobile coverage alone or alongside one or more shop affiliations.
-- Store coverage against stable administrative-area identifiers where possible, rather than persisting only free-text town names. The authoritative commune/town dataset and import process still need to be selected.
+- Store coverage against stable, country-neutral administrative-area identities rather than free-text town names. Reuse Nominatim/OSM object references (including element type and ID) as source identity and persist canonical boundary geometry in application PostGIS where needed. Retain country context and local administrative level/name metadata; do not assume every country uses the term “commune” or the same hierarchy. The selected development extract may be re-imported if it lacks suitable objects or geometry; it must not constrain worldwide product behavior.
 
 ### Existing manually provisioned barber profiles
 
