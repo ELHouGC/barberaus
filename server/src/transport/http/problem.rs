@@ -309,6 +309,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shop_domain_errors_have_specific_public_problem_codes() {
+        let invalid_location = AppError::Shop(ShopDomainError::LocationNotConfirmed);
+        let conflict = AppError::Shop(ShopDomainError::BranchNameAlreadyExists);
+        let forbidden = AppError::Shop(ShopDomainError::Forbidden);
+
+        assert_eq!(classify(&invalid_location).status, S::UNPROCESSABLE_ENTITY);
+        assert_eq!(classify(&invalid_location).code, "LOCATION_NOT_CONFIRMED");
+        assert_eq!(classify(&conflict).status, S::CONFLICT);
+        assert_eq!(classify(&conflict).code, "BRANCH_NAME_ALREADY_EXISTS");
+        assert_eq!(classify(&forbidden).status, S::FORBIDDEN);
+        assert_eq!(classify(&forbidden).code, "FORBIDDEN");
+    }
+
+    #[test]
     fn email_provider_outage_has_a_specific_public_error_code() {
         let error = AppError::unavailable(
             "email_provider",
