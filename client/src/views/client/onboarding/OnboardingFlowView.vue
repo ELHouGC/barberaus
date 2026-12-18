@@ -13,10 +13,13 @@
 <script setup lang="ts">
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useOnboardingStore } from '@/stores/onboarding.store'
+import { useClientProfileStore } from '@/stores/client-profile.store'
 import type { CropCoordinates } from '@/transport/profile.contracts'
 import OnboardingLayout from '@/components/layout/onboarding/OnboardingLayout.vue'
 import { computed } from 'vue'
+
 const onboardingStore = useOnboardingStore()
+const clientProfileStore = useClientProfileStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -42,6 +45,7 @@ const stepListeners = computed(() => {
 
   return {}
 })
+
 interface AvatarSavedPayload {
   assetId: string | null
   assetUrl: string | null
@@ -55,6 +59,7 @@ function handleAvatarSaved(payload: AvatarSavedPayload): void {
     payload.cropCoordinates,
   )
 }
+
 const nextRouteByStep: Record<string, string> = {
   'onboarding-avatar': 'onboarding-style-dna',
   'onboarding-style-dna': 'onboarding-location',
@@ -68,6 +73,9 @@ async function handleNext(): Promise<void> {
   const currentRouteName = route.name?.toString()
 
   if (currentRouteName === 'onboarding-location') {
+    // The app session may have loaded the client profile before onboarding
+    // saved its avatar. Re-read the projection before mounting the client feed.
+    await clientProfileStore.restoreForCurrentSession(true)
     await router.replace({ name: 'clientfeed' })
     return
   }
@@ -104,10 +112,4 @@ async function handleSkip(): Promise<void> {
 
   await router.push({ name: destination })
 }
-
-
-
-
-
-
 </script>
