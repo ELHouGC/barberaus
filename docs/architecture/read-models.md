@@ -56,7 +56,7 @@ Before PR #21, the following implementation depended on the mixed projection:
 
 PR #21 moved these paths together. Renaming only the SQL table would have broken the application.
 
-## 3. Target account-view schema
+## 3. Implemented account-view schema
 
 The implemented physical table is:
 
@@ -192,20 +192,18 @@ Do not add these to `account_views`:
 
 These remain normalized domain records with dedicated query paths. A shop-specific read model should only be introduced if a shop aggregate and its query needs justify one.
 
-## 7. Migration and reset strategy
+## 7. Applied migration and reset strategy
 
-The product owner has confirmed there is no important development data to preserve. For the current development database, prefer a clean, deterministic schema rather than maintaining compatibility with the flawed `user_views` layout.
+The account-view boundary was implemented in PR #21 and the local development database was reset by the user. The implementation:
 
-1. Rename the migration file to `20260925213950_account_views.sql` and update its SQL to create `account_views` with the adapter-required `view_id VARCHAR(255)` primary key, populated with the account `user_id` as UUID text.
-2. Update the migration's JSONB indexes to target the renamed table and new account-view key.
-3. Remove barber-profile projection trigger/function creation from `20261213000001_barber_discovery_profiles.sql`; `barber_profiles` remains the normalized write-side source.
-4. Update every Rust view-repository table name, type alias, projection type and SQL query to `AccountView` / `account_views`.
-5. Refactor barber discovery and follow validation as described above.
-6. Recreate the current development database and apply the complete migration sequence from an empty database. Do not attempt to preserve test/demo rows in the old `user_views` table.
-7. Do not apply this destructive reset approach to any shared, staging or production database containing valuable data. Such an environment requires a separate data-preserving migration plan.
+1. Renamed the physical account projection table to `account_views` while retaining the adapter-required `view_id VARCHAR(255)` primary key; the value is the authenticated `user_id` as UUID text.
+2. Renamed JSONB indexes to account-view names and removed indexes for the former barber section.
+3. Removed barber-profile projection trigger/function creation; `barber_profiles` remains the normalized public source.
+4. Updated Rust view repositories and projection types to `AccountView` / `account_views`.
+5. Updated discovery and follow-target validation to read canonical barber profiles by `barber_id`.
+6. Recreated the disposable local development database and applied migrations from empty.
 
-There is currently no migration runner in the inspected server setup; migration application is documented as manual and ordered. Update local setup instructions so developers know the renamed migration requires recreating the development schema.
-
+Migration application remains a manually ordered developer operation in this repository; the server does not have an automatic migration runner. Never use the disposable-database reset approach on a shared, staging or production database containing valuable data.
 ## 8. Compatibility and regression acceptance criteria
 
 The internal Rust type, SQL table and repository names may change. Existing user-visible behavior and stable API contracts must not regress.
