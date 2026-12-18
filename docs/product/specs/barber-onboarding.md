@@ -246,6 +246,16 @@ Use a map picker when creating the first branch of a new shop and when adding an
 
 The marker should represent the actual customer arrival point for the shop (ideally its entrance), not merely the center of a town or an unverified GPS reading. Do not insert a branch merely because the map was tapped or GPS permission was granted.
 
+### Branch deletion and support approval
+
+- A shop owner or manager cannot directly hard-delete a branch from the product, regardless of whether the branch has historical references.
+- The shop owner may submit a branch-deletion request to Barberaus Support, identifying the branch and giving a reason. A request submission alone never deletes the branch.
+- **Only an explicitly accepted request by an authorized member of the Barberaus Support team may authorize branch deletion.** Rejected or pending requests leave the branch intact.
+- Support may approve deletion even when the branch has historical references; the existence of history is not, by itself, an automatic rejection condition.
+- An approved deletion must run through a controlled server-side workflow, not an unrestricted database cascade. The workflow must account for dependent historical records and preserve, detach, or otherwise handle them according to the applicable retention policy.
+- Keep an audit record of the request, requester, affected shop/branch identifiers, stated reason, support decision-maker, decision timestamp, and deletion outcome. The audit trail must not be removed as part of deleting the branch.
+- This is a product governance requirement, not a guarantee of legal compliance. The retention and deletion policy must be reviewed against applicable legal obligations before production use.
+
 ### Mobile service-area interaction
 
 - Let the barber select multiple towns/communes from a searchable, structured list.
