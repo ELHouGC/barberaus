@@ -29,12 +29,12 @@ The repository already defines a local Nominatim service in server/docker-compos
 | Health check | GET http://localhost:8080/status inside the container |
 | Persistent data | Named volume nominatim_data mounted at /var/lib/postgresql/16/main |
 | Runtime env file | server/src/infrastructure/nominatim/.env |
-| Example dataset | Algeria Geofabrik PBF |
+| Example development dataset | Algeria Geofabrik PBF (resource-constrained local extract only; not product scope) |
 | Example import style | address |
 | Example import threads | 2 |
 | Example update mode | none |
 
-The committed .env.example documents the expected runtime environment. It uses an Algeria PBF URL, address import style, two threads and disabled replication updates by default. The actual runtime .env is not committed and must remain secret/local configuration.
+The committed .env.example documents the expected runtime environment. It uses an Algeria PBF URL, address import style, two threads and disabled replication updates by default because the development machine has limited storage/compute capacity. This local extract does not define supported countries or product scope; the development database may be re-imported with a larger or different extract when needed. The actual runtime .env is not committed and must remain secret/local configuration.
 
 When the Barberaus API runs directly on the host, its Nominatim base URL will normally be http://127.0.0.1:8081. If the API later runs as a service on the same Compose network, use http://nominatim:8080. Make the base URL configurable; do not bake either topology into code. The current Compose file does not include the Barberaus API service itself.
 
@@ -47,8 +47,8 @@ This repository configuration establishes the intended local service. Container 
 - The integrated API exposes authenticated reverse lookup and text place search. The current adapter maps provider data into a small Barberaus DTO with locality/city, district, region, country, country code, display label, and coordinates where applicable; raw provider responses are not the product contract.
 - Reverse lookup and text-search results are suggestions. The user explicitly confirms a result before it becomes the transient client discovery point.
 - The confirmed client point is used for PostGIS discovery requests and is not persisted in the client profile, CQRS events, or account read model.
-- The current development Nominatim import is Algeria-only. Wider geographic coverage needs a separate data/deployment and update strategy; it is not provided merely by enabling country hints.
-- B2 should reuse this existing Nominatim/OSM service for town/commune candidates. The existing application DTO does not expose OSM object references or polygon geometry. Inspect the current Nominatim API version and imported data to verify suitable administrative objects, their `osm_type`/`osm_id` references, and optional polygon GeoJSON. Extend the adapter contract only as needed; do not add another geocoder or geographic dataset by default.
+- Barberaus is intended for worldwide availability. The current development Nominatim import is Algeria-only solely because of local storage/compute limits. This is an environment choice, not a product or application-model restriction; re-import the development database with a suitable larger/different extract when a task needs additional coverage. Production must provision and maintain Nominatim data for the intended worldwide service footprint. Country hints do not add data that has not been imported.
+- B2 should reuse this existing Nominatim/OSM service worldwide for towns/communes or locally equivalent administrative areas. The existing application DTO does not expose OSM object references or polygon geometry. Inspect the Nominatim API version and current development extract to verify suitable objects, their `osm_type`/`osm_id` references, and optional polygon GeoJSON; if the extract lacks them, re-import a suitable one. Design the coverage identity and presentation to handle country-specific administrative levels and naming. Extend the adapter contract only as needed; do not add another geocoder or geographic dataset by default.
 - Keep Nominatim separate from the application PostGIS database. If B2 persists selected mobile-coverage boundaries for spatial matching, store the resulting canonical geometry in application PostGIS, with the OSM object reference as source metadata.
 - Display required OpenStreetMap attribution wherever OSM-derived place data or map tiles are shown. Keep the Nominatim base URL configurable; the mobile client must not call the provider directly.
 
