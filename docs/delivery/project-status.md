@@ -67,7 +67,7 @@ The confirmed onboarding model therefore needs to support:
 6. Mobile coverage selected by towns/communes; a customer's precise appointment destination remains separate.
 7. Exact map-based location confirmation for each new shop branch.
 
-The current direct `barber_location_assignments` model does not express these relationships and needs a deliberate migration/evolution plan. See [Become a Barber](../product/specs/barber-onboarding.md) for the product model and [Read-model boundaries](../architecture/read-models.md) for the targeted `user_views` refactor.
+The current direct `barber_location_assignments` model does not express these relationships and needs a deliberate migration/evolution plan. See [Become a Barber](../product/specs/barber-onboarding.md) for the product model and [Read-model boundaries](../architecture/read-models.md) for the implemented `account_views` / `AccountView` boundary.
 
 ## Map picker direction
 

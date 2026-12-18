@@ -9,7 +9,7 @@
 ## Current state
 
 - PRs #17–#21 are merged. PR #21 completed the account/barber read-model split.
-- PR #22 implements the first B1 backend slice. Its branch head is `dd1b4a084081c95a937d107cae2a513efa8d9a24`.
+- PR #22 implements the first B1 backend slice. Its branch head at this handoff is `5d3d1cf926e25d1682b9299a47120e4fad377323`.
 - The user reported 87 passing server tests and a successful client build (157 modules) after PR #21. Those results do **not** verify PR #22.
 - Local database reset, server tests, client build and B1 auth E2E are still pending for PR #22. No CI workflow is requested.
 

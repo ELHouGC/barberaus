@@ -120,7 +120,7 @@ Do not perform an uncoordinated SQL write plus a separate CQRS event and assume 
 ### Active workspace
 
 - The user may have both client and barber capabilities.
-- `active_profile` in the session/JWT represents the workspace currently selected for that session; it is not proof of ownership.
+- `active_workspace` in the JWT and Redis refresh metadata represents the workspace currently selected for that session; it is not proof of ownership.
 - Recommended behavior: successful login defaults to `CLIENT`, including for users who also own a barber profile.
 - An explicit “Switch to Barber Profile” action must verify that the authenticated account owns a barber profile before issuing or changing the session context to `BARBER`.
 - Switching back to `CLIENT` must remain possible without changing either profile.
@@ -193,7 +193,7 @@ Prefer a server-side completion calculator that evaluates the normalized profile
 
 The initial completion implementation should calculate the percentage from canonical profile and arrangement data. Do not store it in the account-scoped `account_views` payload or as a manually maintained field on `barber_profiles`. A dedicated barber-profile projection may cache it later only if measured query cost justifies that additional read model. Readiness must be calculated independently from score.
 
-The current `account_views` projection mixes account/client data with barber-profile data keyed by a different identifier. Before adding shops, branches and mobile coverage, refactor the mixed projection as documented in [Read-model boundaries](../../architecture/read-models.md): rename `account_views` to `account_views`, rename `UnifiedUserView` to `AccountView`, key account views by `user_id`, and query barber profiles by `barber_id`. The current development database can be reset, but existing application behavior and API contracts must remain compatible.
+PR #21 completed this boundary refactor: `AccountView` is stored in `account_views` and contains identity/client-profile data keyed by the authenticated `user_id`; public barber fields are queried from normalized `barber_profiles` by `barber_id`. Keep this separation when adding shops, branches and mobile coverage. The current development database can be reset, but existing application behavior and API contracts must remain compatible.
 
 Do not finalize numeric weights until the actual V1 fields and screens are agreed. Use transparent category weights rather than awarding many points for trivial fields. The API should return section-level completion so the client can explain the score rather than show a mysterious number.
 
@@ -271,11 +271,15 @@ The exact routes, tables and persistence adapters must be finalized against exis
 
 ### B1 — Capability, ownership, and session context
 
-- Define the canonical “has barber profile” query from `barber_profiles.user_id`.
-- Separate that capability from session `active_profile`.
-- Ensure login starts in the client workspace.
-- Add an explicit, ownership-checked workspace-switch operation.
-- Preserve the client auth contract using `has_barber_profile` computed from normalized ownership, and use `active_workspace` for the selected session context. The legacy relational boolean is retired by an ordered migration.
+**First slice implemented on PR #22; local verification pending:**
+
+- Resolve the canonical capability from `barber_profiles.user_id` and expose `has_barber_profile` in the auth/session response.
+- Keep capability separate from the typed `active_workspace` session value.
+- Default login and email-verification sessions to `CLIENT`.
+- Retire `user_credentials.is_barber_profile_active` after its one-time discovery-profile backfill.
+- Preserve the selected workspace during refresh rotation and re-resolve capability from normalized ownership.
+
+**Next B1 slice:** add the protected, ownership-checked workspace-switch operation. Switching to `CLIENT` is always allowed for an authenticated account; switching to `BARBER` requires an owned barber profile.
 
 ### B2 — Barbershop, membership, branch, mobile coverage and completion rules
 
