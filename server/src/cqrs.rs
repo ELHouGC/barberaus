@@ -49,7 +49,7 @@ pub fn create_cqrs_framework(
     let user_view_repo = Arc::new(PostgresViewRepository::<
         AccountView,
         UserAccountAggregate,
-    >::new("user_views", pool.clone()));
+    >::new("account_views", pool.clone()));
     let mut user_view_query = GenericQuery::new(Arc::clone(&user_view_repo));
     user_view_query.use_error_handler(Box::new(|error| {
         tracing::error!(?error, "User-account projection update failed");
