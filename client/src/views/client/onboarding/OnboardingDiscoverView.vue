@@ -1,10 +1,16 @@
 <template>
   <div class="flex flex-1 flex-col bg-app-bg text-[#FAFAFA]">
-    <div class="flex-1 px-4 pb-28 pt-5">
-      <OnboardingStepHeader step-label="Step 3 of 3" layout="compact" />
+    <div class="flex-1 px-4 pt-5" :class="props.mode === 'onboarding' ? 'pb-28' : 'pb-8'">
+      <OnboardingStepHeader
+        v-if="props.mode === 'onboarding'"
+        step-label="Step 3 of 3"
+        layout="compact"
+      />
 
-      <header class="mt-6">
-        <h1 class="text-2xl font-bold tracking-[-0.025em]">Find Barbers in Your Area</h1>
+      <header :class="props.mode === 'onboarding' ? 'mt-6' : ''">
+        <h1 class="text-2xl font-bold tracking-[-0.025em]">
+          {{ props.mode === 'onboarding' ? 'Find Barbers in Your Area' : 'Discover Barbers' }}
+        </h1>
         <p class="mt-2 text-sm leading-6 text-tx-secondary">
           Choose where you want to search. We'll show barber profiles within your selected distance.
         </p>
@@ -137,7 +143,7 @@
       </section>
     </div>
 
-    <BottomAction @click="emit('next')">Continue</BottomAction>
+    <BottomAction v-if="props.mode === 'onboarding'" @click="emit('next')">Continue</BottomAction>
 
     <Teleport to="body">
       <BarberProfileSheet
@@ -203,6 +209,10 @@ import { openLocationSettings } from 'tauri-plugin-location-settings-api'
 import { useOnboardingStore } from '@/stores/onboarding.store'
 import { useClientProfileStore } from '@/stores/client-profile.store'
 import type { LocationStatus } from '@/types/discovery'
+
+const props = withDefaults(defineProps<{ mode?: 'onboarding' | 'client' }>(), {
+  mode: 'onboarding',
+})
 
 const emit = defineEmits<{
   (event: 'next'): void
