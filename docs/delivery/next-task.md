@@ -83,6 +83,7 @@ This source audit is not an approved schema. The product-level decisions below h
 - A shop is a shared business identity independent of a barber profile. The architecture can support a non-barber business owner; initial shop creation is exposed to accounts with an owned barber profile.
 - A shop has exactly one owner, optional managers, and barber members. Shop-management roles are account-level and separate from whether a barber profile is assigned to a branch.
 - A barber with active shop membership may request assignment to an active branch. Every request requires explicit approval/rejection by the owner or an authorized manager; pending/rejected requests do not make the barber discoverable. The barber may withdraw a pending request but cannot self-approve.
+- The owner or an authorized manager can remove an active barber-to-branch assignment immediately, without a notice/grace period. This does not end shop membership or remove assignments at other branches. The removal is auditable, and branch discoverability is recalculated immediately.
 - Both join paths exist: barber join requests require owner/manager approval; shop invitations require barber acceptance.
 - Ownership transfer is a two-party proposal to an existing active member. The proposed owner must accept; the previous owner becomes a manager or barber member selected in the proposal. The change is atomic.
 - Shop name is required but not globally unique. Initial profile description, logo, cover image, and contact information are optional.
