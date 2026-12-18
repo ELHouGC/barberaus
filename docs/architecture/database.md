@@ -45,9 +45,9 @@ See [read-model boundaries](read-models.md) for the target schema, compatibility
 
 ## PostGIS and Nominatim
 
-The Compose environment includes an application PostGIS database and a separate Nominatim database/service configured to import an Algeria OpenStreetMap dataset. The current application API does not call Nominatim, and current location input is not persisted or used for server discovery.
+The Compose environment includes an application PostGIS database and a separate self-hosted Nominatim database/service. The committed development configuration imports an Algeria OpenStreetMap extract because of local storage/compute capacity; this is not a product, schema, or country-availability restriction, and the development database can be re-imported with a larger or different extract when needed. Barberaus is designed for worldwide availability. The API uses the configured Nominatim instance for authenticated reverse lookup and text place search. A client-confirmed search point is transient: it is submitted for PostGIS discovery queries but is not persisted in the client profile, CQRS events, or account read model. B2 reuses the same Nominatim/OSM source for towns/communes or their local equivalents worldwide. Keep the coverage model country-neutral and capable of representing differing administrative hierarchies; verify suitable OSM object references and polygon geometry using the current extract or a re-import before finalizing the mobile-coverage schema. Any persisted coverage geometry belongs in the application PostGIS database, not in the client's transient location state.
 
-The product direction is not defined as Algeria-only by this infrastructure choice.
+The product is intended for worldwide availability. Local development imports may be regional subsets selected to fit available resources; production data coverage and Nominatim capacity must match the intended service footprint.
 
 ## Migration operation
 

@@ -1,44 +1,37 @@
-# Future Product Features — Not V1 Commitments
+# Future Product Features — Prioritized Direction
 
-This document records the known future direction without authorizing implementation.
+This document records the agreed order of future barber-platform work. It does not authorize implementation outside the active milestone.
 
-## Client discovery
+## Intended barber-platform roadmap
 
-Potential capabilities:
-- Persisted location and search radius.
-- Geocoding and nearby barber lookup.
-- Search filters and service filters.
-- Barber detail/profile view.
-- Persistent follow/unfollow.
+| Milestone | Scope |
+|---|---|
+| **B2** | Shops, memberships, branches, mobile coverage |
+| **B3** | Service catalogue and barber-owned service management |
+| **B4** | Availability and schedules |
+| **B5** | Booking workflow |
+| **Later** | Payments, cancellations, reviews and business analytics |
 
-The existing discovery UI is local demo data. Search ranking, distance rules, location coverage, privacy, and data freshness require specification before implementation.
+### B2 — Work arrangements
 
-## Barber/shop management system
+First-class shops and shop-owned branches; authorized barber memberships; explicit barber-to-branch assignments; mobile coverage by supported commune/town IDs. A barber may belong to several shops and also provide home visits. A mobile-only barber does not need a shop.
 
-**Confirmed platform direction:** desktop and mobile.
+### B3 — Services
 
-Potential capabilities:
-- Barber profile and service management.
-- Shop creation and profile management.
-- Staff/membership and permissions.
-- Service pricing and duration.
-- Opening hours and barber availability.
-- Operational appointment management.
+A service catalogue and barber-owned offerings, distinct from specialties. The eventual service records need customer-facing identity, price/currency, duration, active state, and applicable shop branches or mobile delivery. Detailed fields and editing workflows will be designed in B3.
 
-The exact roles (owner, manager, barber, staff, platform administrator), tenant boundaries, branch model, approval process, and desktop/mobile application architecture remain pending.
+### B4 — Availability and schedules
 
-## Booking and appointments
+Working schedules, exceptions, branch constraints, and authoritative availability. The nullable `barber_profiles.available` flag is not a schedule and must not be used as a source of bookable slots.
 
-Potential capabilities:
-- Slot availability.
-- Appointment request/confirmation.
-- Conflict prevention.
-- Cancellation and rescheduling.
-- No-show and completion states.
-- Client and barber appointment history.
+### B5 — Booking workflow
 
-Business rules for buffers, service duration, overlapping services, time zones, cancellation windows, deposits, and no-shows must be decided before implementation.
+The client-facing reservation journey and provider-side reservation management are later, after B2–B4 foundations are usable. Detailed booking rules and lifecycle will be designed at B5; they are not the current task.
 
-## Notifications and payments
+## Later: commercial, reputation, and community features
 
-Notifications/reminders and payment-related capabilities are future topics, not V1 requirements. Payment provider, payment ownership, commissions, refunds, deposits, and subscription model have not been decided.
+Payments, cancellations, reviews, business analytics, and community sharing are later scope. Community sharing may include barber portfolio posts, client-shared haircut photos, feeds, reactions/comments, privacy/consent, media ownership, and moderation. See [Community and Sharing](community-sharing.md).
+
+## Other future areas
+
+Advanced discovery ranking, personalization, expanded shop roles, inventory, payroll, and multi-resource scheduling require separate product decisions and should not expand B2–B5 without approval.

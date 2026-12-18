@@ -32,6 +32,8 @@ This directory is the maintained project knowledge base. It supplements, rather 
   - [Haircut preferences](product/specs/haircut-preferences.md)
   - [Future features](product/specs/future-features.md)
   - [Become a Barber](product/specs/barber-onboarding.md) — ownership, immediate publication, specialties, branches, and implementation sequence.
+  - [Reservations and Appointments](product/specs/reservations-and-booking.md) — priority product direction for services, work arrangements, availability, reservation lifecycle, and conflict prevention.
+  - [Community and Sharing](product/specs/community-sharing.md) — deferred product direction for barber portfolios, client sharing, feeds, privacy, and moderation.
 
 ## Architecture
 
@@ -43,7 +45,7 @@ This directory is the maintained project knowledge base. It supplements, rather 
 - [CQRS and event sourcing](architecture/cqrs-event-sourcing.md)
 - [Read-model boundaries](architecture/read-models.md) — account/client view, barber profile queries, shop projections and the targeted refactor plan.
 - [External integrations and native capabilities](architecture/external-integrations.md)
-- [Architecture decision records](delivery/decisions/README.md)
+- [Architecture decision records](delivery/decisions/README.md) — includes [ADR-0001: MapLibre and credit-aware vector tiles](delivery/decisions/ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
 
 ## Audit
 

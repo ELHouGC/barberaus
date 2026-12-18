@@ -1,14 +1,14 @@
-# Barberaus Roadmap — Complete the Client Onboarding Journey
+# Barberaus Roadmap — Client Foundation and Barber Platform
 
 **Status:** Product-owner-aligned roadmap. These phases are the agreed order of work; implementation and verification remain separate from this documentation update.
 
 ## Objective
 
-Finish the V1 client onboarding experience end to end — not merely the current screens.
+The client onboarding/discovery foundation and initial barber-profile onboarding are the current platform base. PRs #22 and #23 contain the capability/workspace separation and initial owned barber-profile flow. The user reports 100 Rust tests passing and has run Android E2E; two client-side regressions were found and targeted fixes pushed afterward. Those latest fixes still need a focused retest.
 
-A client must be able to create and verify an account, restore their profile, set up an optional avatar, express haircut preferences through semantic tags, resolve and confirm their location, receive suggestions from **real barber profiles**, and reach a durable completed state. The first barber records will be populated manually through controlled data operations. This prepares the canonical data model for later barber self-onboarding without building those future workflows now.
+**The next milestone is B2 — shops, memberships, branches, and mobile coverage.** Continue the barber platform in its agreed order: B2 work arrangements, B3 service catalogue and barber-owned service management, B4 availability and schedules, then B5 booking workflow.
 
-“100% onboarding” does **not** mean building the future barber/shop management system, booking, payments, live availability, or a full social feed.
+Do not jump to the booking workflow while its foundations are not yet delivered. Community sharing is recorded as a later feature and is deferred behind this roadmap.
 
 ## Platform and delivery rules
 
@@ -18,6 +18,49 @@ A client must be able to create and verify an account, restore their profile, se
 - No GitHub Actions CI workflow by default; local checks are preferred to conserve Actions minutes.
 - No PR is merged without explicit product-owner approval.
 - Inspect the real repository and current contracts before each implementation task. Report implementation separately from verified behavior.
+
+## Intended barber-platform roadmap
+
+This is the agreed delivery order. The current next milestone is B2. Booking is B5 and must not be started before its prerequisites.
+
+| Milestone | Scope |
+|---|---|
+| **B2** | Shops, memberships, branches, mobile coverage |
+| **B3** | Service catalogue and barber-owned service management |
+| **B4** | Availability and schedules |
+| **B5** | Booking workflow |
+| **Later** | Payments, cancellations, reviews and business analytics |
+
+### B2 — current next milestone
+
+- Design and implement first-class shops and shop-owned branches.
+- Support multiple authorized shop memberships per barber.
+- Require explicit barber-to-branch assignments; joining a shop does not imply working at every branch.
+- Support mobile/home-visit coverage worldwide by selected towns/communes or their local administrative equivalents, using the existing self-hosted Nominatim service and OpenStreetMap data. Keep the domain model country-neutral and account for differing administrative levels and naming. The Algeria-only development extract is due to local capacity, not product scope; re-import a suitable extract if required objects or boundaries are missing. Do not introduce a separate geocoder or geographic dataset unless Nominatim/OSM proves insufficient. Shop and mobile arrangements can coexist; mobile-only barbers need no shop.
+- Reuse the existing PostGIS `locations` table as canonical physical locations.
+- Use OpenStreetMap-derived map tiles for branch pin selection, with a configurable production-appropriate tile provider/deployment and visible attribution.
+- Inspect and deliberately evolve `barber_location_assignments`; the current development database is disposable, so no legacy row backfill is required. Verify all migrations from an empty database.
+- Define shop creation, joining/approval, membership lifecycle, and branch-management authorization before implementing those operations.
+- Keep customer home-visit destinations out of public work-arrangement data; they belong to a future reservation.
+- Defer Support-approved branch hard deletion and closed-shop owner account-deletion resolution until a future Backoffice management system exists. In B2, branch deactivation is supported but hard deletion is not; owner account deletion remains blocked while the account owns a closed shop.
+
+B2 excludes service CRUD, schedules, slot availability, booking APIs/UI, payments, cancellations, and reviews.
+
+### B3 — service catalogue and barber-owned service management
+
+After B2, design the suggested service catalogue and barber-owned offerings separately from specialties. Service records will need approved customer-facing identity, price/currency, duration, active state, and delivery/branch applicability. Detailed contracts are B3 work; do not implement them in B2.
+
+### B4 — availability and schedules
+
+After B3, define schedules and exceptions for the supported work arrangements, relevant branch constraints, time zones, and authoritative availability. The nullable `barber_profiles.available` field is not a schedule or an availability engine.
+
+### B5 — booking workflow
+
+Only after B2–B4 are delivered, design and implement the reservation workflow using real work arrangements, active services, and valid availability. Define booking lifecycle, capacity/conflict handling, and client/provider experiences at B5. This is not the current task.
+
+### Later
+
+Payments, cancellations, reviews, and business analytics are later scope, not B2–B5. Community sharing is also deferred and documented in [Community and Sharing](../product/specs/community-sharing.md). [Reservations and Appointments](../product/specs/reservations-and-booking.md) is a B5 placeholder only; it is not a current booking design task.
 
 ## Phase A — Onboarding completion roadmap
 
@@ -33,7 +76,7 @@ These phases close existing user journeys and the missing pieces required to mak
 | A5 | Native and release configuration | Verify Android/iOS camera, gallery, permissions, session and location behavior; fix placeholder API/app identifiers and capability allowlists; review HTTPS, CORS, cookie policy, privacy and backup configuration | Both target platforms have build/device evidence and release configuration is not development-only |
 | A6 | Obsolete-code quarantine and cleanup | Search imports/references before removing duplicate legacy onboarding/camera components, unused WebSocket code, empty stores and dormant scaffolding | Active V1 paths are clear; dormant/future code is labelled; no required behavior is removed accidentally |
 
-### Current progress — 2026-12-13
+### Historical progress snapshot — 2026-12-13
 
 - **A1:** PR #7 (resend verification) and PR #8 (R1–R5 transactional recovery) are merged. The R1–R5 branch previously passed 54 server tests, the client production build, the outbox migration, and one injected PostgreSQL failure/retry scenario. The final A2 stack was confirmed by the user with `cargo check` and `npm run build`; the full restart/lease/concurrency, projection-replay, and client E2E acceptance checks remain deferred.
 - **A2:** PR #9 is merged. The onboarding UI remains a simple replace/remove flow. New uploads receive distinct asset IDs and saved rows; replacing deselects but retains the previous photo. Re-cropping reuses the same asset; only explicit removal creates a deletion outbox job. The worker validates and destroys only the marked saved asset, with retries and advisory locking. The user confirmed `cargo check` and `npm run build` on the final stacked branch. A clean development database reset/migration run, full `cargo test`, and final E2E remain pending. Cloudinary backups may retain assets when enabled, while CDN invalidation remains eventually consistent.
@@ -51,7 +94,7 @@ These phases close existing user journeys and the missing pieces required to mak
 - PR #4 (audit and onboarding roadmap) is merged as cf095c315230fbbb468b4ecb9aeeab40a47acbda; it changed documentation only.
 - Reproduce the README-reported duplicate-style projection failure; record the complete current test result rather than relying on a historical README note.
 - Run cd server && cargo test and cd client && npm run build in the developer environment and capture exact summaries. No result is assumed by this roadmap.
-- Verify the existing Nominatim Compose service health and that the imported Algeria dataset responds to a representative reverse lookup.
+- Verify the existing Nominatim Compose service health and a representative place lookup within the currently imported development extract. The extract's geographic limits reflect local development capacity; re-import a suitable extract when the task needs additional OSM coverage.
 
 ### A3 — Accepted haircut catalog design and preference semantics
 
@@ -83,7 +126,7 @@ A self-hosted Nominatim service is already defined in server/docker-compose.yml:
 - Health check: GET /status.
 - Persistent data volume: nominatim_data.
 - Runtime environment file: server/src/infrastructure/nominatim/.env (the committed .env.example documents the import configuration).
-- The example imports the Algeria Geofabrik PBF with IMPORT_STYLE=address, two import threads and UPDATE_MODE=none.
+- The example development configuration imports an Algeria Geofabrik PBF with IMPORT_STYLE=address, two import threads and UPDATE_MODE=none because of local storage/compute limits. This is only a constrained development dataset; the product, domain model, and production deployment are intended for worldwide coverage. Re-import a larger or different extract when the development task requires OSM objects outside the current extract.
 
 A4.1 adds the first application integration through an authenticated `POST /api/v1/me/location/reverse` endpoint and a configured `NOMINATIM_BASE_URL`. Use http://127.0.0.1:8081 when the API runs on the host, or http://nominatim:8080 when the API runs in the same Compose network. Do not hardcode either value in application code.
 
@@ -95,7 +138,7 @@ When the API is deployed behind a trusted Cloudflare edge, it may use the `CF-IP
 
 The client point and radius are request-scoped discovery inputs only. Do not add a profile/event/read-model field or client-location table for them. Avoid logging precise coordinates or typed place queries. Show OpenStreetMap attribution. No public Nominatim dependency is used.
 
-The current development import contains Algeria only. Global launch coverage needs an explicit worldwide Nominatim data/deployment and update strategy; country detection only optimizes selection within available coverage.
+The current development import contains Algeria only because the local environment has limited storage and compute capacity. This does not make Barberaus an Algeria-only product: B2 data contracts and behavior must be worldwide and country-neutral. The development Nominatim database can be re-imported with a larger or different extract when needed. A production launch must provision and maintain Nominatim data with worldwide coverage suitable for expected usage; country hints only optimize search within whatever data is imported.
 
 #### Real barber profile suggestions
 
@@ -125,17 +168,14 @@ The current development import contains Algeria only. Global launch coverage nee
 - A first-time user enters onboarding once after verification. Skipping or closing the app exits the one-time flow; subsequent launches go directly to home and never resume onboarding. Completing onboarding also leads to home. Explicitly saved profile facts remain persisted.
 - Completion leads to the V1 client landing destination.
 
-## Later scope — after onboarding is complete
-
-These are future capabilities, not part of this onboarding-completion roadmap:
+## Later and deferred scope
 
 | Future workstream | Outcome | Boundary |
 |---|---|---|
-| Barber onboarding | Barber account/profile self-registration, verification, review and publication | Must populate the same canonical profile/location model created for manual records |
-| Shop management | Services, pricing, working hours, staff and multiple locations | Future barber/shop management system; desktop + mobile |
-| Booking | Availability, booking, cancellation, rescheduling and concurrency | Separate domain specification |
-| Engagement | Notifications, moderation, support and administration | Separate scope |
-| Client feed expansion | Rich content and social/discovery feed | Not required to close onboarding |
+| Payments, cancellations, reviews, business analytics | Future commercial, reputation, and management capabilities | Later than B5; separate decisions and specifications |
+| Community sharing | Barber portfolio posts, client-shared haircut photos, feeds, interactions, privacy/consent, and moderation | Deferred; see [Community and Sharing](../product/specs/community-sharing.md) |
+| Advanced shop operations | Expanded staff roles, inventory, payroll, and multi-resource scheduling | Separate scope after the agreed B2–B5 sequence |
+| Advanced discovery | Ranking, personalization, and additional search signals | Separate product decision |
 
 ## Progression and review rules
 
