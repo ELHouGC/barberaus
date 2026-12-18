@@ -6,6 +6,7 @@ CREATE TABLE shops (
     shop_id UUID PRIMARY KEY,
     owner_user_id UUID NOT NULL
         REFERENCES user_credentials(user_id) ON DELETE RESTRICT,
+    owner_membership_id UUID NOT NULL,
     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     description TEXT,
     logo_url TEXT,
@@ -72,6 +73,14 @@ CREATE UNIQUE INDEX idx_shop_memberships_one_active_per_user
 CREATE UNIQUE INDEX idx_shop_memberships_one_active_owner
     ON shop_memberships (shop_id)
     WHERE member_role = 'owner' AND membership_status = 'active';
+
+-- Deferred because shop and its initial owner-membership row are inserted
+-- together in one projection transaction.
+ALTER TABLE shops
+    ADD CONSTRAINT fk_shops_owner_membership
+    FOREIGN KEY (shop_id, owner_membership_id, owner_user_id)
+    REFERENCES shop_memberships (shop_id, membership_id, user_id)
+    DEFERRABLE INITIALLY DEFERRED;
 
 CREATE UNIQUE INDEX idx_shop_memberships_one_pending_per_user
     ON shop_memberships (shop_id, user_id)
