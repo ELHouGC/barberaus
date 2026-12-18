@@ -80,6 +80,7 @@ mod tests {
         },
         config::Config,
         cqrs::create_cqrs_framework,
+        domain::user::active_workspace::ActiveWorkspace,
         infrastructure::{
             argon2_password_hasher::Argon2PasswordHasher,
             email_sender::ConsoleEmailSender,
@@ -280,7 +281,7 @@ mod tests {
             AuthContext::new(Claims {
                 sub: uuid::Uuid::new_v4(),
                 jti: "test-jti".to_string(),
-                active_profile: "CLIENT".to_string(),
+                active_workspace: ActiveWorkspace::Client,
                 exp: 0,
             }),
             Ok(Json(UpdateStylePreferencesRequest {
@@ -302,7 +303,7 @@ mod tests {
             AuthContext::new(Claims {
                 sub: uuid::Uuid::new_v4(),
                 jti: "test-jti".to_string(),
-                active_profile: "CLIENT".to_string(),
+                active_workspace: ActiveWorkspace::Client,
                 exp: 0,
             }),
             Ok(Json(UpdateStylePreferencesRequest {

@@ -3,29 +3,29 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
-  isBarberProfileActive: boolean
+  hasBarberProfile: boolean
 }>()
 
 const { t } = useI18n()
 const noticeVisible = ref(false)
 
 const title = computed(() =>
-  props.isBarberProfileActive
+  props.hasBarberProfile
     ? t('client.barber.existingTitle')
     : t('client.barber.newTitle'),
 )
 const description = computed(() =>
-  props.isBarberProfileActive
+  props.hasBarberProfile
     ? t('client.barber.existingDescription')
     : t('client.barber.newDescription'),
 )
 const actionLabel = computed(() =>
-  props.isBarberProfileActive
+  props.hasBarberProfile
     ? t('client.barber.switchAction')
     : t('client.barber.becomeAction'),
 )
 const notice = computed(() =>
-  props.isBarberProfileActive
+  props.hasBarberProfile
     ? t('client.barber.existingNotice')
     : t('client.barber.newNotice'),
 )

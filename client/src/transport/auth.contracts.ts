@@ -1,13 +1,15 @@
 // src/transport/auth.contracts.ts
 
 /**
- * Mirrors the Rust `UserPayload`. No index signature on purpose: reading a
- * field the backend doesn't send must be a compile error, not `unknown`.
- * Extend both sides together when the payload is remodeled.
+ * Mirrors the Rust session response. Capability and active workspace are
+ * independent: an account may own a barber profile while using the client app.
  */
+export type ActiveWorkspace = 'CLIENT' | 'BARBER'
+
 export interface UserPayload {
   user_id: string;
-  is_barber_profile_active: boolean;
+  has_barber_profile: boolean;
+  active_workspace: ActiveWorkspace;
 }
 
 export interface LoginRequest {

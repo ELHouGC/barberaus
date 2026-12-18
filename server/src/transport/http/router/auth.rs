@@ -4,14 +4,14 @@ use crate::{
     state::AppState,
     transport::{
         http::handlers::auth_handlers::{
-            login, logout, refresh_token, resend_verification, signup, verify_email,
+            login, logout, refresh_token, resend_verification, signup, switch_workspace,
+            verify_email,
         },
         middlewares::auth::require_auth,
     },
 };
 
 pub fn create_router(app_state: AppState) -> Router {
-    // Unprotected Routes
     let public_routes = Router::new()
         .route("/auth/signup", post(signup))
         .route("/auth/login", post(login))
@@ -19,10 +19,9 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/auth/session/refresh", post(refresh_token))
         .route("/auth/resend-verification", post(resend_verification));
 
-    // Protected Routes (All routes inside get perimeter defense)
     let protected_routes = Router::new()
         .route("/auth/session/logout", post(logout))
-        // .route("/profile", get(get_profile))
+        .route("/auth/session/workspace", post(switch_workspace))
         .route_layer(middleware::from_fn_with_state(
             app_state.clone(),
             require_auth,

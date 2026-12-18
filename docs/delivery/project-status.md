@@ -1,11 +1,10 @@
 # Barberaus — Project Status
 
-**Snapshot date:** 2026-12-16  
-**Main baseline:** `85ab4c3100ca41606557a15cbd3efed1f2bfa345`  
-**Merged milestones:** [#17 — barber discovery and follows](https://github.com/ELHouGC/barberaus/pull/17), [#18 — client-first account and publication decision](https://github.com/ELHouGC/barberaus/pull/18)  
-**Open feature PR:** [#19 — initial Client Home and profile navigation](https://github.com/ELHouGC/barberaus/pull/19), draft, not merged  
-**Open design PR:** [#20 — Become a Barber, progressive completion and read-model design](https://github.com/ELHouGC/barberaus/pull/20), draft, documentation only  
-**Next mission:** Become a Barber — start with ownership and active-workspace separation, then shop/branch and mobile-coverage domain design.
+**Snapshot date:** 2026-12-18  
+**Main baseline:** `c8b9bec825e019cfca77cdbc167580a0b46636fd`  
+**Merged milestones:** [#17 — barber discovery and follows](https://github.com/ELHouGC/barberaus/pull/17), [#18 — client-first account and publication decision](https://github.com/ELHouGC/barberaus/pull/18), [#19 — Client Home](https://github.com/ELHouGC/barberaus/pull/19), [#20 — Become a Barber design](https://github.com/ELHouGC/barberaus/pull/20), [#21 — account/barber read-model split](https://github.com/ELHouGC/barberaus/pull/21)  
+**Open feature PR:** [#22 — capability and workspace-context separation](https://github.com/ELHouGC/barberaus/pull/22), draft, local verification pending  
+**Next mission:** Implement minimal owned barber-profile creation, then complete the integrated barber-onboarding E2E pass.
 
 This document distinguishes repository state, user-reported checks, and work still pending. A successful check on an earlier branch is not attributed to a later PR.
 
@@ -32,21 +31,21 @@ This document distinguishes repository state, user-reported checks, and work sti
 | Client avatar lifecycle | Implemented | Saved Cloudinary assets, replacement/removal semantics and crop metadata are integrated. The user confirmed gallery selection/save → Style DNA → Back → re-crop on Android. This is not the full cleanup-worker E2E matrix. |
 | Style DNA | Implemented | Database-backed haircut inspiration catalogue is connected; semantic tags are the durable preference. Production image licensing/ownership still needs review. |
 | Location resolution | Implemented | Nominatim reverse geocoding, manual search and Android native location-permission path are integrated. iOS device behavior remains unverified. |
-| Barber directory and discovery | Merged in PR #17 | `barber_profiles` is the public write-side source; a trigger projects into `user_views.barber_profile`. Discovery uses existing PostGIS locations/branch assignments and returns one barber using the nearest in-radius branch. Client search point remains transient. |
+| Barber directory and discovery | Merged in PR #17; refactored in PR #21 | `barber_profiles` is the normalized public source; discovery reads it directly and uses `account_views` only for followed-barber counts. Existing PostGIS branch selection remains unchanged. |
 | Follow/unfollow | Merged in PR #17 | Follow/unfollow events and authenticated routes are integrated; followed IDs are restored through the client profile view. |
 | Client onboarding completion | Merged in PR #17 | Final onboarding step routes into authenticated `clientfeed`. |
-| Client Home / Profile Overview / shell | Implemented on draft PR #19 | Adds Home / Discover / Profile navigation, a limited profile overview, and an honest empty community-feed state. It introduces no demo posts or fake persistence. PR #19 remains open and unmerged. |
+| Client Home / Profile Overview / shell | Merged in PR #19 | Adds Home / Discover / Profile navigation, a limited profile overview, and an honest empty community-feed state. No demo posts or fake persistence. |
 | Future social feed | Not implemented | Intended future sources are followed barbers' posts and publicly shared client photos. No feed API or publishing workflow exists. |
 | Client UX polish | Deferred | Current Client Home is a functional starting point, not professionally designed. Refinement is deferred until a design partner is available. |
-| Become a Barber | Not implemented | Existing barber directory foundation is reusable, but minimal self-onboarding, profile-completion progress, multiple shop memberships, shop-owned branches, mobile coverage and barber workspace are not implemented. PR #20 records the proposed design only. |
-| Account/barber read-model refactor | Proposed, not implemented | Current `user_views` mixes account/client projection data with barber-profile JSON keyed by `barber_id`. The proposed refactor makes `user_views` account-scoped and reads barber data from `barber_profiles` and normalized relationships. No code/schema changes yet. |
+| Become a Barber | Design merged in PR #20; B1 in progress on PR #22 | Ownership/session separation is the first backend slice. Explicit workspace switching, minimal profile creation, profile completion, shop/branch and mobile-coverage workflows are still pending. |
+| Account/barber read-model refactor | Implemented in PR #21 | `user_views` became account-scoped `account_views`; Rust projection is `AccountView`; barber data is read from normalized `barber_profiles`. `has_barber_profile` is not stored in the account projection. |
 | iOS | Unverified | Shared Vue client code exists; iOS build, permissions, navigation and device E2E remain separate verification tasks. |
 
 ## Verification evidence
 
-- The user supplied a successful discovery-baseline run with **86 server tests passing** and a successful client build with **148 modules transformed**. This output predates PR #19 and must not be attributed to PR #19.
-- The user reported that the discovery testing setup was behaving well. Exact PostGIS query outputs and the tested branch SHA were not recorded in this snapshot.
-- PR #19's GitHub description still lists client build, route smoke test, GPS/place confirmation, Android E2E and French review as pending.
+- After PR #21, the user reported **87 server tests passing** and a successful client build with **157 modules transformed**. These checks predate the B1 changes in PR #22.
+- PR #22 adds focused unit coverage for workspace serialization, JWT/Redis legacy-key decoding and account-projection handling of the legacy barber event. These tests have not yet been run locally.
+- The PR #22 database reset, full server test run, client build and auth E2E checks are pending. No GitHub Actions run is requested.
 - An unrelated Arcanex repository test/lint output was explicitly excluded from Barberaus status.
 
 ## Existing barber implementation and the barbershop gap
@@ -68,7 +67,7 @@ The confirmed onboarding model therefore needs to support:
 6. Mobile coverage selected by towns/communes; a customer's precise appointment destination remains separate.
 7. Exact map-based location confirmation for each new shop branch.
 
-The current direct `barber_location_assignments` model does not express these relationships and needs a deliberate migration/evolution plan. See [Become a Barber](../product/specs/barber-onboarding.md) for the product model and [Read-model boundaries](../architecture/read-models.md) for the targeted `user_views` refactor.
+The current direct `barber_location_assignments` model does not express these relationships and needs a deliberate migration/evolution plan. See [Become a Barber](../product/specs/barber-onboarding.md) for the product model and [Read-model boundaries](../architecture/read-models.md) for the implemented `account_views` / `AccountView` boundary.
 
 ## Map picker direction
 
@@ -76,17 +75,17 @@ Leaflet is the recommended first candidate for the 2D branch-location picker in 
 
 ## Read-model boundary finding
 
-The current `user_views` table is keyed by generic `view_id` and stores a Rust `UnifiedUserView` containing identity, client and barber sections. Account/client CQRS projections use `user_id`; the barber-profile SQL trigger uses `barber_id`. When those identifiers differ, they are separate rows, so this is not a true unified account view. The confirmed target is a targeted refactor, not a CQRS rewrite: rename `user_views` to `account_views`, key it by `user_id`, rename `UnifiedUserView` to `AccountView`, and read barber data from `barber_profiles` and normalized relations. The current development DB can be recreated; existing application/API behavior must remain compatible. See [Read-model boundaries](../architecture/read-models.md).
+PR #21 completed the targeted boundary refactor: account/client CQRS projections use `AccountView` in `account_views`, while public barber fields remain in normalized `barber_profiles` keyed by `barber_id`. Discovery and follow-target validation no longer rely on barber JSON stored in an account view.
 
-## Critical technical finding before onboarding
+The account view contains identity and client-profile data only. The legacy `BarberProfileEnabled` account event remains readable for event replay but is ignored by the account projection. Barber ownership is checked directly through `barber_profiles.user_id`.
 
-The current server uses `user_credentials.is_barber_profile_active` to select the JWT `active_profile` at login. That conflates capability (owning a barber profile) with the currently active workspace. B1 must separate these concepts before creating a barber profile.
+## B1 capability/workspace separation
+
+PR #22 implements B1 capability/workspace separation and the protected workspace-switch operation. Login and verification start in `CLIENT`; JWT/Redis metadata carry `active_workspace`; session responses derive `has_barber_profile` from `barber_profiles.user_id`; switching to `BARBER` checks ownership and atomically replaces session credentials. The PR remains draft. The user has chosen to defer the consolidated local/E2E verification pass until barber onboarding is integrated.
 
 ## Current PR state
 
-- PR #17: merged.
-- PR #18: merged.
-- PR #19: open, draft, unmerged. Initial client shell/home; local verification is not recorded here.
-- PR #20: open, draft, unmerged. Documentation-only Become a Barber design; no code/schema/API changes.
+- PRs #17–#21: merged.
+- PR #22: open, draft; capability/workspace separation and protected workspace switching; consolidated local/E2E verification deferred until barber onboarding.
 
 Do not merge a PR without explicit product-owner approval.

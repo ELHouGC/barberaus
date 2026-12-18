@@ -1,5 +1,6 @@
 // src/transport/auth.api.ts
 import type {
+  ActiveWorkspace,
   AuthResponse,
   LoginRequest,
   MessageResponse,
@@ -10,8 +11,6 @@ import type {
 } from './auth.contracts';
 import { api } from './http';
 
-// Pure HTTP: no store access. `api.*` never throws and returns ApiResponse<T>.
-// Session state is owned by the auth store.
 export const transportApi = {
   signup: (data: SignupRequest) => api.post<SignupResponse>('/auth/signup', data),
 
@@ -23,6 +22,9 @@ export const transportApi = {
   login: (credentials: LoginRequest) => api.post<AuthResponse>('/auth/login', credentials),
 
   refresh: () => api.post<AuthResponse>('/auth/session/refresh'),
+
+  switchWorkspace: (workspace: ActiveWorkspace) =>
+    api.post<AuthResponse>('/auth/session/workspace', { workspace }),
 
   logout: () => api.post<MessageResponse>('/auth/session/logout'),
 };

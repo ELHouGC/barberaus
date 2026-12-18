@@ -26,7 +26,7 @@
 The merged discovery implementation (PR #17) already provides:
 
 - `barber_profiles` with a stable `barber_id`, optional unique `user_id`, public profile fields, `specialties`, and `is_listed`.
-- A database trigger that projects public barber data into `user_views.barber_profile`, keyed by the stable `barber_id`.
+- The normalized `barber_profiles` table as the public barber-profile source, keyed by `barber_id`. PR #21 removed the mixed barber projection; discovery now reads barber data from this table.
 - Existing PostGIS `locations` and `barber_location_assignments` tables, including `is_primary`.
 - Discovery and follow operations that use the same `barber_id`.
 
@@ -38,11 +38,14 @@ However, the current directory model has **no first-class barbershop entity**:
 
 Do not treat `business_name` as a substitute for a barbershop entity, and do not duplicate shop addresses independently for every barber.
 
-The auth model also has an existing mismatch to address before onboarding:
+B1 has started resolving this mismatch:
 
-- `user_credentials.is_barber_profile_active` is returned as account state.
-- The auth session helper currently uses that boolean to choose the initial JWT `active_profile` (`BARBER` or `CLIENT`).
-- Separately, `UserAccountAggregate` has `has_barber_profile` and an `EnableBarberProfile` command/event, but no current onboarding workflow creates and owns a `barber_profiles` row.
+- `user_credentials.is_barber_profile_active` is retired after the discovery-profile migration's one-time local backfill.
+- Barber capability is resolved from `barber_profiles.user_id`; a manually provisioned profile with `user_id IS NULL` is not owned by a client account.
+- Signup verification and login open the `CLIENT` workspace by default. JWT and Redis refresh-session state carry `active_workspace` independently of capability.
+- Auth responses expose `has_barber_profile` from the canonical ownership query. The legacy `BarberProfileEnabled` event remains readable for event replay but is no longer projected as an account capability flag.
+
+The protected `POST /auth/session/workspace` operation is implemented in PR #22. It allows switching to `CLIENT` for any authenticated account, checks `barber_profiles.user_id` before switching to `BARBER`, verifies the refresh credential belongs to the current account/workspace, and atomically replaces the session while revoking the old access token. Barber workspace screens/navigation remain part of the later client slice.
 
 Account capability and active workspace are different concepts and must not be represented by the same boolean.
 
@@ -106,14 +109,18 @@ For V1, self-onboarding creates a new owned profile; it does **not** let a user 
 
 ### Source of truth
 
-The recommended source of truth for “this account owns a barber profile” is the existence of `barber_profiles.user_id = authenticated_user_id`.
+The source of truth for “this account owns a barber profile” is the existence of `barber_profiles.user_id = authenticated_user_id`.
 
-The legacy `is_barber_profile_active` flag and `UserAccountAggregate.has_barber_profile` projection must not become independent ownership records. During implementation, either derive compatibility response fields from the ownership association or maintain them through one explicit, tested consistency mechanism. Do not perform an uncoordinated SQL write plus a separate CQRS event and assume they are atomic.
+B1 has removed `user_credentials.is_barber_profile_active` after the discovery migration's one-time backfill. The legacy `BarberProfileEnabled` event remains readable for old event streams, but is not projected as an ownership flag and is not used for authorization. The account-scoped `AccountView` contains identity and client-profile state only.
+
+The auth response derives `has_barber_profile` from the canonical ownership query. The JWT and Redis refresh metadata carry `active_workspace` separately; successful login and verification default to `CLIENT`, and refresh preserves the stored workspace.
+
+Do not perform an uncoordinated SQL write plus a separate CQRS event and assume they are atomic.
 
 ### Active workspace
 
 - The user may have both client and barber capabilities.
-- `active_profile` in the session/JWT represents the workspace currently selected for that session; it is not proof of ownership.
+- `active_workspace` in the JWT and Redis refresh metadata represents the workspace currently selected for that session; it is not proof of ownership.
 - Recommended behavior: successful login defaults to `CLIENT`, including for users who also own a barber profile.
 - An explicit “Switch to Barber Profile” action must verify that the authenticated account owns a barber profile before issuing or changing the session context to `BARBER`.
 - Switching back to `CLIENT` must remain possible without changing either profile.
@@ -184,9 +191,9 @@ Prefer a server-side completion calculator that evaluates the normalized profile
 - `pending_sections`
 - `readiness` (profile-created, published, discoverable, and later bookable)
 
-The initial completion implementation should calculate the percentage from canonical profile and arrangement data. Do not store it in the account-scoped `user_views` payload or as a manually maintained field on `barber_profiles`. A dedicated barber-profile projection may cache it later only if measured query cost justifies that additional read model. Readiness must be calculated independently from score.
+The initial completion implementation should calculate the percentage from canonical profile and arrangement data. Do not store it in the account-scoped `account_views` payload or as a manually maintained field on `barber_profiles`. A dedicated barber-profile projection may cache it later only if measured query cost justifies that additional read model. Readiness must be calculated independently from score.
 
-The current `user_views` projection mixes account/client data with barber-profile data keyed by a different identifier. Before adding shops, branches and mobile coverage, refactor the mixed projection as documented in [Read-model boundaries](../../architecture/read-models.md): rename `user_views` to `account_views`, rename `UnifiedUserView` to `AccountView`, key account views by `user_id`, and query barber profiles by `barber_id`. The current development database can be reset, but existing application behavior and API contracts must remain compatible.
+PR #21 completed this boundary refactor: `AccountView` is stored in `account_views` and contains identity/client-profile data keyed by the authenticated `user_id`; public barber fields are queried from normalized `barber_profiles` by `barber_id`. Keep this separation when adding shops, branches and mobile coverage. The current development database can be reset, but existing application behavior and API contracts must remain compatible.
 
 Do not finalize numeric weights until the actual V1 fields and screens are agreed. Use transparent category weights rather than awarding many points for trivial fields. The API should return section-level completion so the client can explain the score rather than show a mysterious number.
 
@@ -264,11 +271,22 @@ The exact routes, tables and persistence adapters must be finalized against exis
 
 ### B1 — Capability, ownership, and session context
 
-- Define the canonical “has barber profile” query from `barber_profiles.user_id`.
-- Separate that capability from session `active_profile`.
-- Ensure login starts in the client workspace.
-- Add an explicit, ownership-checked workspace-switch operation.
-- Preserve compatibility with the current client auth payload while migrating the legacy boolean safely.
+**First slice implemented on PR #22; local verification pending:**
+
+- Resolve the canonical capability from `barber_profiles.user_id` and expose `has_barber_profile` in the auth/session response.
+- Keep capability separate from the typed `active_workspace` session value.
+- Default login and email-verification sessions to `CLIENT`.
+- Retire `user_credentials.is_barber_profile_active` after its one-time discovery-profile backfill.
+- Preserve the selected workspace during refresh rotation and re-resolve capability from normalized ownership.
+
+**Workspace switching implemented on PR #22; full local/E2E verification is intentionally deferred until the barber onboarding path is available:**
+
+- `POST /auth/session/workspace` accepts `CLIENT` or `BARBER`.
+- `AuthContext` supplies the account ID and current workspace; no owner ID is accepted from the client.
+- Switching to `BARBER` requires the canonical ownership query; switching to `CLIENT` is always allowed.
+- The refresh credential must match the authenticated account and current workspace.
+- A Redis Lua operation atomically consumes the old refresh credential, stores the new workspace session and blacklists the old access token.
+- The client auth transport/store can request the switch and replace its in-memory session from the response.
 
 ### B2 — Barbershop, membership, branch, mobile coverage and completion rules
 

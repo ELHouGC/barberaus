@@ -15,7 +15,7 @@ The account-view table will represent one authenticated account, keyed by `user_
 
 The schema/migration may be rewritten for the current development database because the product owner has confirmed that no important database data needs to be preserved. The implementation must still preserve the behavior and API contracts of existing working functionality. This is permission to reset/recreate the current development schema, not permission to discard production or customer data in any future environment.
 
-## 2. Current implementation (verified from source)
+## 2. Previous implementation (before PR #21) (verified from source)
 
 ### Physical table
 
@@ -26,7 +26,7 @@ The current `20260925213950_user_view.sql` creates:
 - `payload JSONB`
 - `last_updated TIMESTAMPTZ`
 
-The Rust `UnifiedUserView` currently contains:
+The former Rust `UnifiedUserView` contained:
 
 - `user_id`
 - `identity`
@@ -34,19 +34,19 @@ The Rust `UnifiedUserView` currently contains:
 - `barber_profile`
 - `updated_at`
 
-Both `UserAccountAggregate` and `ClientProfileAggregate` project the same Rust view type into the same physical table.
+Both `UserAccountAggregate` and `ClientProfileAggregate` projected the same Rust view type into the same physical table.
 
-### Current key mismatch
+### Former key mismatch
 
 Account and client projections use the authenticated `user_id` as their aggregate/view key.
 
-The barber-profile database trigger in `20261213000001_barber_discovery_profiles.sql` writes to `user_views` using `barber_id::text` as `view_id`.
+The former barber-profile database trigger in `20261213000001_barber_discovery_profiles.sql` writes to `user_views` using `barber_id::text` as `view_id`.
 
 For legacy provisioned profiles where `barber_id = user_id`, the records can appear unified. For self-created profiles, `barber_id` is deliberately a separate identifier, so the account projection and barber-profile projection become separate physical rows. The current table therefore does not reliably represent one account.
 
 ### Consumers that must be refactored
 
-The following existing implementation depends on the mixed projection:
+Before PR #21, the following implementation depended on the mixed projection:
 
 - `create_cqrs_framework()` creates account/client view repositories against `user_views`.
 - `UnifiedUserView` has a barber section.
@@ -54,11 +54,11 @@ The following existing implementation depends on the mixed projection:
 - `ClientProfileApp::follow_barber()` loads a barber ID through the account/client view repository and validates its barber section.
 - The SQL trigger copies `barber_profiles` into the JSONB table.
 
-All these paths must be updated together. Renaming only the SQL table would break existing code.
+PR #21 moved these paths together. Renaming only the SQL table would have broken the application.
 
-## 3. Target account-view schema
+## 3. Implemented account-view schema
 
-The target physical table is:
+The implemented physical table is:
 
 ~~~sql
 CREATE TABLE account_views (
@@ -71,11 +71,11 @@ CREATE TABLE account_views (
 
 **Important adapter constraint:** the pinned `postgres-es 0.5.0` `PostgresViewRepository` implementation hardcodes the `view_id` column in its INSERT, UPDATE and SELECT statements. We therefore keep the standard `view_id` column and store the authenticated `user_id` as UUID text in it. The logical identity of an account view is the account's `user_id`; the physical column remains `view_id` to stay compatible with the existing CQRS adapter. Changing the column to a UUID `user_id` primary key would require replacing/customizing that adapter, which adds no value for this refactor.
 
-The migration should document this convention. It must not add barber IDs as separate view IDs.
+The migration documents this convention. It must not add barber IDs as separate view IDs.
 
 Keep the useful JSONB indexes, renamed consistently (for example, `idx_account_views_identity_email`, `idx_account_views_identity_verified`, `idx_account_views_client_city`, `idx_account_views_client_styles`, and `idx_account_views_client_followed_barbers`). Remove the old barber-section indexes because barber data no longer lives here.
 
-The `payload` should conceptually contain:
+The account-view `payload` contains this shape:
 
 ~~~json
 {
@@ -85,8 +85,7 @@ The `payload` should conceptually contain:
     "full_name": "...",
     "date_of_birth": null,
     "gender": null,
-    "is_email_verified": true,
-    "has_barber_profile": false
+    "is_email_verified": true
   },
   "client_profile": {
     "is_initialized": true,
@@ -101,13 +100,13 @@ The `payload` should conceptually contain:
 }
 ~~~
 
-The `has_barber_profile` field is retained temporarily as a legacy projection/API compatibility summary. It is not an authorization source of truth; ownership is checked against `barber_profiles.user_id`. Remove the field from the account projection after all current consumers are migrated. Exact API response DTOs can retain a computed field during that transition.
+Barber capability is not stored in the account projection. The session/auth API may expose a computed `has_barber_profile` field resolved from `barber_profiles.user_id`; it is not copied into `AccountView`.
 
 ### Rust type and repository names
 
 - Rename `UnifiedUserView` to `AccountView`.
 - Remove `BarberProfileViewSection` from this projection type.
-- Keep `IdentityViewSection` and `ClientProfileViewSection`. Retain the legacy `has_barber_profile` event-derived summary only during the compatibility transition; do not trust it for authorization.
+- Keep `IdentityViewSection` and `ClientProfileViewSection`. Do not store barber capability in this projection; resolve it from the canonical `barber_profiles.user_id` ownership association.
 - Keep the standard `view_id` property/column because of the pinned adapter contract. Its value is always `user_id.to_string()`.
 - Name the two typed repository aliases by their aggregate responsibility (for example, `ClientProfileViewRepository` and `UserAccountViewRepository`) while both point to the same `account_views` table.
 - Both `UserAccountAggregate` and `ClientProfileAggregate` may continue projecting to this same account view because both aggregate IDs are the same authenticated `user_id`.
@@ -131,7 +130,7 @@ Do not add a second barber JSONB view pre-emptively. Start with barber-scoped SQ
 
 ### Discovery query
 
-Refactor `PgBarberDiscoveryRepository` to read:
+`PgBarberDiscoveryRepository` reads:
 
 - public barber identity, listing state, image, specialties, rating and availability from `barber_profiles`;
 - the nearest matching location from existing PostGIS `locations` joined through the current `barber_location_assignments` until that relationship is migrated to shop branches;
@@ -141,11 +140,11 @@ The client search point remains transient. Keep the existing radius, distance, n
 
 ### Follow/unfollow compatibility
 
-Keep `BarberFollowed` and `BarberUnfollowed` on the existing client-profile aggregate. The followed IDs remain in `account_views.payload.client_profile.followed_barber_ids`.
+`BarberFollowed` and `BarberUnfollowed` remain on the existing client-profile aggregate. The followed IDs remain in `account_views.payload.client_profile.followed_barber_ids`.
 
-Replace the current target-validation step in `ClientProfileApp::follow_barber()` with a dedicated barber-profile repository query by `barber_id`. Preserve the currently intended validation semantics (profile exists/initialized, self-follow rejection, duplicate-follow rejection) and error mapping. Do not load a barber ID as if it were an account-view key.
+`ClientProfileApp::follow_barber()` validates its target through the dedicated barber-profile repository by `barber_id`. Preserve the currently intended validation semantics (profile exists/initialized, self-follow rejection, duplicate-follow rejection) and error mapping. Do not load a barber ID as if it were an account-view key.
 
-## 5. Capability and active workspace compatibility
+## 5. Capability and active workspace
 
 A barber profile is owned when:
 
@@ -157,18 +156,18 @@ EXISTS (
 )
 ~~~
 
-This ownership association is the authorization source of truth. The account JSONB view must not be used to prove ownership.
+This normalized ownership association is the source of truth. The account JSONB view and the legacy account-aggregate capability flag are not authorization sources.
 
-The current `IdentityViewSection.has_barber_profile` and `UserAccountAggregate.BarberProfileEnabled` are legacy barber-capability representations. During the refactor:
+- IdentityViewSection.has_barber_profile has been removed from AccountView.
+- The legacy BarberProfileEnabled event remains deserializable and replayable, but the account projection intentionally ignores it. It does not prove current ownership.
+- The auth response includes user.has_barber_profile, computed from barber_profiles.user_id at the application/auth boundary.
+- The legacy user_credentials.is_barber_profile_active column is dropped after the discovery migration's one-time backfill. Runtime authentication no longer reads or writes it.
+- The JWT and Redis refresh metadata use active_workspace (CLIENT or BARBER) to represent the selected session workspace. Old active_profile keys are accepted as aliases while decoding existing tokens/refresh records.
+- Signup verification and login always begin in the CLIENT workspace, even when the account already owns a barber profile.
+- Refresh rotation preserves the selected workspace and re-resolves capability from the canonical ownership query for the response.
+- The protected workspace-switch operation is implemented in PR #22. It derives the account from `AuthContext`, allows `CLIENT`, checks canonical barber ownership before `BARBER`, binds the refresh credential to the current account/workspace and atomically replaces the session credential while revoking the old access token.
 
-- Do not use the legacy boolean as the authorization authority.
-- Preserve the legacy barber event until its remaining compatibility consumers are explicitly retired.
-- Preserve any existing API response field required by the client, but compute its value from the canonical ownership query at the application/auth boundary rather than relying on an independently updated JSON projection.
-- Remove the duplicate field from `AccountView` once no projection/API consumer needs it.
-- Keep session `active_profile` as the selected Client/Barber workspace, separate from whether the account owns a barber profile.
-- Preserve login, refresh rotation, logout, client navigation and explicit workspace-switch behavior. The target login default remains Client.
-
-This provides compatibility at the behavior/API boundary without preserving the incorrect mixed projection model.
+This keeps capability and session context independent without adding a second ownership record.
 
 ### Client capability is implicit
 
@@ -193,20 +192,18 @@ Do not add these to `account_views`:
 
 These remain normalized domain records with dedicated query paths. A shop-specific read model should only be introduced if a shop aggregate and its query needs justify one.
 
-## 7. Migration and reset strategy
+## 7. Applied migration and reset strategy
 
-The product owner has confirmed there is no important development data to preserve. For the current development database, prefer a clean, deterministic schema rather than maintaining compatibility with the flawed `user_views` layout.
+The account-view boundary was implemented in PR #21 and the local development database was reset by the user. The implementation:
 
-1. Rename the migration file to `20260925213950_account_views.sql` and update its SQL to create `account_views` with the adapter-required `view_id VARCHAR(255)` primary key, populated with the account `user_id` as UUID text.
-2. Update the migration's JSONB indexes to target the renamed table and new account-view key.
-3. Remove barber-profile projection trigger/function creation from `20261213000001_barber_discovery_profiles.sql`; `barber_profiles` remains the normalized write-side source.
-4. Update every Rust view-repository table name, type alias, projection type and SQL query to `AccountView` / `account_views`.
-5. Refactor barber discovery and follow validation as described above.
-6. Recreate the current development database and apply the complete migration sequence from an empty database. Do not attempt to preserve test/demo rows in the old `user_views` table.
-7. Do not apply this destructive reset approach to any shared, staging or production database containing valuable data. Such an environment requires a separate data-preserving migration plan.
+1. Renamed the physical account projection table to `account_views` while retaining the adapter-required `view_id VARCHAR(255)` primary key; the value is the authenticated `user_id` as UUID text.
+2. Renamed JSONB indexes to account-view names and removed indexes for the former barber section.
+3. Removed barber-profile projection trigger/function creation; `barber_profiles` remains the normalized public source.
+4. Updated Rust view repositories and projection types to `AccountView` / `account_views`.
+5. Updated discovery and follow-target validation to read canonical barber profiles by `barber_id`.
+6. Recreated the disposable local development database and applied migrations from empty.
 
-There is currently no migration runner in the inspected server setup; migration application is documented as manual and ordered. Update local setup instructions so developers know the renamed migration requires recreating the development schema.
-
+Migration application remains a manually ordered developer operation in this repository; the server does not have an automatic migration runner. Never use the disposable-database reset approach on a shared, staging or production database containing valuable data.
 ## 8. Compatibility and regression acceptance criteria
 
 The internal Rust type, SQL table and repository names may change. Existing user-visible behavior and stable API contracts must not regress.

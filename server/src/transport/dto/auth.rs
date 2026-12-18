@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::{
     application::error::{AppError, Violation},
-    domain::user::account_aggregate::Gender,
+    domain::user::{account_aggregate::Gender, active_workspace::ActiveWorkspace},
 };
 
 #[derive(Debug, Deserialize)]
@@ -17,14 +17,13 @@ pub struct SignupRequest {
 }
 
 impl SignupRequest {
-    /// Validates basic constraints, accumulating or returning structural violations.
     pub fn validate(&self) -> Result<(), AppError> {
         let mut errors = Vec::new();
 
         if self.full_name.trim().is_empty() {
             errors.push(Violation {
                 pointer: "/full_name".to_string(),
-                key: "validation.required", // aligns with your i18n pattern
+                key: "validation.required",
             });
         }
 
@@ -35,7 +34,6 @@ impl SignupRequest {
                 key: "validation.date_of_birth_in_future",
             });
         } else {
-            // Calculate age only if date of birth is validly in the past
             let age = now.years_since(self.date_of_birth).unwrap_or(0);
             if age < 13 {
                 errors.push(Violation {
@@ -76,12 +74,17 @@ pub struct LoginRequest {
     pub password: String,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Deserialize)]
+pub struct SwitchWorkspaceRequest {
+    pub workspace: ActiveWorkspace,
+}
+
 pub struct Session {
     pub access_token: String,
     pub refresh_token: String,
     pub token_type: String,
-    pub user: UserPayload,
+    pub user_id: Uuid,
+    pub active_workspace: ActiveWorkspace,
 }
 
 #[derive(Serialize)]
@@ -94,7 +97,8 @@ pub struct AuthResponse {
 #[derive(Serialize)]
 pub struct UserPayload {
     pub user_id: Uuid,
-    pub is_barber_profile_active: bool,
+    pub has_barber_profile: bool,
+    pub active_workspace: ActiveWorkspace,
 }
 
 #[derive(Serialize)]
