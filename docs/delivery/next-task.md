@@ -55,7 +55,30 @@ The B2 design must support:
 - A mobile-only barber with no shop affiliation.
 - Customer destination addresses remaining separate from public work arrangements.
 
-### B2 decisions to resolve from evidence
+### B2 source audit — current implementation facts
+
+The initial source inspection confirms these boundaries:
+
+- `barber_profiles` is the canonical public profile, keyed by `barber_id`; nullable unique `user_id` represents ownership. `business_name` is only an optional string, not a shop.
+- `locations` stores a PostGIS `GEOGRAPHY(POINT, 4326)` and has a GiST spatial index. Its current `name` and `address` fields are nullable.
+- `barber_location_assignments` currently relates `barber_id` directly to `location_id`, has `is_primary`, a composite primary key, and a partial unique index allowing one primary location per barber. Its current FK targets `barber_profiles(barber_id)`.
+- `PgBarberDiscoveryRepository` searches through that direct assignment, uses `ST_DWithin` and `ST_Distance`, and returns the nearest matching physical location per published barber. A B2 migration must account for this read path and preserve intended discovery behavior.
+- The inspected migration set contains no first-class shop, shop membership, shop branch, barber-to-branch assignment, or administrative-area/mobile-coverage table.
+- Nominatim is a separate resolver for reverse lookup and text search. The current adapter maps locality/district/region labels and coordinates, but does not expose stable administrative-area identifiers or commune boundary geometry. It is not, by itself, the mobile coverage catalogue.
+- `AuthContext` exposes the authenticated `user_id` and `active_workspace`. `require_auth` validates the token and blacklist, but does not itself authorize shop membership or require the BARBER workspace. Existing owned-profile operations derive ownership from `AuthContext`; B2 needs explicit resource-level authorization.
+- Generic access error variants exist, but no shop/tenant/role policy or reusable membership authorization implementation is present in the inspected source.
+
+### B2 design implications
+
+1. A branch should own/reference one canonical PostGIS location; several barbers working at the same branch should share that branch/location rather than duplicate physical points.
+2. Barber-to-branch assignment must be constrained by an active membership in the branch's owning shop.
+3. Shop membership authorization needs a lifecycle and permissions model; it cannot be inferred from the current `active_workspace` alone.
+4. Mobile coverage needs a supported administrative-area catalogue with stable IDs. If nearby discovery must match a transient client coordinate against mobile coverage, the design also needs a reliable way to resolve that coordinate to an area or query canonical area geometry. Labels from Nominatim are insufficient.
+5. The current discovery query must be revised to include shop-branch paths and the separately defined mobile-coverage path, while avoiding duplicate barber results.
+
+This is a source audit, not an approved schema. Exact table names, role names, join flow, administrative dataset, and migration/backfill strategy remain open until product/technical decisions are made.
+
+## B2 decisions to resolve from evidence
 
 - How membership to an existing shop is requested and authorized.
 - Which shop roles can create/edit branches and manage assignments.
