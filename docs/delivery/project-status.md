@@ -4,7 +4,7 @@
 **Main baseline:** `c8b9bec825e019cfca77cdbc167580a0b46636fd`  
 **Merged milestones:** [#17 — barber discovery and follows](https://github.com/ELHouGC/barberaus/pull/17), [#18 — client-first account and publication decision](https://github.com/ELHouGC/barberaus/pull/18), [#19 — Client Home](https://github.com/ELHouGC/barberaus/pull/19), [#20 — Become a Barber design](https://github.com/ELHouGC/barberaus/pull/20), [#21 — account/barber read-model split](https://github.com/ELHouGC/barberaus/pull/21)  
 **Open feature PR:** [#22 — capability and workspace-context separation](https://github.com/ELHouGC/barberaus/pull/22), draft, local verification pending  
-**Next mission:** Complete B1 with an ownership-checked workspace-switch operation, then implement minimal barber-profile creation.
+**Next mission:** Implement minimal owned barber-profile creation, then complete the integrated barber-onboarding E2E pass.
 
 This document distinguishes repository state, user-reported checks, and work still pending. A successful check on an earlier branch is not attributed to a later PR.
 
@@ -81,11 +81,11 @@ The account view contains identity and client-profile data only. The legacy `Bar
 
 ## B1 capability/workspace separation
 
-PR #22 implements the first backend slice: `user_credentials.is_barber_profile_active` is retired after the discovery migration's one-time backfill; login and verification start in `CLIENT`; JWT and Redis metadata carry `active_workspace`; session responses derive `has_barber_profile` from `barber_profiles.user_id`. Explicit workspace switching is not included yet. The PR is draft and local verification is pending.
+PR #22 implements B1 capability/workspace separation and the protected workspace-switch operation. Login and verification start in `CLIENT`; JWT/Redis metadata carry `active_workspace`; session responses derive `has_barber_profile` from `barber_profiles.user_id`; switching to `BARBER` checks ownership and atomically replaces session credentials. The PR remains draft. The user has chosen to defer the consolidated local/E2E verification pass until barber onboarding is integrated.
 
 ## Current PR state
 
 - PRs #17–#21: merged.
-- PR #22: open, draft; capability/workspace separation; local verification pending.
+- PR #22: open, draft; capability/workspace separation and protected workspace switching; consolidated local/E2E verification deferred until barber onboarding.
 
 Do not merge a PR without explicit product-owner approval.

@@ -35,7 +35,7 @@ Login and verification always default to `CLIENT`, including for accounts that a
 - `user.has_barber_profile`: freshly resolved from `barber_profiles.user_id`.
 - `user.active_workspace`: the workspace represented by the session.
 
-Explicit workspace switching is not implemented in this slice. The next operation must check canonical ownership before issuing a `BARBER` workspace session; switching to `CLIENT` must remain available.
+The protected `POST /auth/session/workspace` operation accepts `CLIENT` or `BARBER`. Switching to `CLIENT` is allowed for any authenticated account; switching to `BARBER` requires canonical ownership through `barber_profiles.user_id`. The endpoint verifies that the refresh credential belongs to the same account and current workspace as the access token, then atomically replaces the refresh credential and blacklists the old access token before returning the new session.
 
 ## Token and refresh compatibility
 
@@ -70,7 +70,7 @@ In `server/src/transport/http/auth_cookies.rs`, cookie creation uses SameSite=St
 
 ## Open decisions
 
-- Explicit workspace-switch endpoint and client UX.
+- Barber workspace navigation/screens and the final product UX for the switch action.
 - Exact token/access lifetime and refresh-session policy.
 - Multi-device session policy.
 - Account recovery and credential revocation across all devices.

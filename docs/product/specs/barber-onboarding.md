@@ -45,7 +45,7 @@ B1 has started resolving this mismatch:
 - Signup verification and login open the `CLIENT` workspace by default. JWT and Redis refresh-session state carry `active_workspace` independently of capability.
 - Auth responses expose `has_barber_profile` from the canonical ownership query. The legacy `BarberProfileEnabled` event remains readable for event replay but is no longer projected as an account capability flag.
 
-Explicit workspace switching is not implemented in this slice. The server must verify ownership before issuing a `BARBER` workspace session.
+The protected `POST /auth/session/workspace` operation is implemented in PR #22. It allows switching to `CLIENT` for any authenticated account, checks `barber_profiles.user_id` before switching to `BARBER`, verifies the refresh credential belongs to the current account/workspace, and atomically replaces the session while revoking the old access token. Barber workspace screens/navigation remain part of the later client slice.
 
 Account capability and active workspace are different concepts and must not be represented by the same boolean.
 
@@ -279,7 +279,14 @@ The exact routes, tables and persistence adapters must be finalized against exis
 - Retire `user_credentials.is_barber_profile_active` after its one-time discovery-profile backfill.
 - Preserve the selected workspace during refresh rotation and re-resolve capability from normalized ownership.
 
-**Next B1 slice:** add the protected, ownership-checked workspace-switch operation. Switching to `CLIENT` is always allowed for an authenticated account; switching to `BARBER` requires an owned barber profile.
+**Workspace switching implemented on PR #22; full local/E2E verification is intentionally deferred until the barber onboarding path is available:**
+
+- `POST /auth/session/workspace` accepts `CLIENT` or `BARBER`.
+- `AuthContext` supplies the account ID and current workspace; no owner ID is accepted from the client.
+- Switching to `BARBER` requires the canonical ownership query; switching to `CLIENT` is always allowed.
+- The refresh credential must match the authenticated account and current workspace.
+- A Redis Lua operation atomically consumes the old refresh credential, stores the new workspace session and blacklists the old access token.
+- The client auth transport/store can request the switch and replace its in-memory session from the response.
 
 ### B2 — Barbershop, membership, branch, mobile coverage and completion rules
 

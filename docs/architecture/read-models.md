@@ -165,7 +165,7 @@ This normalized ownership association is the source of truth. The account JSONB 
 - The JWT and Redis refresh metadata use active_workspace (CLIENT or BARBER) to represent the selected session workspace. Old active_profile keys are accepted as aliases while decoding existing tokens/refresh records.
 - Signup verification and login always begin in the CLIENT workspace, even when the account already owns a barber profile.
 - Refresh rotation preserves the selected workspace and re-resolves capability from the canonical ownership query for the response.
-- Explicit workspace switching is the next B1 slice: the server must verify ownership before creating a BARBER workspace session. Switching to CLIENT must remain available.
+- The protected workspace-switch operation is implemented in PR #22. It derives the account from `AuthContext`, allows `CLIENT`, checks canonical barber ownership before `BARBER`, binds the refresh credential to the current account/workspace and atomically replaces the session credential while revoking the old access token.
 
 This keeps capability and session context independent without adding a second ownership record.
 

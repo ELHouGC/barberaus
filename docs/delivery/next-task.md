@@ -56,19 +56,39 @@ Then exercise signup → email verification → login and refresh. Confirm:
 
 The new migration requires an empty local migration run because the previous boolean column is dropped. Do not apply this reset strategy to shared or production databases.
 
-## Next implementation slice — explicit workspace switching
+## Next implementation slice — minimal barber-profile creation
 
-After PR #22 passes local verification, implement the protected workspace-switch operation:
+The capability and active-workspace backend contract, including protected workspace switching, is now implemented in PR #22. The product owner has asked to move quickly and consolidate local/E2E verification after the barber onboarding flow is integrated. Do not pause for a standalone full E2E pass at this point; still keep code changes narrow and add focused tests alongside the next implementation.
 
-- Accept only the supported workspaces (`CLIENT` and `BARBER`).
-- Derive the account ID from `AuthContext`; never accept an owner ID from the client.
-- Allow switching to `CLIENT` for any authenticated account.
-- Before switching to `BARBER`, query `barber_profiles.user_id` and reject accounts without an owned profile.
-- Issue a session/JWT with the new `active_workspace` and make refresh rotation preserve the new selection.
-- Define and test what happens to the old access token and refresh credential during a switch; do not leave two active workspace sessions unintentionally.
-- Test no-profile rejection, owner success, switch-back to client, refresh persistence, and old-session behavior.
+Implement the first owned barber-profile creation operation:
 
-Do not combine this next slice with barber profile creation, shop membership, branches, mobile coverage or UI onboarding. Those follow separately after the switching contract is verified.
+- Add a dedicated barber profile repository port and PostgreSQL implementation; use the normalized `barber_profiles` table.
+- Derive owner `user_id` exclusively from `AuthContext`; the request must not accept `user_id` or `barber_id`.
+- Generate a new `barber_id` on the server.
+- Require a nonblank public display name and at least one specialty from the existing canonical catalogue.
+- Create the row as listed only after explicit submission; keep rating and availability NULL.
+- Keep profile creation and capability resolution on the normalized `barber_profiles.user_id` ownership relation. Do not emit/use `BarberProfileEnabled` as a second ownership source.
+- Enforce the existing unique ownership constraint and return a conflict when the account already owns a barber profile.
+- Do not create shop, branch, mobile coverage, services or schedule records in this operation.
+- Add focused repository/application/HTTP tests for missing ownership, duplicate creation, invalid specialties, generated separate `barber_id`, publication and account ownership.
+
+After the minimal create API works, implement only the initial short Vue flow (intro, public identity, specialties, review/create) and a basic Barber workspace entry. Defer shop/mobile progressive completion until its domain model is ready.
+
+### Consolidated verification checkpoint
+
+Once initial barber onboarding is integrated, run the complete local check in one pass:
+
+```powershell
+git switch feat/barber-workspace-context
+git pull --ff-only
+cd server
+sqlx database reset
+cargo test
+cd ..\client
+npm run build
+```
+
+Then perform full Android E2E across signup/verification/client initialization, owned barber-profile creation, capability response, switch Client → Barber → Client, process restart/refresh in each workspace, unowned-directory profile rejection, and existing client discovery/profile behavior. The database reset is for the disposable local development DB only.
 
 ## Later mission boundaries
 
