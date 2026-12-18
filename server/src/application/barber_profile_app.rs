@@ -91,7 +91,7 @@ impl BarberProfileApp {
                 let violations = specialty_keys
                     .iter()
                     .enumerate()
-                    .filter(|(_, key)| invalid.contains(key))
+                    .filter(|(_, key)| invalid.iter().any(|invalid_key| invalid_key == *key))
                     .map(|(index, _)| Violation {
                         pointer: format!("/specialties/{index}"),
                         key: "validation.unsupported_specialty",
