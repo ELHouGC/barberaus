@@ -396,6 +396,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn shop_creation_rejects_non_finite_and_out_of_range_coordinates() {
+        for (latitude, longitude) in [
+            (f64::NAN, 0.0),
+            (91.0, 0.0),
+            (0.0, 181.0),
+        ] {
+            let shop_id = Uuid::new_v4();
+            let owner_id = Uuid::new_v4();
+            let store = MemStore::<ShopAggregate>::default();
+            let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+
+            let mut invalid_branch = branch("Central", true);
+            invalid_branch.latitude = latitude;
+            invalid_branch.longitude = longitude;
+
+            let result = cqrs.execute(
+                &shop_id.to_string(),
+                ShopCommand::CreateShop {
+                    shop_id,
+                    owner_user_id: owner_id,
+                    owner_membership_id: Uuid::new_v4(),
+                    name: "Northside Studio".to_string(),
+                    description: None,
+                    first_branch: invalid_branch,
+                },
+            ).await;
+
+            assert!(result.is_err());
+            assert!(store.load_events(&shop_id.to_string()).await.unwrap().is_empty());
+        }
+    }
+
+    #[tokio::test]
     async fn only_the_owner_can_add_or_deactivate_a_branch() {
         let shop_id = Uuid::new_v4();
         let owner_id = Uuid::new_v4();
