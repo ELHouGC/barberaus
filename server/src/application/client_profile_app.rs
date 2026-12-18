@@ -190,7 +190,7 @@ mod profile_read_tests {
     use crate::{
         application::error::AppError,
         domain::errors::ClientDomainError,
-        domain::views::unified_user_view::ClientProfileViewSection,
+        domain::views::account_view::ClientProfileViewSection,
     };
 
     #[test]
