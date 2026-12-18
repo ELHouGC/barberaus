@@ -2,7 +2,7 @@
 use crate::domain::errors::ClientDomainError;
 use crate::{
     application::error::*,
-    domain::errors::{BarberDomainError, UserDomainError},
+    domain::errors::{BarberDomainError, ShopDomainError, UserDomainError},
 };
 use axum::{
     Json,
@@ -72,7 +72,7 @@ fn classify(err: &AppError) -> Spec {
         AppError::Validation(_) => spec(S::UNPROCESSABLE_ENTITY, "INVALID_INPUT", "Invalid input"),
         AppError::ClientProfile(d) => client_profile(d),
         AppError::BarberProfile(d) => barber_profile(d),
-
+        AppError::Shop(d) => shop(d),
         AppError::User(d) => user(d),
         AppError::NotFound(Resource::Location) => {
             spec(S::NOT_FOUND, "LOCATION_NOT_FOUND", "Location not found")
@@ -177,6 +177,43 @@ fn barber_profile(e: &BarberDomainError) -> Spec {
             "Invalid avatar URL",
         ),
         InvalidState => spec(S::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Internal error"),
+    }
+}
+
+
+fn shop(e: &ShopDomainError) -> Spec {
+    use ShopDomainError::*;
+    match e {
+        ShopAlreadyExists => spec(S::CONFLICT, "SHOP_ALREADY_EXISTS", "Shop already exists"),
+        ShopNotFound => spec(S::NOT_FOUND, "SHOP_NOT_FOUND", "Shop not found"),
+        InvalidShopName => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "INVALID_SHOP_NAME",
+            "Shop name is required",
+        ),
+        InvalidBranchName => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "INVALID_BRANCH_NAME",
+            "Branch name is required",
+        ),
+        LocationNotConfirmed => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "LOCATION_NOT_CONFIRMED",
+            "Branch location must be confirmed",
+        ),
+        InvalidCoordinates => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "INVALID_COORDINATES",
+            "Branch coordinates are invalid",
+        ),
+        Forbidden => spec(S::FORBIDDEN, "FORBIDDEN", "Action not allowed"),
+        BranchNameAlreadyExists => spec(
+            S::CONFLICT,
+            "BRANCH_NAME_ALREADY_EXISTS",
+            "A branch with this name already exists",
+        ),
+        BranchNotFound => spec(S::NOT_FOUND, "BRANCH_NOT_FOUND", "Branch not found"),
+        ShopClosed => spec(S::CONFLICT, "SHOP_CLOSED", "Closed shop cannot be modified"),
     }
 }
 
