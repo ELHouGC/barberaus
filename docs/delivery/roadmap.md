@@ -19,6 +19,47 @@ Do not jump to the booking workflow while its foundations are not yet delivered.
 - No PR is merged without explicit product-owner approval.
 - Inspect the real repository and current contracts before each implementation task. Report implementation separately from verified behavior.
 
+## Intended barber-platform roadmap
+
+This is the agreed delivery order. The current next milestone is B2. Booking is B5 and must not be started before its prerequisites.
+
+| Milestone | Scope |
+|---|---|
+| **B2** | Shops, memberships, branches, mobile coverage |
+| **B3** | Service catalogue and barber-owned service management |
+| **B4** | Availability and schedules |
+| **B5** | Booking workflow |
+| **Later** | Payments, cancellations, reviews and business analytics |
+
+### B2 — current next milestone
+
+- Design and implement first-class shops and shop-owned branches.
+- Support multiple authorized shop memberships per barber.
+- Require explicit barber-to-branch assignments; joining a shop does not imply working at every branch.
+- Support mobile/home-visit coverage by stable commune/town identifiers. Shop and mobile arrangements can coexist; mobile-only barbers need no shop.
+- Reuse the existing PostGIS `locations` table as canonical physical locations.
+- Inspect and deliberately evolve `barber_location_assignments`; do not duplicate branch coordinates per barber.
+- Define shop creation, joining/approval, membership lifecycle, and branch-management authorization before implementing those operations.
+- Keep customer home-visit destinations out of public work-arrangement data; they belong to a future reservation.
+
+B2 excludes service CRUD, schedules, slot availability, booking APIs/UI, payments, cancellations, and reviews.
+
+### B3 — service catalogue and barber-owned service management
+
+After B2, design the suggested service catalogue and barber-owned offerings separately from specialties. Service records will need approved customer-facing identity, price/currency, duration, active state, and delivery/branch applicability. Detailed contracts are B3 work; do not implement them in B2.
+
+### B4 — availability and schedules
+
+After B3, define schedules and exceptions for the supported work arrangements, relevant branch constraints, time zones, and authoritative availability. The nullable `barber_profiles.available` field is not a schedule or an availability engine.
+
+### B5 — booking workflow
+
+Only after B2–B4 are delivered, design and implement the reservation workflow using real work arrangements, active services, and valid availability. Define booking lifecycle, capacity/conflict handling, and client/provider experiences at B5. This is not the current task.
+
+### Later
+
+Payments, cancellations, reviews, and business analytics are later scope, not B2–B5. Community sharing is also deferred and documented in [Community and Sharing](../product/specs/community-sharing.md). [Reservations and Appointments](../product/specs/reservations-and-booking.md) is a B5 placeholder only; it is not a current booking design task.
+
 ## Phase A — Onboarding completion roadmap
 
 These phases close existing user journeys and the missing pieces required to make onboarding real. A4 includes the two integrations needed to complete the actual onboarding experience: local Nominatim place resolution and suggestions backed by real, manually populated barber profiles. The client's current position is deliberately transient and is never stored in the profile.
@@ -125,14 +166,14 @@ The current development import contains Algeria only. Global launch coverage nee
 - A first-time user enters onboarding once after verification. Skipping or closing the app exits the one-time flow; subsequent launches go directly to home and never resume onboarding. Completing onboarding also leads to home. Explicitly saved profile facts remain persisted.
 - Completion leads to the V1 client landing destination.
 
-## Deferred scope after the reservation foundation
+## Later and deferred scope
 
 | Future workstream | Outcome | Boundary |
 |---|---|---|
-| Community sharing | Barber portfolio posts, client-shared haircut photos, following/explore feeds, reactions, comments, and moderation | Deferred until the reservation journey is usable and reliable; see [Community and Sharing](../product/specs/community-sharing.md) |
-| Payments | Deposits, online payments, refunds, commissions, subscriptions and settlement | Requires explicit commercial and operational decisions |
-| Advanced shop operations | Expanded staff roles, analytics, inventory, payroll, and multi-resource scheduling | Separate design after the core booking loop is stable |
-| Advanced discovery | Ranking, personalization, and additional search signals | Keep separate from reservation correctness |
+| Payments, cancellations, reviews, business analytics | Future commercial, reputation, and management capabilities | Later than B5; separate decisions and specifications |
+| Community sharing | Barber portfolio posts, client-shared haircut photos, feeds, interactions, privacy/consent, and moderation | Deferred; see [Community and Sharing](../product/specs/community-sharing.md) |
+| Advanced shop operations | Expanded staff roles, inventory, payroll, and multi-resource scheduling | Separate scope after the agreed B2–B5 sequence |
+| Advanced discovery | Ranking, personalization, and additional search signals | Separate product decision |
 
 ## Progression and review rules
 
