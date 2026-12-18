@@ -28,4 +28,11 @@ impl BarberDiscoveryService {
             .await
             .map_err(AppError::from)
     }
+
+    pub async fn profile_exists(&self, barber_id: uuid::Uuid) -> Result<bool, AppError> {
+        self.repository
+            .profile_exists(barber_id)
+            .await
+            .map_err(AppError::from)
+    }
 }
