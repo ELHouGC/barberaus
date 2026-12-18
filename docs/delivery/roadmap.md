@@ -94,7 +94,7 @@ These phases close existing user journeys and the missing pieces required to mak
 - PR #4 (audit and onboarding roadmap) is merged as cf095c315230fbbb468b4ecb9aeeab40a47acbda; it changed documentation only.
 - Reproduce the README-reported duplicate-style projection failure; record the complete current test result rather than relying on a historical README note.
 - Run cd server && cargo test and cd client && npm run build in the developer environment and capture exact summaries. No result is assumed by this roadmap.
-- Verify the existing Nominatim Compose service health and that the imported Algeria dataset responds to a representative reverse lookup.
+- Verify the existing Nominatim Compose service health and a representative place lookup within the currently imported development extract. The extract's geographic limits reflect local development capacity; re-import a suitable extract when the task needs additional OSM coverage.
 
 ### A3 — Accepted haircut catalog design and preference semantics
 
