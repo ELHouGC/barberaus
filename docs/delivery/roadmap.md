@@ -36,7 +36,7 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 - Design and implement first-class shops and shop-owned branches.
 - Support multiple authorized shop memberships per barber.
 - Require explicit barber-to-branch assignments; joining a shop does not imply working at every branch.
-- Support mobile/home-visit coverage by selected towns/communes using the existing self-hosted Nominatim service and its OpenStreetMap data, after verifying suitable OSM object references and boundary geometry. Do not introduce a separate geocoder or geographic dataset unless required by a demonstrated gap. Shop and mobile arrangements can coexist; mobile-only barbers need no shop.
+- Support mobile/home-visit coverage worldwide by selected towns/communes or their local administrative equivalents, using the existing self-hosted Nominatim service and OpenStreetMap data. Keep the domain model country-neutral and account for differing administrative levels and naming. The Algeria-only development extract is due to local capacity, not product scope; re-import a suitable extract if required objects or boundaries are missing. Do not introduce a separate geocoder or geographic dataset unless Nominatim/OSM proves insufficient. Shop and mobile arrangements can coexist; mobile-only barbers need no shop.
 - Reuse the existing PostGIS `locations` table as canonical physical locations.
 - Use OpenStreetMap-derived map tiles for branch pin selection, with a configurable production-appropriate tile provider/deployment and visible attribution.
 - Inspect and deliberately evolve `barber_location_assignments`; the current development database is disposable, so no legacy row backfill is required. Verify all migrations from an empty database.
@@ -126,7 +126,7 @@ A self-hosted Nominatim service is already defined in server/docker-compose.yml:
 - Health check: GET /status.
 - Persistent data volume: nominatim_data.
 - Runtime environment file: server/src/infrastructure/nominatim/.env (the committed .env.example documents the import configuration).
-- The example imports the Algeria Geofabrik PBF with IMPORT_STYLE=address, two import threads and UPDATE_MODE=none.
+- The example development configuration imports an Algeria Geofabrik PBF with IMPORT_STYLE=address, two import threads and UPDATE_MODE=none because of local storage/compute limits. This is only a constrained development dataset; the product, domain model, and production deployment are intended for worldwide coverage. Re-import a larger or different extract when the development task requires OSM objects outside the current extract.
 
 A4.1 adds the first application integration through an authenticated `POST /api/v1/me/location/reverse` endpoint and a configured `NOMINATIM_BASE_URL`. Use http://127.0.0.1:8081 when the API runs on the host, or http://nominatim:8080 when the API runs in the same Compose network. Do not hardcode either value in application code.
 
@@ -138,7 +138,7 @@ When the API is deployed behind a trusted Cloudflare edge, it may use the `CF-IP
 
 The client point and radius are request-scoped discovery inputs only. Do not add a profile/event/read-model field or client-location table for them. Avoid logging precise coordinates or typed place queries. Show OpenStreetMap attribution. No public Nominatim dependency is used.
 
-The current development import contains Algeria only. Global launch coverage needs an explicit worldwide Nominatim data/deployment and update strategy; country detection only optimizes selection within available coverage.
+The current development import contains Algeria only because the local environment has limited storage and compute capacity. This does not make Barberaus an Algeria-only product: B2 data contracts and behavior must be worldwide and country-neutral. The development Nominatim database can be re-imported with a larger or different extract when needed. A production launch must provision and maintain Nominatim data with worldwide coverage suitable for expected usage; country hints only optimize search within whatever data is imported.
 
 #### Real barber profile suggestions
 
