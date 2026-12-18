@@ -66,7 +66,8 @@ A barbershop is a shared business/workplace identity, not a field copied into ea
 Proposed conceptual records (exact table names/columns are not yet a committed schema):
 
 - **Barbershop:** stable `shop_id`, public name and business presentation, creator/owner account, publication/status metadata.
-- **Barbershop membership:** associates an owned barber profile/account with a shop and a role/status (for example owner, manager, barber; invited, pending, active, rejected).
+- **Barbershop membership:** associates an account with a shop and an account-level role/status. Roles are **owner**, **manager**, or **barber**; lifecycle states cover the applicable request/invitation, acceptance, active, rejection, and removal transitions. Membership/management authority is separate from whether that account's barber profile is assigned to a branch.
+- **Barber branch assignment:** associates an owned barber profile with the specific branch(es) where that barber actually works. Shop ownership or management does not imply a barber assignment.
 - **Barbershop branch:** associates one physical branch with a barbershop and one canonical PostGIS location.
 - **Barber branch assignment:** associates a barber with the specific branch(es) of a shop where that barber actually works.
 - **Mobile service coverage:** associates a barber with one or more towns/communes where they accept home visits.
@@ -83,8 +84,9 @@ Use foreign keys and constraints so assignments cannot attach a barber to a bran
 - Both membership pathways are supported: a barber can request to join an existing shop, and a shop owner or authorized manager can invite a barber.
 - A join request must be approved or rejected by the shop owner or an authorized manager. An invitation must be explicitly accepted or declined by the invited barber. A membership becomes active only after the applicable authorization and acceptance step is complete.
 - A barber cannot create a membership merely by selecting a shop. The server validates the actor's authority and the membership lifecycle transition.
-- Once membership is active, the barber selects the branch(es) where they work from that shop's existing branches.
-- The barber cannot create or edit shop branches unless their shop role grants that permission.
+- Once membership is active, the barber selects the branch(es) where they work from that shop's existing branches. The barber can manage their own assignments within the active membership.
+- The owner and authorized managers can manage branch records and barber-to-branch assignments. Managers may handle invitations and join requests, but cannot transfer ownership or appoint/remove managers.
+- A barber member cannot create or edit shop branches.
 
 ### Create a new barbershop
 
@@ -316,7 +318,7 @@ Payments, cancellations, reviews, and business analytics are later features. Com
 ## 9. Pending contract details
 
 - **Join authorization:** confirmed — support both barber-initiated join requests (approved/rejected by the shop owner or an authorized manager) and shop-initiated invitations (accepted/declined by the barber). Only completed authorization/acceptance transitions activate membership.
-- **Shop roles:** exact owner/manager/barber permissions for membership, branch creation/editing and barber-to-branch assignment.
+- **Shop roles:** confirmed — exactly one owner; managers can manage branches, invitations/join requests, and barber-to-branch assignments but cannot transfer ownership or appoint/remove managers; barber members can manage their own branch assignments but cannot manage shop membership or branch records. These are account-level shop roles and are separate from actual barber branch assignments.
 - **Administrative areas:** choose and validate the authoritative towns/communes dataset and its update/import process.
 - **Completion checklist and weights:** agree the exact V1 fields and category weights after the V1 profile-field inventory. The percentage is guidance, not a publication/discovery/booking gate.
 - **Map tiles:** select a production tile provider/self-hosting arrangement and verify its licensing, attribution, caching and commercial-use terms. Leaflet is a recommendation, not an installed dependency or verified device integration yet.
