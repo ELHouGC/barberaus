@@ -8,14 +8,14 @@ use axum::{Json, extract::State, http::HeaderMap};
 use uuid::Uuid;
 
 use crate::{
-    application::error::AppError,
+    application::error::{AccessError, AppError},
     domain::user::active_workspace::ActiveWorkspace,
     infrastructure::redis::session_management,
     state::AppState,
     transport::{
         dto::auth::{
             AuthResponse, LoginRequest, MessageResponse, ResendVerificationRequest, Session,
-            SignupRequest, SignupResponse, UserPayload, VerifyEmailRequest,
+            SignupRequest, SignupResponse, SwitchWorkspaceRequest, UserPayload, VerifyEmailRequest,
         },
         http::{auth_cookies, extractors::auth_context::AuthContext},
         middlewares::refresh_token::RefreshToken,
@@ -45,7 +45,6 @@ fn session_reply(
     ))
 }
 
-/// Signup/verification/login always opens a Client workspace, regardless of capability.
 async fn open_client_session(
     state: &AppState,
     user_id: Uuid,
@@ -125,7 +124,6 @@ pub async fn refresh_token(
     State(state): State<AppState>,
     refresh_token: RefreshToken,
 ) -> Result<SessionReply, AppError> {
-    // Resolve capability before the old refresh token is consumed.
     let user_id = session_management::refresh_user_id(
         &state.redis_pool,
         refresh_token.as_str(),
@@ -140,6 +138,43 @@ pub async fn refresh_token(
     )
     .await?;
     tracing::info!("session rotated");
+
+    session_reply(session, has_barber_profile)
+}
+
+pub async fn switch_workspace(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    refresh_token: RefreshToken,
+    Json(payload): Json<SwitchWorkspaceRequest>,
+) -> Result<SessionReply, AppError> {
+    let user_id = auth.user_id();
+    let target_workspace = payload.workspace;
+    let has_barber_profile = state.auth_app.owns_barber_profile(user_id).await?;
+
+    if target_workspace == ActiveWorkspace::Barber && !has_barber_profile {
+        return Err(AppError::Access(AccessError::Forbidden));
+    }
+
+    // This atomically consumes the current refresh credential, blacklists the
+    // current access token and issues a new session in the requested workspace.
+    let session = session_management::switch_workspace(
+        &state.redis_pool,
+        user_id,
+        auth.active_workspace(),
+        target_workspace,
+        auth.jti(),
+        auth.exp(),
+        refresh_token.as_str(),
+        &state.config.jwt_secret,
+    )
+    .await?;
+
+    tracing::info!(
+        user_id = %user_id,
+        workspace = ?target_workspace,
+        "active workspace changed"
+    );
 
     session_reply(session, has_barber_profile)
 }

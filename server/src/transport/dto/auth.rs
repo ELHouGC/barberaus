@@ -17,7 +17,6 @@ pub struct SignupRequest {
 }
 
 impl SignupRequest {
-    /// Validates basic constraints, accumulating or returning structural violations.
     pub fn validate(&self) -> Result<(), AppError> {
         let mut errors = Vec::new();
 
@@ -75,8 +74,11 @@ pub struct LoginRequest {
     pub password: String,
 }
 
-/// Internal result of creating or rotating a session. The user-facing payload
-/// is assembled at the HTTP boundary with current database-backed capabilities.
+#[derive(Debug, Deserialize)]
+pub struct SwitchWorkspaceRequest {
+    pub workspace: ActiveWorkspace,
+}
+
 pub struct Session {
     pub access_token: String,
     pub refresh_token: String,

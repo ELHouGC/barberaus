@@ -63,6 +63,21 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function switchWorkspace(workspace: ActiveWorkspace): Promise<AuthResult> {
+    isLoading.value = true
+    try {
+      const response = await transportApi.switchWorkspace(workspace)
+      if (!response.success) {
+        if (response.error.status === 401) clearSession()
+        return response
+      }
+      setSession(response.data)
+      return { success: true }
+    } finally {
+      isLoading.value = false
+    }
+  }
+
   let refreshInFlight: Promise<boolean> | null = null
 
   function refreshSession(): Promise<boolean> {
@@ -107,6 +122,7 @@ export const useAuthStore = defineStore('auth', () => {
     resendVerification,
     login,
     refreshSession,
+    switchWorkspace,
     logout,
   }
 })
