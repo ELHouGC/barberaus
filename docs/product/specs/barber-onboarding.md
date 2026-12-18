@@ -88,6 +88,19 @@ Use foreign keys and constraints so assignments cannot attach a barber to a bran
 - The owner and authorized managers can manage branch records and barber-to-branch assignments. Managers may handle invitations and join requests, but cannot transfer ownership or appoint/remove managers.
 - A barber member cannot create or edit shop branches.
 
+### Shop identity and public profile
+
+The initial shop profile is intentionally small and independent from individual barber profiles and physical branches:
+
+- **Shop name:** required public identity.
+- **Description:** optional.
+- **Logo/profile image:** optional.
+- **Cover image:** optional.
+- **Contact information:** optional; exact supported contact channels and verification rules are not yet defined.
+- **Branch addresses and map locations:** managed on separate branch records, not as a single shop-level address.
+
+Do not make the optional presentation or contact fields prerequisites for creating the shop. The first confirmed physical branch and eligible barber remain separate publication requirements.
+
 ### Create a new barbershop
 
 - Collect the shop's public identity and presentation separately from the barber's personal profile.
