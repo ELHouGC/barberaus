@@ -18,6 +18,7 @@ The inspected repository contains these migrations, in filename order:
 4. 20260925213950_account_views.sql
 5. 20261009184848_index_for_user_gender.sql
 6. 20261107194740_barber_location.sql
+7. 20261218190000_b2_shop_foundation.sql
 
 Inspect the actual SQL before relying on table/column details. The migration filenames alone are not a complete schema specification.
 
@@ -42,6 +43,21 @@ Barber data remains canonical in `barber_profiles`, keyed by `barber_id`, and li
 Do not add shop, branch, mobile-area, service, schedule or appointment details to the account JSONB payload. Profile completion is calculated from normalized source data.
 
 See [read-model boundaries](read-models.md) for the target schema, compatibility plan and phased implementation.
+
+## B2 shop foundation
+
+The B2 foundation migration `20261218190000_b2_shop_foundation.sql` creates:
+
+- `shops` — shared shop identity, owner account, and a reference to the owner's active membership.
+- `shop_memberships` — one row per membership lifecycle. Active and pending states require a user reference; terminated/rejected/withdrawn rows are retained. Rejoining is a new membership row.
+- `shop_branches` — shop-owned branches with one unique canonical `locations.location_id`, required per-shop unique display name, and reversible active/deactivated state.
+- `shop_audit_events` — ordered relational audit projection for each shop aggregate stream. Actor references can become null after account deletion; retained history is displayed as “Deleted account”.
+
+Shop and branch lifecycle commands are represented by a `ShopAggregate` event stream. Relational rows are projections for operational reads and later PostGIS discovery. They do not belong in `account_views`. See [ADR-0002](../delivery/decisions/ADR-0002-shop-aggregate-and-postgis-projections.md).
+
+The current development database is disposable, so this B2 migration is designed for validation from a clean empty database without backfilling development rows. This is not a data-reset strategy for shared or production databases.
+
+The first implementation slice only supports private draft creation, an initial explicitly confirmed branch, owner-only branch addition/deactivation/reactivation, and listing active memberships. Membership requests/invitations, manager permissions, ownership transfer, barber-to-branch assignments, publication eligibility and mobile coverage are not yet implemented.
 
 ## PostGIS and Nominatim
 
