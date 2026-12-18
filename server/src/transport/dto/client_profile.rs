@@ -6,7 +6,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::views::unified_user_view::ClientProfileViewSection;
+use crate::domain::views::account_view::ClientProfileViewSection;
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateAvatarRequest {
@@ -138,7 +138,7 @@ mod style_preference_tests {
     };
     use crate::domain::{
         user::value_objects::CropCoordinates,
-        views::unified_user_view::{ClientProfileAvatar, ClientProfileViewSection},
+        views::account_view::{ClientProfileAvatar, ClientProfileViewSection},
     };
     use crate::application::error::AppError;
     use crate::transport::response::ApiResponse;
