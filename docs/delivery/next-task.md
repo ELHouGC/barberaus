@@ -1,115 +1,81 @@
-# Delivery Handoff — Become a Barber: Initial Owned Profile and Onboarding
+# Delivery Handoff — Reservations Take Priority
 
 **Snapshot date:** 2026-12-18  
 **Repository:** `ELHouGC/barberaus`  
 **Main baseline:** `c8b9bec825e019cfca77cdbc167580a0b46636fd`  
-**B1 branch:** `feat/barber-workspace-context`  
 **Current implementation branch:** `feat/barber-profile-creation`  
-**B1 PR:** [#22 — capability and workspace-context separation](https://github.com/ELHouGC/barberaus/pull/22), draft  
-**Current feature PR:** #23 — initial owned barber-profile API/catalogue, draft
+**Capability/workspace PR:** [#22](https://github.com/ELHouGC/barberaus/pull/22), draft  
+**Barber onboarding PR:** [#23](https://github.com/ELHouGC/barberaus/pull/23), draft, stacked on #22  
+**Documentation update branch:** `docs/reservations-priority-community-deferred`
 
-## Current state
+## Current implementation and verification
 
-- PRs #17–#21 are merged. PR #21 completed the account/barber read-model split.
-- PR #22 implements B1 capability/workspace separation and protected session switching. Its local verification is intentionally deferred.
-- PR #23 adds the initial owned barber-profile API, specialty catalogue, profile read operation and client transport contracts. The initial Vue flow is still pending.
-- The user reported 87 passing server tests and a successful client build (157 modules) after PR #21. Those results do **not** verify PR #22.
-- The user asked to move quickly and consolidate the local database reset, full server tests, client build and Android E2E after the short Vue onboarding flow is integrated. PR #22/#23 have not yet been locally verified. No CI workflow is requested.
+- PRs #17–#21 are merged. PR #21 split account/client views from normalized barber profiles.
+- PR #22 implements canonical barber ownership, typed `active_workspace`, protected workspace switching, and related client auth changes.
+- PR #23 implements the initial owned barber-profile API, specialty catalogue, short Vue onboarding, minimal Barber workspace, and workspace return.
+- The user reports **100 Rust tests passing** and has run Android E2E against the integrated onboarding.
+- That Android run exposed two issues: the client avatar was not restored/displayed, and returning from Barber workspace left the stale “Become a Barber” card. Three targeted fixes have since been pushed to PR #23:
+  - [Capability card reads current barber capability](https://github.com/ELHouGC/barberaus/commit/6762a97c4ed83ecf42f4ace3e23d062b72ef42d8)
+  - [Refresh client profile on workspace return](https://github.com/ELHouGC/barberaus/commit/eb0293b7becb808003062af4a1fe6736b387f9fb)
+  - [Refresh client profile after onboarding](https://github.com/ELHouGC/barberaus/commit/cab63b70ed7733a2c52d97852147675ee5586d5b)
+- The user has not yet reported verification of those three latest fixes. Do not claim they pass E2E or client build until confirmed.
+- No PR has been merged by this handoff. No CI workflow is requested.
 
-## Product rules to preserve
+## Product invariants
 
-1. Every account starts in the client experience.
-2. Becoming a barber adds a capability to the same account; it does not create a second account or remove client functionality.
-3. Capability means ownership of a normalized barber profile; workspace means the experience currently selected for the session.
-4. A manually provisioned directory profile with `user_id IS NULL` is not owned by a client account and cannot be self-claimed in this mission.
-5. A user may retain both client and barber capabilities while switching workspaces.
-6. Initial barber onboarding remains short: public identity, at least one predefined specialty, review and create. Shop/branch/mobile setup is progressive and separate.
+1. Every account starts in Client workspace. Becoming a barber adds capability to the same account.
+2. Barber capability is canonical ownership through `barber_profiles.user_id = authenticated_user_id`; active workspace is separate session context.
+3. One account owns at most one barber profile in this V1.
+4. Initial barber onboarding stays short: public display name, one or more standardized specialties, review and create.
+5. Multiple shop affiliations and home visits can be combined. A barber must be assigned to the specific shop branches where they work.
+6. A mobile-only barber does not need a shop. Customer destination data is private to an individual home-visit reservation.
+7. Specialties are not bookable services. A service has its own price, currency, duration, active state, and delivery applicability.
+8. Published, discoverable, and bookable are separate readiness states.
 
-## B1 first slice — implemented, not yet verified
+## Immediate targeted regression check
 
-- `barber_profiles.user_id = authenticated_user_id` is the canonical capability query. The unique constraint allows at most one owned profile per account.
-- Auth responses expose `user.has_barber_profile` from that query; the value is re-resolved for refreshed sessions, not cached in Redis/JWT.
-- `user_credentials.is_barber_profile_active` is removed from runtime code and dropped by `20261218160000_retire_legacy_barber_profile_active.sql`, after the earlier discovery migration has completed its one-time backfill.
-- Login and successful email verification always start in `CLIENT`, even for an account that owns a barber profile.
-- JWT and Redis refresh metadata use the typed `active_workspace` value (`CLIENT` / `BARBER`). Refresh rotation retains this value.
-- Existing JWT claims and Redis metadata using the old `active_profile` key are still readable through serde aliases; new credentials use `active_workspace`.
-- `AccountView` no longer stores `has_barber_profile`. The legacy `BarberProfileEnabled` event remains deserializable but is ignored by that projection.
-- Client auth contracts/store and the profile capability card now use `has_barber_profile` and `active_workspace`.
+Retest the latest PR #23 commits on Android:
 
-### Local verification required
+- Client avatar is visible in the client shell and profile after onboarding.
+- Client → Barber → Client returns to the client feed with the correct capability card.
+- The barber capability card says “Switch to Barber” for an account that owns a barber profile, not “Become a Barber”.
 
-Update the local branch and reset only the disposable local development database:
+Then record the local client build and Android E2E results. The earlier 100-test result is user-reported; whether it includes the three newest UI fixes is not established.
 
-```powershell
-git switch feat/barber-workspace-context
-git pull --ff-only
-cd server
-sqlx database reset
-cargo test
-cd ..\client
-npm run build
-```
+## New product priority — reservations and related functionality
 
-Then exercise signup → email verification → login and refresh. Confirm:
+The community feature is deliberately deferred. The next major delivery target is a working reservation journey, including the foundations that make a reservation truthful and safe:
 
-- A normal account returns `has_barber_profile: false` and `active_workspace: CLIENT`.
-- A profile with `barber_profiles.user_id` set to that account returns `has_barber_profile: true`, while login still returns `active_workspace: CLIENT`.
-- A directory profile whose `user_id` is NULL never grants the account capability.
-- Refresh keeps the workspace stored in its refresh metadata and returns a freshly resolved capability value.
+1. **R0 — Product/domain design:** agree reservation behavior and identify the authoritative capacity owner.
+2. **R1 — Work arrangements:** shops, authorized memberships, branches, explicit barber-branch assignments, and mobile coverage.
+3. **R2 — Services:** suggested/custom offerings, price/currency, duration, service activation, and branch/mobile applicability.
+4. **R3 — Availability:** schedules, exceptions, buffers, slot calculation, time zones, and booking horizon.
+5. **R4 — Reservations:** lifecycle, idempotent submission, transaction-level double-booking prevention, cancellation and rescheduling.
+6. **R5 — Client/provider UX:** service selection, slot selection, reservation management, and barber agenda.
+7. **R6 — Notifications/reminders:** reliable post-commit delivery.
+8. **R7 — Payments:** only after the booking loop is stable and commercial rules are decided.
 
-The new migration requires an empty local migration run because the previous boolean column is dropped. Do not apply this reset strategy to shared or production databases.
+Read [Reservations and Appointments](../product/specs/reservations-and-booking.md) before coding. It is a discovery draft, not a finalized API/schema contract.
 
-## Implemented backend slice — owned barber-profile creation
+## Known repository foundation and gaps
 
-Draft PR #23 adds the first profile-creation API. Local verification is intentionally deferred until the initial Vue onboarding flow is integrated.
+- `barber_profiles` is the canonical public barber profile.
+- `locations` stores PostGIS points; `barber_location_assignments` directly associates a barber with locations.
+- There is no first-class shop, shop membership, shop branch, barber-branch assignment, service, schedule, availability, or reservation schema in the inspected migration set.
+- `barber_profiles.available` is nullable and cannot be used as real-time slot availability.
+- `barber_profiles.business_name` is only a string, not a shop entity.
+- Account/client projections remain in `account_views`; reservation data must not be added to that JSONB payload.
 
-- A dedicated `BarberProfileRepository` port and PostgreSQL adapter use normalized `barber_profiles`.
-- `POST /api/v1/me/barber-profile` derives `user_id` only from `AuthContext`; the request contains no owner or profile ID.
-- PostgreSQL generates a separate `barber_id`.
-- The request requires a nonblank display name and at least one unique specialty key from the active `barber_specialties` catalogue.
-- Creation explicitly publishes the profile (`is_listed = TRUE`) and leaves `rating`, `available`, image, business name and locations unset/null.
-- A transaction validates active specialty keys before insert; `ON CONFLICT (user_id) DO NOTHING` enforces the one-owned-profile rule under concurrent submissions.
-- Repeated creation returns the existing profile conflict. `GET /api/v1/me/barber-profile` reads only the authenticated account's owned profile.
-- `GET /api/v1/catalog/barber-specialties` returns the active localized catalogue.
-- Client transport contracts and API methods are in place. Vue onboarding and Barber workspace UI remain next.
+## Deferred community-sharing direction
 
-Starter specialty keys seeded in this migration are `haircutting`, `fades_and_tapers`, `beard_grooming`, `hair_styling`, `hair_coloring` and `hair_design`. Treat the labels/catalogue as an initial V1 baseline for product review, not a forever-closed taxonomy.
-
-Do not add shop, branch, mobile coverage, services, schedules, CQRS ownership events or duplicate account flags to this creation operation.
-
-## Next implementation slice — short Vue onboarding and Barber workspace
-
-- Add the short intro → public display name → specialty selection → review/create flow.
-- Load specialty choices from the new catalogue endpoint; do not hardcode the UI options.
-- After a successful create, refresh session capability and switch the session to `BARBER` using the protected workspace endpoint.
-- Add a minimal Barber workspace screen with a switch-back-to-Client action. Do not build progressive shop/mobile completion in this UI slice.
-
-### Consolidated verification checkpoint
-
-Once initial barber onboarding is integrated, run the complete local check in one pass:
-
-```powershell
-git switch feat/barber-workspace-context
-git pull --ff-only
-cd server
-sqlx database reset
-cargo test
-cd ..\client
-npm run build
-```
-
-Then perform full Android E2E across signup/verification/client initialization, owned barber-profile creation, capability response, switch Client → Barber → Client, process restart/refresh in each workspace, unowned-directory profile rejection, and existing client discovery/profile behavior. The database reset is for the disposable local development DB only.
-
-## Later mission boundaries
-
-- Minimal barber profile creation: authenticated owner from `AuthContext`, server-generated `barber_id`, display name plus at least one standardized specialty, immediate publication after explicit submission, one profile per account.
-- Progressive completion: multiple authorized shop memberships, explicit branch assignments, mobile coverage by stable commune/town identifiers, and independent discoverability readiness.
-- Client and barber capabilities remain on the same account; work arrangements can be combined.
-- Services, pricing, schedules, booking, payments, reviews, staff management and identity verification remain separate future features.
+The recommended direction is documented in [Community and Sharing](../product/specs/community-sharing.md). It records barber portfolio posts, client-shared haircut photos, feeds, interaction, privacy/consent, moderation, and media ownership as future scope. Do not implement these before the reservation journey unless reprioritized explicitly.
 
 ## Working rules
 
-- Keep milestones narrow and inspect the source/specification before coding.
-- Use production-path tests and report implemented versus verified separately.
-- No GitHub Actions/minute consumption unless explicitly requested.
-- No merge without explicit product-owner approval.
+- Keep milestones narrow. Inspect actual migrations, APIs, and persistence before design or code.
+- Separate confirmed product rules, proposals, and unresolved decisions.
+- Do not infer services, hours, booking slots, prices, or ratings from specialty or the nullable `available` flag.
+- Use database-level protection for reservation conflicts; a client-side slot check is not sufficient.
+- Report implemented and verified states separately.
+- No GitHub Actions/minute consumption unless requested.
+- No PR merge without explicit product-owner approval.
