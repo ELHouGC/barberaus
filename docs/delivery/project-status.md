@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **Current milestone:** **B2 — Shops, memberships, branches, mobile coverage**  
-**B2 work in progress:** shop persistence/domain foundation; not yet merged  
+**B2 work in progress:** [PR #25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft; not merged  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
 **Deferred:** payments, cancellations, reviews, business analytics, Backoffice support workflows, community sharing
 
