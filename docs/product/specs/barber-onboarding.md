@@ -80,7 +80,9 @@ Use foreign keys and constraints so assignments cannot attach a barber to a bran
 - Search for a shop by name/location and inspect its public profile and branches.
 - A barber may join more than one shop. Each membership is an independent relationship with its own role and lifecycle state.
 - The shop must authorize each membership. A user must not be able to attach themselves to any shop merely by selecting its name.
-- The exact authorization mechanism is still pending a product/technical decision: invitation, join request with owner approval, or another controlled method.
+- Both membership pathways are supported: a barber can request to join an existing shop, and a shop owner or authorized manager can invite a barber.
+- A join request must be approved or rejected by the shop owner or an authorized manager. An invitation must be explicitly accepted or declined by the invited barber. A membership becomes active only after the applicable authorization and acceptance step is complete.
+- A barber cannot create a membership merely by selecting a shop. The server validates the actor's authority and the membership lifecycle transition.
 - Once membership is active, the barber selects the branch(es) where they work from that shop's existing branches.
 - The barber cannot create or edit shop branches unless their shop role grants that permission.
 
@@ -313,7 +315,7 @@ Payments, cancellations, reviews, and business analytics are later features. Com
 
 ## 9. Pending contract details
 
-- **Join authorization:** invitation, join request/owner approval, or another controlled method.
+- **Join authorization:** confirmed — support both barber-initiated join requests (approved/rejected by the shop owner or an authorized manager) and shop-initiated invitations (accepted/declined by the barber). Only completed authorization/acceptance transitions activate membership.
 - **Shop roles:** exact owner/manager/barber permissions for membership, branch creation/editing and barber-to-branch assignment.
 - **Administrative areas:** choose and validate the authoritative towns/communes dataset and its update/import process.
 - **Completion checklist and weights:** agree the exact V1 fields and category weights after the V1 profile-field inventory. The percentage is guidance, not a publication/discovery/booking gate.
