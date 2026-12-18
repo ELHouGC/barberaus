@@ -5,12 +5,14 @@ import { useRouter } from 'vue-router'
 
 import { useApiError } from '@/composables/useApiError'
 import { useAuthStore } from '@/stores/auth'
+import { useClientProfileStore } from '@/stores/client-profile.store'
 import { barberProfileApi } from '@/transport/barber-profile.api'
 import type { BarberProfile } from '@/transport/barber-profile.contracts'
 
 const { t } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
+const clientProfileStore = useClientProfileStore()
 const apiError = useApiError()
 
 const profile = ref<BarberProfile | null>(null)
@@ -46,6 +48,10 @@ async function switchToClient() {
       errorMessage.value = apiError.translate(result.error.i18n_key)
       return
     }
+
+    // The client projection may have been loaded before the last avatar or
+    // profile update. Refresh it after the server confirms the workspace switch.
+    await clientProfileStore.restoreForCurrentSession(true)
     await router.replace({ name: 'clientfeed' })
   } finally {
     isSwitching.value = false
