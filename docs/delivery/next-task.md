@@ -1,81 +1,84 @@
-# Delivery Handoff — Reservations Take Priority
+# Delivery Handoff — B2 Work Arrangements
 
 **Snapshot date:** 2026-12-18  
 **Repository:** `ELHouGC/barberaus`  
-**Main baseline:** `c8b9bec825e019cfca77cdbc167580a0b46636fd`  
 **Current implementation branch:** `feat/barber-profile-creation`  
 **Capability/workspace PR:** [#22](https://github.com/ELHouGC/barberaus/pull/22), draft  
-**Barber onboarding PR:** [#23](https://github.com/ELHouGC/barberaus/pull/23), draft, stacked on #22  
-**Documentation update branch:** `docs/reservations-priority-community-deferred`
+**Initial barber onboarding PR:** [#23](https://github.com/ELHouGC/barberaus/pull/23), draft, stacked on #22  
+**Documentation PR:** [#24](https://github.com/ELHouGC/barberaus/pull/24), draft, stacked on #23
 
 ## Current implementation and verification
 
 - PRs #17–#21 are merged. PR #21 split account/client views from normalized barber profiles.
-- PR #22 implements canonical barber ownership, typed `active_workspace`, protected workspace switching, and related client auth changes.
-- PR #23 implements the initial owned barber-profile API, specialty catalogue, short Vue onboarding, minimal Barber workspace, and workspace return.
-- The user reports **100 Rust tests passing** and has run Android E2E against the integrated onboarding.
-- That Android run exposed two issues: the client avatar was not restored/displayed, and returning from Barber workspace left the stale “Become a Barber” card. Three targeted fixes have since been pushed to PR #23:
-  - [Capability card reads current barber capability](https://github.com/ELHouGC/barberaus/commit/6762a97c4ed83ecf42f4ace3e23d062b72ef42d8)
-  - [Refresh client profile on workspace return](https://github.com/ELHouGC/barberaus/commit/eb0293b7becb808003062af4a1fe6736b387f9fb)
-  - [Refresh client profile after onboarding](https://github.com/ELHouGC/barberaus/commit/cab63b70ed7733a2c52d97852147675ee5586d5b)
-- The user has not yet reported verification of those three latest fixes. Do not claim they pass E2E or client build until confirmed.
-- No PR has been merged by this handoff. No CI workflow is requested.
+- PR #22 implements canonical barber ownership, typed `active_workspace`, protected workspace switching, and client auth changes.
+- PR #23 implements initial owned barber-profile creation, specialty catalogue, Vue onboarding, minimal Barber workspace, and workspace return.
+- The user reports **100 Rust tests passing** and has run Android E2E against the initial onboarding integration.
+- Android E2E exposed two client-side issues: the client avatar did not show after returning to Client, and the capability card showed a stale “Become a Barber” action.
+- Three targeted fixes have been pushed to PR #23:
+  - [Use current barber capability in the client home card](https://github.com/ELHouGC/barberaus/commit/6762a97c4ed83ecf42f4ace3e23d062b72ef42d8)
+  - [Refresh the client projection on workspace return](https://github.com/ELHouGC/barberaus/commit/eb0293b7becb808003062af4a1fe6736b387f9fb)
+  - [Refresh the client projection after onboarding](https://github.com/ELHouGC/barberaus/commit/cab63b70ed7733a2c52d97852147675ee5586d5b)
+- Those latest UI fixes still need the user's focused Android retest. Do not claim they are verified until the user reports the result.
+- No implementation PR has been merged without explicit approval.
 
-## Product invariants
+## Agreed roadmap — preserve this order
 
-1. Every account starts in Client workspace. Becoming a barber adds capability to the same account.
-2. Barber capability is canonical ownership through `barber_profiles.user_id = authenticated_user_id`; active workspace is separate session context.
-3. One account owns at most one barber profile in this V1.
-4. Initial barber onboarding stays short: public display name, one or more standardized specialties, review and create.
-5. Multiple shop affiliations and home visits can be combined. A barber must be assigned to the specific shop branches where they work.
-6. A mobile-only barber does not need a shop. Customer destination data is private to an individual home-visit reservation.
-7. Specialties are not bookable services. A service has its own price, currency, duration, active state, and delivery applicability.
-8. Published, discoverable, and bookable are separate readiness states.
+| Milestone | Scope |
+|---|---|
+| **B2** | Shops, memberships, branches, mobile coverage |
+| **B3** | Service catalogue and barber-owned service management |
+| **B4** | Availability and schedules |
+| **B5** | Booking workflow |
+| **Later** | Payments, cancellations, reviews and business analytics |
 
-## Immediate targeted regression check
+Community sharing is also deferred for later. See [Community and Sharing](../product/specs/community-sharing.md).
 
-Retest the latest PR #23 commits on Android:
+**Do not start B5 booking now. The next milestone is B2.**
 
-- Client avatar is visible in the client shell and profile after onboarding.
-- Client → Barber → Client returns to the client feed with the correct capability card.
-- The barber capability card says “Switch to Barber” for an account that owns a barber profile, not “Become a Barber”.
+## Next task — B2 source and domain audit
 
-Then record the local client build and Android E2E results. The earlier 100-test result is user-reported; whether it includes the three newest UI fixes is not established.
+Before changing code or schema, inspect the actual implementation and map the existing relationships:
 
-## New product priority — reservations and related functionality
+1. Read the migrations defining `barber_profiles`, `locations`, and `barber_location_assignments`.
+2. Trace every backend query/command/API that reads or writes barber locations and discovery results.
+3. Inspect `AuthContext`, `barber_profiles.user_id`, and the current authorization patterns to ground shop membership permissions.
+4. Inspect the current location-resolution/Nominatim and PostGIS conventions; do not assume they provide an authoritative commune dataset.
+5. Record the exact current schema and constraints, then propose the smallest normalized B2 model.
 
-The community feature is deliberately deferred. The next major delivery target is a working reservation journey, including the foundations that make a reservation truthful and safe:
+The B2 design must support:
 
-1. **R0 — Product/domain design:** agree reservation behavior and identify the authoritative capacity owner.
-2. **R1 — Work arrangements:** shops, authorized memberships, branches, explicit barber-branch assignments, and mobile coverage.
-3. **R2 — Services:** suggested/custom offerings, price/currency, duration, service activation, and branch/mobile applicability.
-4. **R3 — Availability:** schedules, exceptions, buffers, slot calculation, time zones, and booking horizon.
-5. **R4 — Reservations:** lifecycle, idempotent submission, transaction-level double-booking prevention, cancellation and rescheduling.
-6. **R5 — Client/provider UX:** service selection, slot selection, reservation management, and barber agenda.
-7. **R6 — Notifications/reminders:** reliable post-commit delivery.
-8. **R7 — Payments:** only after the booking loop is stable and commercial rules are decided.
+- A barber belonging to multiple shops.
+- Multiple branches per shop, each with one canonical PostGIS location.
+- Explicit assignments for the particular branches where each barber works.
+- Membership authorization and shop roles/lifecycle.
+- Mobile/home-visit coverage by stable commune/town IDs, alongside or independently of shop work.
+- A mobile-only barber with no shop affiliation.
+- Customer destination addresses remaining separate from public work arrangements.
 
-Read [Reservations and Appointments](../product/specs/reservations-and-booking.md) before coding. It is a discovery draft, not a finalized API/schema contract.
+### B2 decisions to resolve from evidence
 
-## Known repository foundation and gaps
+- How membership to an existing shop is requested and authorized.
+- Which shop roles can create/edit branches and manage assignments.
+- How a shop creator obtains the initial owner membership and first branch.
+- Which authoritative administrative-area dataset supplies commune/town IDs.
+- Whether existing `barber_location_assignments` can be migrated cleanly to branch assignments, and how existing manually provisioned profiles/locations are treated in the disposable local database.
+- How discovery uses shop branches and mobile coverage without duplicating location records.
 
-- `barber_profiles` is the canonical public barber profile.
-- `locations` stores PostGIS points; `barber_location_assignments` directly associates a barber with locations.
-- There is no first-class shop, shop membership, shop branch, barber-branch assignment, service, schedule, availability, or reservation schema in the inspected migration set.
-- `barber_profiles.available` is nullable and cannot be used as real-time slot availability.
-- `barber_profiles.business_name` is only a string, not a shop entity.
-- Account/client projections remain in `account_views`; reservation data must not be added to that JSONB payload.
+Do not invent final role names, approval flows, tables, or columns before the source audit and product decisions. Keep this milestone limited to B2.
 
-## Deferred community-sharing direction
+## Explicit exclusions from B2
 
-The recommended direction is documented in [Community and Sharing](../product/specs/community-sharing.md). It records barber portfolio posts, client-shared haircut photos, feeds, interaction, privacy/consent, moderation, and media ownership as future scope. Do not implement these before the reservation journey unless reprioritized explicitly.
+- Service catalogue or barber-owned service CRUD (B3).
+- Working schedules, exceptions, and availability slots (B4).
+- Booking/reservation endpoints, confirmation state machines, and booking UX (B5).
+- Payments, cancellations, reviews, business analytics, and community feed/sharing (Later).
 
 ## Working rules
 
-- Keep milestones narrow. Inspect actual migrations, APIs, and persistence before design or code.
-- Separate confirmed product rules, proposals, and unresolved decisions.
-- Do not infer services, hours, booking slots, prices, or ratings from specialty or the nullable `available` flag.
-- Use database-level protection for reservation conflicts; a client-side slot check is not sufficient.
-- Report implemented and verified states separately.
-- No GitHub Actions/minute consumption unless requested.
+- Inspect source, migrations, routes, and tests before modifying them.
+- Keep confirmed requirements distinct from proposals and unresolved choices.
+- Reuse PostGIS `locations`; do not add a duplicate geospatial system.
+- Keep `account_views` limited to account/client projection data.
+- Report implementation and verification separately.
+- No GitHub Actions workflows/minute consumption unless requested.
 - No PR merge without explicit product-owner approval.
