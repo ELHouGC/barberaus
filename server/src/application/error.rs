@@ -1,5 +1,5 @@
 // application/error.rs
-use crate::domain::errors::{BarberDomainError, ClientDomainError, UserDomainError};
+use crate::domain::errors::{BarberDomainError, ClientDomainError, ShopDomainError, UserDomainError};
 use uuid::Uuid;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -18,6 +18,8 @@ pub enum AppError {
     ClientProfile(ClientDomainError),
     #[error(transparent)]
     BarberProfile(BarberDomainError),
+    #[error(transparent)]
+    Shop(ShopDomainError),
     #[error(transparent)]
     User(UserDomainError),
     #[error("not found: {0:?}")]
@@ -130,5 +132,11 @@ impl From<RepoError> for AppError {
             },
             RepoError::Unexpected { .. } => AppError::Internal(Box::new(e)),
         }
+    }
+}
+
+impl From<ShopDomainError> for AppError {
+    fn from(error: ShopDomainError) -> Self {
+        Self::Shop(error)
     }
 }
