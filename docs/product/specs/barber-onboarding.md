@@ -38,11 +38,14 @@ However, the current directory model has **no first-class barbershop entity**:
 
 Do not treat `business_name` as a substitute for a barbershop entity, and do not duplicate shop addresses independently for every barber.
 
-The auth model also has an existing mismatch to address before onboarding:
+B1 has started resolving this mismatch:
 
-- `user_credentials.is_barber_profile_active` is returned as account state.
-- The auth session helper currently uses that boolean to choose the initial JWT `active_profile` (`BARBER` or `CLIENT`).
-- Separately, `UserAccountAggregate` has `has_barber_profile` and an `EnableBarberProfile` command/event, but no current onboarding workflow creates and owns a `barber_profiles` row.
+- `user_credentials.is_barber_profile_active` is retired after the discovery-profile migration's one-time local backfill.
+- Barber capability is resolved from `barber_profiles.user_id`; a manually provisioned profile with `user_id IS NULL` is not owned by a client account.
+- Signup verification and login open the `CLIENT` workspace by default. JWT and Redis refresh-session state carry `active_workspace` independently of capability.
+- Auth responses expose `has_barber_profile` from the canonical ownership query. The legacy `BarberProfileEnabled` event remains readable for event replay but is no longer projected as an account capability flag.
+
+Explicit workspace switching is not implemented in this slice. The server must verify ownership before issuing a `BARBER` workspace session.
 
 Account capability and active workspace are different concepts and must not be represented by the same boolean.
 

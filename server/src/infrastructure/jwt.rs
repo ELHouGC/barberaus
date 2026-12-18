@@ -1,4 +1,7 @@
-use crate::application::error::{AppError, AuthError};
+use crate::{
+    application::error::{AppError, AuthError},
+    domain::user::active_workspace::ActiveWorkspace,
+};
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -7,11 +10,16 @@ use uuid::Uuid;
 pub struct Claims {
     pub sub: Uuid,
     pub jti: String,
-    pub active_profile: String,
+    #[serde(rename = "active_workspace", alias = "active_profile")]
+    pub active_workspace: ActiveWorkspace,
     pub exp: usize,
 }
 
-pub fn mint_token(user_id: Uuid, profile: &str, secret: &str) -> Result<String, AppError> {
+pub fn mint_token(
+    user_id: Uuid,
+    active_workspace: ActiveWorkspace,
+    secret: &str,
+) -> Result<String, AppError> {
     let expiration = chrono::Utc::now()
         .checked_add_signed(chrono::Duration::minutes(15))
         .expect("valid timestamp")
@@ -20,8 +28,8 @@ pub fn mint_token(user_id: Uuid, profile: &str, secret: &str) -> Result<String, 
 
     let claims = Claims {
         sub: user_id,
-        jti: jti,
-        active_profile: profile.to_string(),
+        jti,
+        active_workspace,
         exp: expiration,
     };
 
@@ -46,4 +54,42 @@ pub fn decode_token(token: &str, secret: &str) -> Result<Claims, AppError> {
         }
         _ => AppError::Auth(AuthError::InvalidToken),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use uuid::Uuid;
+
+    use super::{Claims, decode_token, mint_token};
+    use crate::domain::user::active_workspace::ActiveWorkspace;
+
+    #[test]
+    fn minted_tokens_record_the_selected_workspace() {
+        let user_id = Uuid::new_v4();
+        let token = mint_token(user_id, ActiveWorkspace::Client, "test-secret").unwrap();
+
+        let claims = decode_token(&token, "test-secret").unwrap();
+
+        assert_eq!(claims.sub, user_id);
+        assert_eq!(claims.active_workspace, ActiveWorkspace::Client);
+    }
+
+    #[test]
+    fn old_active_profile_claims_remain_readable_but_new_claims_use_workspace_name() {
+        let user_id = Uuid::new_v4();
+        let claims: Claims = serde_json::from_value(json!({
+            "sub": user_id,
+            "jti": "legacy-session",
+            "active_profile": "BARBER",
+            "exp": 4_102_444_800_u64
+        }))
+        .unwrap();
+
+        assert_eq!(claims.active_workspace, ActiveWorkspace::Barber);
+
+        let payload = serde_json::to_value(claims).unwrap();
+        assert_eq!(payload["active_workspace"], "BARBER");
+        assert!(payload.get("active_profile").is_none());
+    }
 }

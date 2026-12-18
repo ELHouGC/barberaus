@@ -27,7 +27,6 @@ pub struct IdentityViewSection {
     pub date_of_birth: Option<NaiveDate>,
     pub gender: Option<Gender>,
     pub is_email_verified: bool,
-    pub has_barber_profile: bool,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
@@ -40,16 +39,14 @@ pub struct ClientProfileViewSection {
     pub selected_styles: Vec<String>,
     pub followed_barber_ids: Vec<Uuid>,
 }
-#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
 
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ClientProfileAvatar {
     pub asset_id: Uuid,
     pub avatar_url: Option<String>,
     pub crop_cordinate: CropCoordinates,
 }
-// -----------------------------------------------------------------------------
-// 1. UserAccount Projection Logic
-// -----------------------------------------------------------------------------
+
 impl View<UserAccountAggregate> for AccountView {
     fn update(&mut self, event: &EventEnvelope<UserAccountAggregate>) {
         match &event.payload {
@@ -69,7 +66,6 @@ impl View<UserAccountAggregate> for AccountView {
                     date_of_birth: *date_of_birth,
                     gender: *gender,
                     is_email_verified: false,
-                    has_barber_profile: false,
                 });
                 self.updated_at = Some(*registered_at);
             }
@@ -81,19 +77,13 @@ impl View<UserAccountAggregate> for AccountView {
                 self.updated_at = Some(*verified_at);
             }
 
-            UserAccountEvent::BarberProfileEnabled { enabled_at, .. } => {
-                if let Some(identity) = &mut self.identity {
-                    identity.has_barber_profile = true;
-                }
-                self.updated_at = Some(*enabled_at);
-            }
+            // Kept on the legacy account event stream for replay compatibility.
+            // Barber capability is now queried from barber_profiles.user_id.
+            UserAccountEvent::BarberProfileEnabled { .. } => {}
         }
     }
 }
 
-// -----------------------------------------------------------------------------
-// 2. ClientProfile Projection Logic
-// -----------------------------------------------------------------------------
 impl View<ClientProfileAggregate> for AccountView {
     fn update(&mut self, event: &EventEnvelope<ClientProfileAggregate>) {
         match &event.payload {
@@ -103,7 +93,7 @@ impl View<ClientProfileAggregate> for AccountView {
                     avatar: None,
                     onboarding_completed: false,
                     city: None,
-                    search_radius_km: 10, // Default search radius
+                    search_radius_km: 10,
                     selected_styles: Vec::new(),
                     followed_barber_ids: Vec::new(),
                 });
@@ -122,7 +112,6 @@ impl View<ClientProfileAggregate> for AccountView {
                     });
                 }
             }
-
             ClientProfileEvent::AvatarRemoved {
                 asset_id,
                 removed_at,
@@ -134,7 +123,6 @@ impl View<ClientProfileAggregate> for AccountView {
                 }
                 self.updated_at = Some(*removed_at);
             }
-
             ClientProfileEvent::StylePreferencesUpdated {
                 selected_styles,
                 updated_at,
@@ -148,7 +136,6 @@ impl View<ClientProfileAggregate> for AccountView {
                 }
                 self.updated_at = Some(*updated_at);
             }
-
             ClientProfileEvent::BarberFollowed {
                 barber_id,
                 followed_at,
@@ -185,7 +172,9 @@ mod tests {
 
     use super::{AccountView, ClientProfileViewSection, IdentityViewSection};
     use crate::domain::user::{
-        client_profile_aggregate::ClientProfileAggregate, events::ClientProfileEvent,
+        account_aggregate::UserAccountAggregate,
+        client_profile_aggregate::ClientProfileAggregate,
+        events::{ClientProfileEvent, UserAccountEvent},
     };
 
     #[test]
@@ -280,7 +269,6 @@ mod tests {
         assert_eq!(view.updated_at, Some(unfollowed_at));
     }
 
-
     #[test]
     fn client_profile_initialization_is_projected_as_profile_state() {
         let user_id = Uuid::new_v4();
@@ -307,7 +295,27 @@ mod tests {
         assert!(view.client_profile.as_ref().unwrap().is_initialized);
         let payload = serde_json::to_value(view).unwrap();
         assert!(payload["identity"].get("has_client_profile").is_none());
+        assert!(payload["identity"].get("has_barber_profile").is_none());
     }
 
+    #[test]
+    fn legacy_barber_capability_event_does_not_project_an_ownership_flag() {
+        let user_id = Uuid::new_v4();
+        let mut view = AccountView::default();
+        let event = EventEnvelope::<UserAccountAggregate> {
+            aggregate_id: user_id.to_string(),
+            sequence: 2,
+            payload: UserAccountEvent::BarberProfileEnabled {
+                user_id,
+                enabled_at: Utc::now(),
+            },
+            metadata: HashMap::new(),
+        };
 
+        view.update(&event);
+
+        let payload = serde_json::to_value(view).unwrap();
+        assert!(payload["identity"].is_null());
+        assert!(payload.get("has_barber_profile").is_none());
+    }
 }

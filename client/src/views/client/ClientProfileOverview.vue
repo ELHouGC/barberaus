@@ -90,6 +90,6 @@ function formatStyleTag(value: string): string {
       </span>
     </section>
 
-    <BarberCapabilityCard :is-barber-profile-active="authStore.isBarberActive" />
+    <BarberCapabilityCard :has-barber-profile="authStore.hasBarberProfile" />
   </div>
 </template>

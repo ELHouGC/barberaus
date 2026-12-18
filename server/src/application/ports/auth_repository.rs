@@ -5,14 +5,12 @@ use uuid::Uuid;
 use crate::application::error::AppError;
 
 #[derive(Debug, Clone, FromRow)]
-
 pub struct UserCredentialsRecord {
     pub user_id: Uuid,
     pub email: String,
     pub password_hash: String,
     pub full_name: String,
     pub is_account_active: bool,
-    pub is_barber_profile_active: bool,
 }
 
 #[allow(dead_code)]
@@ -28,4 +26,7 @@ pub trait UserAuthRepository: Send + Sync {
         tenant_id: &str,
     ) -> Result<Option<String>, AppError>;
     async fn find_by_id(&self, id: Uuid) -> Result<Option<UserCredentialsRecord>, AppError>;
+
+    /// Ownership is derived from the normalized barber_profiles.user_id relation.
+    async fn owns_barber_profile(&self, user_id: Uuid) -> Result<bool, AppError>;
 }

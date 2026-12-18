@@ -85,8 +85,7 @@ The `payload` should conceptually contain:
     "full_name": "...",
     "date_of_birth": null,
     "gender": null,
-    "is_email_verified": true,
-    "has_barber_profile": false
+    "is_email_verified": true
   },
   "client_profile": {
     "is_initialized": true,
