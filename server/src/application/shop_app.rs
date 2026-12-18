@@ -9,7 +9,7 @@ use crate::{
             shop_repository::{ShopRepository, ShopSummaryRecord},
         },
     },
-    cqrs::{ShopCqrsFramework},
+    cqrs::ShopCqrsFramework,
     domain::shop::aggregate::{NewShopBranch, ShopCommand},
 };
 
@@ -20,7 +20,6 @@ pub struct CreatedShopRecord {
     pub location_id: Uuid,
     pub name: String,
 }
-
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreatedBranchRecord {
