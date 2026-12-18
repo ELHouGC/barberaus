@@ -45,7 +45,7 @@ This directory is the maintained project knowledge base. It supplements, rather 
 - [CQRS and event sourcing](architecture/cqrs-event-sourcing.md)
 - [Read-model boundaries](architecture/read-models.md) — account/client view, barber profile queries, shop projections and the targeted refactor plan.
 - [External integrations and native capabilities](architecture/external-integrations.md)
-- [Architecture decision records](delivery/decisions/README.md)
+- [Architecture decision records](delivery/decisions/README.md) — includes [ADR-0001: MapLibre and credit-aware vector tiles](delivery/decisions/ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
 
 ## Audit
 
