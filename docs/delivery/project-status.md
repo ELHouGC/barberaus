@@ -4,7 +4,7 @@
 **Main baseline:** `c8b9bec825e019cfca77cdbc167580a0b46636fd`  
 **Merged milestones:** [#17 — barber discovery and follows](https://github.com/ELHouGC/barberaus/pull/17), [#18 — client-first account and publication decision](https://github.com/ELHouGC/barberaus/pull/18), [#19 — Client Home](https://github.com/ELHouGC/barberaus/pull/19), [#20 — Become a Barber design](https://github.com/ELHouGC/barberaus/pull/20), [#21 — account/barber read-model split](https://github.com/ELHouGC/barberaus/pull/21)  
 **Open feature PR:** [#22 — capability and workspace-context separation](https://github.com/ELHouGC/barberaus/pull/22), draft, local verification pending  
-**Next mission:** Implement minimal owned barber-profile creation, then complete the integrated barber-onboarding E2E pass.
+**Next mission:** Finish the initial Vue barber-onboarding flow and basic Barber workspace entry, then run the consolidated Android E2E pass.
 
 This document distinguishes repository state, user-reported checks, and work still pending. A successful check on an earlier branch is not attributed to a later PR.
 
@@ -37,15 +37,16 @@ This document distinguishes repository state, user-reported checks, and work sti
 | Client Home / Profile Overview / shell | Merged in PR #19 | Adds Home / Discover / Profile navigation, a limited profile overview, and an honest empty community-feed state. No demo posts or fake persistence. |
 | Future social feed | Not implemented | Intended future sources are followed barbers' posts and publicly shared client photos. No feed API or publishing workflow exists. |
 | Client UX polish | Deferred | Current Client Home is a functional starting point, not professionally designed. Refinement is deferred until a design partner is available. |
-| Become a Barber | Design merged in PR #20; B1 in progress on PR #22 | Ownership/session separation is the first backend slice. Explicit workspace switching, minimal profile creation, profile completion, shop/branch and mobile-coverage workflows are still pending. |
+| Become a Barber | Design merged in PR #20; B1 backend in PR #22; minimal profile API in draft PR #23 | Capability and workspace switching are implemented in code. PR #23 adds the specialty catalogue, authenticated owned-profile create/read operations and client API contracts. Initial Vue onboarding UI, profile completion, shop/branch and mobile-coverage workflows remain pending. Local verification is deferred until the onboarding flow is integrated. |
 | Account/barber read-model refactor | Implemented in PR #21 | `user_views` became account-scoped `account_views`; Rust projection is `AccountView`; barber data is read from normalized `barber_profiles`. `has_barber_profile` is not stored in the account projection. |
 | iOS | Unverified | Shared Vue client code exists; iOS build, permissions, navigation and device E2E remain separate verification tasks. |
 
 ## Verification evidence
 
 - After PR #21, the user reported **87 server tests passing** and a successful client build with **157 modules transformed**. These checks predate the B1 changes in PR #22.
-- PR #22 adds focused unit coverage for workspace serialization, JWT/Redis legacy-key decoding and account-projection handling of the legacy barber event. These tests have not yet been run locally.
-- The PR #22 database reset, full server test run, client build and auth E2E checks are pending. No GitHub Actions run is requested.
+- PR #22 adds focused unit coverage for workspace serialization, JWT/Redis legacy-key decoding, refresh credential/account/workspace matching and account-projection handling of the legacy barber event. These tests have not yet been run locally.
+- Draft PR #23 adds focused barber-profile application tests and an authenticated-route guard test. These tests have not yet been run locally.
+- Per the user's instruction, the consolidated database reset, full server test run, client build and Android E2E pass will be run after the initial Vue onboarding flow is integrated. No GitHub Actions run is requested.
 - An unrelated Arcanex repository test/lint output was explicitly excluded from Barberaus status.
 
 ## Existing barber implementation and the barbershop gap
@@ -86,6 +87,7 @@ PR #22 implements B1 capability/workspace separation and the protected workspace
 ## Current PR state
 
 - PRs #17–#21: merged.
-- PR #22: open, draft; capability/workspace separation and protected workspace switching; consolidated local/E2E verification deferred until barber onboarding.
+- PR #22: open, draft; capability/workspace separation and protected workspace switching; consolidated verification deferred until onboarding integration.
+- PR #23: open, draft; initial owned barber-profile API/catalogue; local verification deferred until onboarding integration.
 
 Do not merge a PR without explicit product-owner approval.

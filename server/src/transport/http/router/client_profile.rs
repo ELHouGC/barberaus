@@ -63,6 +63,7 @@ mod tests {
     use crate::{
         application::{
             auth_app::AuthApp,
+            barber_profile_app::BarberProfileApp,
             services::{
                 avatar_asset_cleanup::AvatarAssetCleanupService,
                 email_verification::{EmailSender, EmailVerificationService},
@@ -88,6 +89,7 @@ mod tests {
             persistence::{
                 pg_auth_repository::PgUserAuthRepository,
                 pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
+                pg_barber_profile_repository::PgBarberProfileRepository,
                 pg_email_verification_repository::PostgresEmailVerificationRepo,
                 pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
             },
@@ -181,6 +183,9 @@ mod tests {
                 ),
             ),
         );
+        let barber_profile_app = Arc::new(BarberProfileApp::new(Arc::new(
+            PgBarberProfileRepository::new(db_pool.clone()),
+        )));
         let client_profile_app = Arc::new(crate::application::client_profile_app::ClientProfileApp::new(
             client_cqrs,
             Arc::clone(&cloudinary),
@@ -197,6 +202,7 @@ mod tests {
 
         AppState {
             auth_app,
+            barber_profile_app,
             client_profile_app,
             style_photo_catalog,
             verification_recovery,
@@ -412,6 +418,29 @@ mod tests {
                     .method("DELETE")
                     .uri("/api/v1/me/barbers/00000000-0000-0000-0000-000000000001/follow")
                     .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
+
+    #[tokio::test]
+    async fn barber_profile_creation_route_rejects_unauthenticated_requests() {
+        let response = crate::transport::http::router::barber_profile::create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/me/barber-profile")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"display_name":"Barber","specialties":["fade"]}"#,
+                    ))
                     .unwrap(),
             )
             .await

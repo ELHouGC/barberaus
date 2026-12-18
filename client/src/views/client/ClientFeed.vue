@@ -96,6 +96,6 @@ const followedBarberCount = computed(
       </div>
     </section>
 
-    <BarberCapabilityCard :is-barber-profile-active="authStore.isBarberActive" />
+    <BarberCapabilityCard :has-barber-profile="authStore.hasBarberProfile" />
   </div>
 </template>

@@ -1,17 +1,20 @@
-# Delivery Handoff — Become a Barber: B1 Ownership and Workspace Context
+# Delivery Handoff — Become a Barber: Initial Owned Profile and Onboarding
 
 **Snapshot date:** 2026-12-18  
 **Repository:** `ELHouGC/barberaus`  
 **Main baseline:** `c8b9bec825e019cfca77cdbc167580a0b46636fd`  
-**Working branch:** `feat/barber-workspace-context`  
-**Current PR:** [#22 — capability and workspace-context separation](https://github.com/ELHouGC/barberaus/pull/22), draft
+**B1 branch:** `feat/barber-workspace-context`  
+**Current implementation branch:** `feat/barber-profile-creation`  
+**B1 PR:** [#22 — capability and workspace-context separation](https://github.com/ELHouGC/barberaus/pull/22), draft  
+**Current feature PR:** #23 — initial owned barber-profile API/catalogue, draft
 
 ## Current state
 
 - PRs #17–#21 are merged. PR #21 completed the account/barber read-model split.
-- PR #22 implements the first B1 backend slice. The branch is attached to PR #22; use the current head shown on GitHub when updating your local checkout.
+- PR #22 implements B1 capability/workspace separation and protected session switching. Its local verification is intentionally deferred.
+- PR #23 adds the initial owned barber-profile API, specialty catalogue, profile read operation and client transport contracts. The initial Vue flow is still pending.
 - The user reported 87 passing server tests and a successful client build (157 modules) after PR #21. Those results do **not** verify PR #22.
-- Local database reset, server tests, client build and B1 auth E2E are still pending for PR #22. No CI workflow is requested.
+- The user asked to move quickly and consolidate the local database reset, full server tests, client build and Android E2E after the short Vue onboarding flow is integrated. PR #22/#23 have not yet been locally verified. No CI workflow is requested.
 
 ## Product rules to preserve
 
@@ -56,23 +59,30 @@ Then exercise signup → email verification → login and refresh. Confirm:
 
 The new migration requires an empty local migration run because the previous boolean column is dropped. Do not apply this reset strategy to shared or production databases.
 
-## Next implementation slice — minimal barber-profile creation
+## Implemented backend slice — owned barber-profile creation
 
-The capability and active-workspace backend contract, including protected workspace switching, is now implemented in PR #22. The product owner has asked to move quickly and consolidate local/E2E verification after the barber onboarding flow is integrated. Do not pause for a standalone full E2E pass at this point; still keep code changes narrow and add focused tests alongside the next implementation.
+Draft PR #23 adds the first profile-creation API. Local verification is intentionally deferred until the initial Vue onboarding flow is integrated.
 
-Implement the first owned barber-profile creation operation:
+- A dedicated `BarberProfileRepository` port and PostgreSQL adapter use normalized `barber_profiles`.
+- `POST /api/v1/me/barber-profile` derives `user_id` only from `AuthContext`; the request contains no owner or profile ID.
+- PostgreSQL generates a separate `barber_id`.
+- The request requires a nonblank display name and at least one unique specialty key from the active `barber_specialties` catalogue.
+- Creation explicitly publishes the profile (`is_listed = TRUE`) and leaves `rating`, `available`, image, business name and locations unset/null.
+- A transaction validates active specialty keys before insert; `ON CONFLICT (user_id) DO NOTHING` enforces the one-owned-profile rule under concurrent submissions.
+- Repeated creation returns the existing profile conflict. `GET /api/v1/me/barber-profile` reads only the authenticated account's owned profile.
+- `GET /api/v1/catalog/barber-specialties` returns the active localized catalogue.
+- Client transport contracts and API methods are in place. Vue onboarding and Barber workspace UI remain next.
 
-- Add a dedicated barber profile repository port and PostgreSQL implementation; use the normalized `barber_profiles` table.
-- Derive owner `user_id` exclusively from `AuthContext`; the request must not accept `user_id` or `barber_id`.
-- Generate a new `barber_id` on the server.
-- Require a nonblank public display name and at least one specialty from the existing canonical catalogue.
-- Create the row as listed only after explicit submission; keep rating and availability NULL.
-- Keep profile creation and capability resolution on the normalized `barber_profiles.user_id` ownership relation. Do not emit/use `BarberProfileEnabled` as a second ownership source.
-- Enforce the existing unique ownership constraint and return a conflict when the account already owns a barber profile.
-- Do not create shop, branch, mobile coverage, services or schedule records in this operation.
-- Add focused repository/application/HTTP tests for missing ownership, duplicate creation, invalid specialties, generated separate `barber_id`, publication and account ownership.
+Starter specialty keys seeded in this migration are `haircutting`, `fades_and_tapers`, `beard_grooming`, `hair_styling`, `hair_coloring` and `hair_design`. Treat the labels/catalogue as an initial V1 baseline for product review, not a forever-closed taxonomy.
 
-After the minimal create API works, implement only the initial short Vue flow (intro, public identity, specialties, review/create) and a basic Barber workspace entry. Defer shop/mobile progressive completion until its domain model is ready.
+Do not add shop, branch, mobile coverage, services, schedules, CQRS ownership events or duplicate account flags to this creation operation.
+
+## Next implementation slice — short Vue onboarding and Barber workspace
+
+- Add the short intro → public display name → specialty selection → review/create flow.
+- Load specialty choices from the new catalogue endpoint; do not hardcode the UI options.
+- After a successful create, refresh session capability and switch the session to `BARBER` using the protected workspace endpoint.
+- Add a minimal Barber workspace screen with a switch-back-to-Client action. Do not build progressive shop/mobile completion in this UI slice.
 
 ### Consolidated verification checkpoint
 

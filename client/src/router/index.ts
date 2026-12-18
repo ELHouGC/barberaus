@@ -29,6 +29,18 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/barber/onboarding',
+      name: 'barber-onboarding',
+      component: () => import('@/views/barber/BecomeBarberView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/barber/workspace',
+      name: 'barber-workspace',
+      component: () => import('@/views/barber/BarberWorkspaceView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/clientfeed',
       component: () => import('@/views/client/ClientAppShell.vue'),
       meta: { requiresAuth: true },
@@ -89,17 +101,34 @@ const router = createRouter({
   ]
 })
 
-// Global Navigation Guard
+// Global navigation guard keeps the route tree aligned with the server-issued workspace.
 router.beforeEach((to, _from, next) => {
   const authStore = useAuthStore()
 
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {
     next({ name: 'login' })
-  } else if (to.meta.requiresGuest && authStore.isAuthenticated) {
-    next({ name: 'clientfeed' })
-  } else {
-    next()
+    return
   }
+
+  if (to.meta.requiresGuest && authStore.isAuthenticated) {
+    next({ name: authStore.activeWorkspace === 'BARBER' ? 'barber-workspace' : 'clientfeed' })
+    return
+  }
+
+  if (to.name === 'barber-workspace' && authStore.activeWorkspace !== 'BARBER') {
+    next({ name: 'clientfeed' })
+    return
+  }
+
+  if (
+    authStore.activeWorkspace === 'BARBER' &&
+    (to.path.startsWith('/clientfeed') || to.name === 'barber-onboarding')
+  ) {
+    next({ name: 'barber-workspace' })
+    return
+  }
+
+  next()
 })
 
 export default router

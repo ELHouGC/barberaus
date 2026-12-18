@@ -301,12 +301,31 @@ The exact routes, tables and persistence adapters must be finalized against exis
 
 ### B3 — Minimal barber profile creation and publication
 
+
+
+**Initial backend implementation is in draft PR #23; local verification is deferred until the Vue onboarding flow is integrated.**
+
+
+
 - Add authenticated application/API operation; derive owner identity from `AuthContext`.
-- Generate a new stable `barber_id`.
-- Require only the minimum public identity and at least one valid specialty.
-- Create and publish the profile without requiring a shop, branch, mobile area, service or schedule.
-- Enforce one owned profile per account and preserve client capability.
-- Test duplicate creation, ownership, invalid specialties and the discovery projection.
+
+- Generate a new stable `barber_id` independently in PostgreSQL.
+
+- Require a nonblank public display name and at least one unique active specialty key from the `barber_specialties` catalogue.
+
+- Create and publish the profile (`is_listed = TRUE`) only after explicit submission.
+
+- Keep rating and availability NULL, and do not require or create an image, business name, shop, branch, mobile area, service or schedule.
+
+- Enforce one owned profile per account through the unique `barber_profiles.user_id` constraint; concurrent duplicate submissions return a conflict.
+
+- Provide an authenticated read operation for the current account's owned profile and a catalogue endpoint for available specialties.
+
+- Preserve client capability; no `EnableBarberProfile` event or parallel capability flag is written.
+
+- The initial specialty seed is a starter V1 catalogue: `haircutting`, `fades_and_tapers`, `beard_grooming`, `hair_styling`, `hair_coloring` and `hair_design`. Its labels and coverage can be reviewed as product data; profile creation accepts only active catalogue keys.
+
+- Focused application tests cover required data, duplicate specialty selection, unsupported keys and successful published profile creation. Repository/HTTP/database and Android E2E verification remain part of the consolidated onboarding checkpoint.
 
 ### B4 — Progressive profile completion and work arrangements
 

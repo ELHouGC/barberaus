@@ -6,3 +6,4 @@ pub mod avatar_asset_cleanup_outbox;
 pub mod style_photo_catalog_repository;
 pub mod location_resolver;
 pub mod barber_discovery_repository;
+pub mod barber_profile_repository;

@@ -58,28 +58,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app_state = AppState::new(db_pool, redis_pool, config);
 
-    // The outbox is durable in PostgreSQL; this task only polls and processes
-    // due jobs. Process restarts are safe because expired leases are reclaimed.
     let recovery_worker = Arc::clone(&app_state.verification_recovery);
     tokio::spawn(async move {
         recovery_worker.run().await;
     });
 
-    // AvatarRemoved events enqueue cleanup jobs transactionally in PostgreSQL.
-    // The worker retries provider failures and reclaims expired processing leases.
     let avatar_cleanup_worker = Arc::clone(&app_state.avatar_asset_cleanup);
     tokio::spawn(async move {
         avatar_cleanup_worker.run().await;
     });
 
     let cors = CorsLayer::new()
-        // 1. Explicitly list frontend origins (Do NOT use Any / '*')
         .allow_origin(AllowOrigin::list([
             HeaderValue::from_static("http://localhost:5173"),
             HeaderValue::from_static("http://tauri.localhost"),
             HeaderValue::from_static("tauri://localhost"),
         ]))
-        // 2. Allow necessary HTTP methods
         .allow_methods([
             Method::GET,
             Method::POST,
@@ -87,7 +81,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Method::DELETE,
             Method::OPTIONS,
         ])
-        // 3. Allow standard authentication headers
         .allow_headers([
             header::AUTHORIZATION,
             header::ACCEPT,
@@ -95,12 +88,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             header::COOKIE,
             header::HeaderName::from_static("x-refresh-token"),
         ])
-        // 4. Crucial: Allow HttpOnly cookies across origins
         .allow_credentials(true);
 
     let app = Router::new()
         .route("/health", get(health_check))
         .merge(http::router::auth::create_router(app_state.clone()))
+        .merge(http::router::barber_profile::create_router(app_state.clone()))
         .merge(http::router::client_profile::create_router(
             app_state.clone(),
         ))

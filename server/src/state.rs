@@ -5,21 +5,22 @@ use std::sync::Arc;
 use crate::{
     application::{
         auth_app::AuthApp,
+        barber_profile_app::BarberProfileApp,
         client_profile_app::ClientProfileApp,
         services::{
             avatar_asset_cleanup::AvatarAssetCleanupService,
+            barber_discovery::BarberDiscoveryService,
             cloudinary_service::CloudinaryService,
             email_verification::{EmailSender, EmailVerificationService},
+            location_resolution::LocationResolutionService,
             style_photo_catalog::StylePhotoCatalogService,
             verification_recovery::VerificationRecoveryService,
-            barber_discovery::BarberDiscoveryService,
-            location_resolution::LocationResolutionService,
         },
         ports::{
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+            location_resolver::LocationResolver,
             style_photo_catalog_repository::StylePhotoCatalogRepository,
             verification_recovery_outbox::VerificationRecoveryOutbox,
-            location_resolver::LocationResolver,
         },
     },
     config::{AppEnvironment, Config},
@@ -31,8 +32,9 @@ use crate::{
         persistence::{
             pg_auth_repository::PgUserAuthRepository,
             pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
-            pg_email_verification_repository::PostgresEmailVerificationRepo,
             pg_barber_discovery_repository::PgBarberDiscoveryRepository,
+            pg_barber_profile_repository::PgBarberProfileRepository,
+            pg_email_verification_repository::PostgresEmailVerificationRepo,
             pg_style_photo_catalog_repository::PostgresStylePhotoCatalogRepository,
             pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
         },
@@ -42,6 +44,7 @@ use crate::{
 #[derive(Clone)]
 pub struct AppState {
     pub auth_app: AuthApp,
+    pub barber_profile_app: Arc<BarberProfileApp>,
     pub client_profile_app: Arc<ClientProfileApp>,
     pub style_photo_catalog: Arc<StylePhotoCatalogService>,
     pub verification_recovery: Arc<VerificationRecoveryService>,
@@ -111,8 +114,6 @@ impl AppState {
             Arc::clone(&cloudinary_service),
         ));
 
-        // Both public catalog reads and protected style preference writes use
-        // this same repository-backed application service.
         let style_catalog_repository: Arc<dyn StylePhotoCatalogRepository> =
             Arc::new(PostgresStylePhotoCatalogRepository::new(db_pool.clone()));
         let style_photo_catalog =
@@ -135,6 +136,10 @@ impl AppState {
         let barber_discovery =
             Arc::new(BarberDiscoveryService::new(barber_discovery_repository));
 
+        let barber_profile_repository =
+            Arc::new(PgBarberProfileRepository::new(db_pool.clone()));
+        let barber_profile_app = Arc::new(BarberProfileApp::new(barber_profile_repository));
+
         let client_profile_app = Arc::new(ClientProfileApp::new(
             client_profile_cqrs_framework,
             cloudinary_service,
@@ -146,6 +151,7 @@ impl AppState {
 
         Self {
             auth_app,
+            barber_profile_app,
             client_profile_app,
             style_photo_catalog,
             verification_recovery,
