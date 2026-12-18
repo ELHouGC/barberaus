@@ -24,5 +24,8 @@
     "file_too_large": "Le fichier image est trop volumineux. La taille maximale autorisée est de 5 Mo.",
     "invalid_format": "Veuillez téléverser un fichier image valide (JPEG, PNG ou WebP).",
     "image_too_small": "La résolution de l’image est trop faible. La taille minimale est de 200 × 200 pixels."
-  }
+  },
+  "required": "Ce champ est obligatoire.",
+  "duplicate": "Supprimez les sélections en double.",
+  "unsupported_specialty": "Choisissez une spécialité dans la liste disponible."
 }

@@ -24,5 +24,8 @@
     "file_too_large": "The image file is too large. Maximum allowed size is 5MB.",
     "invalid_format": "Please upload a valid image file (JPEG, PNG, or WebP).",
     "image_too_small": "The image resolution is too low. Minimum size is 200x200 pixels."
-  }
+  },
+  "required": "This field is required.",
+  "duplicate": "Remove duplicate selections.",
+  "unsupported_specialty": "Choose a specialty from the available list."
 }
