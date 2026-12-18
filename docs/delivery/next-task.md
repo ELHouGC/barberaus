@@ -98,6 +98,7 @@ This source audit is not an approved schema. The product-level decisions below h
 - Multi-branch support is included structurally, with no fixed database branch cap. Future paid-plan limits are server-side entitlements; downgrade must not delete branches. Pricing and exact limits are deferred.
 - Branch hard deletion is unavailable to shop owners/managers. Only an explicitly accepted deletion request from authorized Barberaus Support may authorize deletion, even where history exists. The workflow must preserve an audit trail and handle historical references under the applicable retention policy; this product rule is not itself a legal-compliance guarantee.
 - Ordinary branch deactivation is reversible and does not require Support: the shop owner can deactivate a branch, which hides it from discovery and prevents new barber assignments while preserving all existing records and assignments. Reactivation restores it only when normal shop/branch eligibility rules are met.
+- An account cannot be deleted while it owns a shop. For an active shop, the owner must first complete an accepted ownership transfer. A closed shop requires a controlled Support-assisted ownership-transfer or closure/retention resolution before account deletion, so the business is not orphaned; the exact Support workflow and retained-record handling remain to be defined.
 
 ## B2 decisions still to resolve
 
@@ -105,6 +106,7 @@ This source audit is not an approved schema. The product-level decisions below h
 - Whether existing `barber_location_assignments` can be migrated cleanly to branch assignments, and how manually provisioned profiles/locations are treated in the disposable local database.
 - How discovery combines shop-branch and mobile-coverage paths without duplicating barber results.
 - The precise technical workflow for support-approved branch deletion and historical-reference retention, with legal review before production.
+- The precise Support-assisted process for resolving a closed shop before its owner can delete their account, including ownership and retained-record handling.
 - Whether ordinary branch removal (without deletion) needs a reversible inactive/archived state and who can perform it.
 
 Keep this milestone limited to B2. Do not design B3 services, B4 schedules, or B5 booking as part of this task.
