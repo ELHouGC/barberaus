@@ -7,7 +7,10 @@ use crate::{
     application::error::{AppError, Violation},
     state::AppState,
     transport::{
-        dto::shop::{BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest, ShopCreatedResponse, ShopSummaryResponse},
+        dto::shop::{
+            BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest,
+            ShopCreatedResponse, ShopSummaryResponse,
+        },
         http::extractors::auth_context::AuthContext,
         response::ApiResponse,
     },
