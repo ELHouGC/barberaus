@@ -370,7 +370,7 @@ Community sharing (portfolio posts, client photo sharing, social feed, interacti
 
 The following are now confirmed and should not be reopened as unresolved questions: multiple shop memberships per barber; shop work and home visits may be combined; mobile coverage is selected by towns/communes; a mobile-only barber does not need a shop.
 
-## 9. Acceptance boundaries
+## 10. Acceptance boundaries
 
 The initial Become a Barber mission is complete when an existing client can create one owned public barber profile, configure one or more authorized shop memberships and branch assignments, configure mobile service coverage, or configure both; confirm exact shop-branch locations where applicable; publish immediately; retain the client capability; and explicitly switch workspace without account duplication.
 
