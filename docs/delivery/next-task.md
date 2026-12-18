@@ -76,18 +76,31 @@ The initial source inspection confirms these boundaries:
 4. Mobile coverage needs a supported administrative-area catalogue with stable IDs. If nearby discovery must match a transient client coordinate against mobile coverage, the design also needs a reliable way to resolve that coordinate to an area or query canonical area geometry. Labels from Nominatim are insufficient.
 5. The current discovery query must be revised to include shop-branch paths and the separately defined mobile-coverage path, while avoiding duplicate barber results.
 
-This is a source audit, not an approved schema. Exact table names, role names, join flow, administrative dataset, and migration/backfill strategy remain open until product/technical decisions are made.
+This source audit is not an approved schema. The product-level decisions below have been confirmed, but exact table names, constraints, lifecycle implementation, administrative dataset, and migration/backfill strategy still require technical design.
 
-## B2 decisions to resolve from evidence
+## B2 product decisions confirmed
 
-- How membership to an existing shop is requested and authorized.
-- Which shop roles can create/edit branches and manage assignments.
-- How a shop creator obtains the initial owner membership and first branch.
-- Which authoritative administrative-area dataset supplies commune/town IDs.
-- Whether existing `barber_location_assignments` can be migrated cleanly to branch assignments, and how existing manually provisioned profiles/locations are treated in the disposable local database.
-- How discovery uses shop branches and mobile coverage without duplicating location records.
+- A shop is a shared business identity independent of a barber profile. The architecture can support a non-barber business owner; initial shop creation is exposed to accounts with an owned barber profile.
+- A shop has exactly one owner, optional managers, and barber members. Shop-management roles are account-level and separate from whether a barber profile is assigned to a branch.
+- Both join paths exist: barber join requests require owner/manager approval; shop invitations require barber acceptance.
+- Ownership transfer is a two-party proposal to an existing active member. The proposed owner must accept; the previous owner becomes a manager or barber member selected in the proposal. The change is atomic.
+- Shop name is required but not globally unique. Initial profile description, logo, cover image, and contact information are optional.
+- Every branch has a stable ID, a required display name unique within its shop, and one confirmed physical PostGIS location. Owner/manager must explicitly confirm the adjusted map pin; GPS and reverse-geocoding are suggestions only.
+- A branch is publicly discoverable only while it has an eligible barber: active shop membership, explicit branch assignment, and listed public barber profile. An unstaffed branch remains stored but hidden.
+- A shop starts private and becomes discoverable with a confirmed first branch and at least one eligible barber. Shop-level owner pause and closure override branch eligibility; an eligible barber's return restores discovery automatically unless visibility is paused or the shop is closed.
+- Shop closure preserves records and disables new join requests/invitations and branch assignments. Reopening does not bypass visibility or eligibility requirements.
+- Multi-branch support is included structurally, with no fixed database branch cap. Future paid-plan limits are server-side entitlements; downgrade must not delete branches. Pricing and exact limits are deferred.
+- Branch hard deletion is unavailable to shop owners/managers. Only an explicitly accepted deletion request from authorized Barberaus Support may authorize deletion, even where history exists. The workflow must preserve an audit trail and handle historical references under the applicable retention policy; this product rule is not itself a legal-compliance guarantee.
 
-Do not invent final role names, approval flows, tables, or columns before the source audit and product decisions. Keep this milestone limited to B2.
+## B2 decisions still to resolve
+
+- Which authoritative administrative-area dataset supplies stable commune/town IDs and geometry.
+- Whether existing `barber_location_assignments` can be migrated cleanly to branch assignments, and how manually provisioned profiles/locations are treated in the disposable local database.
+- How discovery combines shop-branch and mobile-coverage paths without duplicating barber results.
+- The precise technical workflow for support-approved branch deletion and historical-reference retention, with legal review before production.
+- Whether ordinary branch removal (without deletion) needs a reversible inactive/archived state and who can perform it.
+
+Keep this milestone limited to B2. Do not design B3 services, B4 schedules, or B5 booking as part of this task.
 
 ## Explicit exclusions from B2
 
