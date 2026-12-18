@@ -2,89 +2,83 @@
 
 **Snapshot date:** 2026-12-18  
 **Repository:** `ELHouGC/barberaus`  
-**Current implementation branch:** `feat/barber-profile-creation`  
-**Capability/workspace PR:** [#22](https://github.com/ELHouGC/barberaus/pull/22), draft  
-**Initial barber onboarding PR:** [#23](https://github.com/ELHouGC/barberaus/pull/23), draft, stacked on #22  
-**Documentation PR:** [#24](https://github.com/ELHouGC/barberaus/pull/24), draft, stacked on #23
+**Main HEAD:** `36293f3816f6978f50876e3d90fe53a7d0905443`  
+**Current implementation branch:** `feat/b2-shop-domain-foundation`  
+**Merged prerequisites:** PR #22, #23 and #24  
+**Current B2 slice:** shop and initial branch persistence/domain foundation  
+**Implementation status:** written; local migration/build/test verification not yet performed
 
-## Current implementation and verification
+## Merged prerequisites
 
-- PRs #17–#21 are merged. PR #21 split account/client views from normalized barber profiles.
-- PR #22 implements canonical barber ownership, typed `active_workspace`, protected workspace switching, and client auth changes.
-- PR #23 implements initial owned barber-profile creation, specialty catalogue, Vue onboarding, minimal Barber workspace, and workspace return.
-- The user reports **100 Rust tests passing** and has run Android E2E against the initial onboarding integration.
-- Android E2E exposed two client-side issues: the client avatar did not show after returning to Client, and the capability card showed a stale “Become a Barber” action.
-- Three targeted fixes have been pushed to PR #23:
-  - [Use current barber capability in the client home card](https://github.com/ELHouGC/barberaus/commit/6762a97c4ed83ecf42f4ace3e23d062b72ef42d8)
-  - [Refresh the client projection on workspace return](https://github.com/ELHouGC/barberaus/commit/eb0293b7becb808003062af4a1fe6736b387f9fb)
-  - [Refresh the client projection after onboarding](https://github.com/ELHouGC/barberaus/commit/cab63b70ed7733a2c52d97852147675ee5586d5b)
-- Those latest UI fixes still need the user's focused Android retest. Do not claim they are verified until the user reports the result.
-- No implementation PR has been merged without explicit approval.
+- PR #22 — canonical barber ownership, typed `active_workspace`, protected workspace switching.
+- PR #23 — owned barber-profile creation, specialty catalogue and initial Barber workspace.
+- PR #24 — approved product rules, worldwide geography assumptions, MapLibre/Stadia integration constraints and B2 roadmap.
 
-## Agreed roadmap — preserve this order
+The latest Android client-feed fixes on PR #23 still need focused device retesting. The earlier user-reported 100 Rust test result predates the current B2 branch and is not evidence for the new B2 code.
 
-| Milestone | Scope |
-|---|---|
-| **B2** | Shops, memberships, branches, mobile coverage |
-| **B3** | Service catalogue and barber-owned service management |
-| **B4** | Availability and schedules |
-| **B5** | Booking workflow |
-| **Later** | Payments, cancellations, reviews and business analytics |
+## B2.1 — Shop and first-branch foundation implemented on the feature branch
 
-Community sharing is also deferred for later. See [Community and Sharing](../product/specs/community-sharing.md).
+### Schema and persistence
 
-**Do not start B5 booking now. The next milestone is B2.**
+- Migration: `server/migrations/20261218190000_b2_shop_foundation.sql`.
+- New tables: `shops`, `shop_memberships`, `shop_branches`, `shop_audit_events`.
+- Shop ownership links to its active owner membership; the owner FK prevents deleting an account while it still owns a shop.
+- Membership history uses state transitions and stable membership IDs; rejoining is designed to use a new row.
+- Branches have a per-shop unique display name, one canonical `locations.location_id`, and reversible active/deactivated state.
+- The development database is disposable. Do not backfill existing development rows; test the full migration sequence from an empty database. This is not permission to reset shared/production data.
 
-## Next task — B2 source and domain audit
+### Domain, application and API
 
-Before changing code or schema, inspect the actual implementation and map the existing relationships:
+- `ShopAggregate` / `ShopEvent` support private draft shop creation, initial confirmed branch, adding branches, and owner-only deactivation/reactivation.
+- Shop projections write relational shop/membership/branch/audit rows and a PostGIS point into the existing `locations` table.
+- `ShopApp` checks that the authenticated owner has an owned barber profile before shop creation.
+- Authenticated routes currently expose shop listing/creation and branch add/deactivate/reactivate.
+- Current branch commands are owner-only. Manager authorization and other membership roles/flows are not implemented yet.
+- Domain tests were added for draft creation, explicit location confirmation, coordinate validation, owner authorization, branch-name uniqueness and reversible deactivation. They have not been executed.
 
-1. Read the migrations defining `barber_profiles`, `locations`, and `barber_location_assignments`.
-2. Trace every backend query/command/API that reads or writes barber locations and discovery results.
-3. Inspect `AuthContext`, `barber_profiles.user_id`, and the current authorization patterns to ground shop membership permissions.
-4. Reuse the documented self-hosted Nominatim/OSM integration for a worldwide product. Inspect the existing adapter and current development extract for the OSM object identifiers and boundary geometry needed by mobile coverage. The Algeria-only extract is a local resource-capacity choice; if it lacks the needed objects, re-import a suitable larger or different extract rather than constraining the product or adding another geocoder by default.
-5. Record the exact current schema and constraints, then propose the smallest normalized B2 model.
+### Important implementation limitation
 
-**Phase 0 constraints confirmed by the product owner:**
+The custom CQRS query projection currently logs database projection failures because the CQRS query dispatch API does not propagate them back to the command. Per-shop advisory locking and bounded retry of sequence gaps reduce a concurrent ordering race, but persistent projection failure/restart recovery is not durable yet. This must be addressed and tested before production acceptance. Branch mutation response/projection consistency also needs verification.
 
-- The current development database is disposable. B2 does not need to backfill or preserve its existing development rows. Design the new schema, reset the local database, and verify the complete migration sequence from an empty database. This is not authorization to discard future shared or production data.
-- Keep the existing self-hosted Nominatim service and Barberaus integration as the geographic platform. Design mobile coverage for worldwide use, not only Algeria. The current Algeria-only import is due to development storage/compute limits, not a product limitation; if it lacks required town/commune OSM objects or polygons, re-import a larger or different extract suitable for the development task. Extend the existing adapter/DTO as needed. Production deployment must provision and update Nominatim data for the intended worldwide coverage.
-- Use MapLibre GL JS in the Vue/Tauri WebView with vector tiles; Stadia Maps is the initial hosted integration target, but the provider/style URL and credentials remain configurable. Use Stadia source zoom 0–14 with a provisional branch-picker camera maximum of 18 via overzoom, and preserve provider source `maxzoom` from TileJSON/style metadata. Start with MapLibre's default dynamic cache, honor permitted local HTTP cache headers, avoid prefetch and duplicate map instances, and do not implement server-side caching/proxying or offline tile packs. Keep attribution, protect/rotate credentials, enable credit alerts, and verify WebGL2 on actual Android/iOS WebViews. The detailed contract is in [External Integrations](../architecture/external-integrations.md).
-- Support-approved branch hard deletion and Support-assisted resolution of closed-shop ownership before account deletion require a Backoffice management system. Defer that Backoffice and both support workflows beyond B2. In B2, branch hard deletion is unavailable (reversible owner-controlled deactivation remains supported), and account deletion stays blocked while the account owns a closed shop until the future support process exists.
+## Immediate next task — local verification of B2.1
 
-The B2 design must support:
+From the repository root, check out `feat/b2-shop-domain-foundation`, then run:
 
-- A barber belonging to multiple shops.
-- Multiple branches per shop, each with one canonical PostGIS location.
-- Explicit assignments for the particular branches where each barber works.
-- Membership authorization and shop roles/lifecycle.
-- Mobile/home-visit coverage by stable commune/town IDs, alongside or independently of shop work.
-- A mobile-only barber with no shop affiliation.
-- Customer destination addresses remaining separate from public work arrangements.
+```powershell
+cd server
+cargo fmt --check
+cargo test
+```
 
-### B2 source audit — current implementation facts
+Also recreate the disposable development PostgreSQL database and apply every migration from an empty database in filename order. Verify that the shop tables, deferred owner-membership constraint and PostGIS branch location insert all work. Report the exact commands and outcomes; do not treat the tests as passed until those checks run.
 
-The initial source inspection confirms these boundaries:
+If a check fails, fix that before expanding the B2 surface area. Do not add CI workflows.
 
-- `barber_profiles` is the canonical public profile, keyed by `barber_id`; nullable unique `user_id` represents ownership. `business_name` is only an optional string, not a shop.
-- `locations` stores a PostGIS `GEOGRAPHY(POINT, 4326)` and has a GiST spatial index. Its current `name` and `address` fields are nullable.
-- `barber_location_assignments` currently relates `barber_id` directly to `location_id`, has `is_primary`, a composite primary key, and a partial unique index allowing one primary location per barber. Its current FK targets `barber_profiles(barber_id)`.
-- `PgBarberDiscoveryRepository` searches through that direct assignment, uses `ST_DWithin` and `ST_Distance`, and returns the nearest matching physical location per published barber. A B2 migration must account for this read path and preserve intended discovery behavior.
-- The inspected migration set contains no first-class shop, shop membership, shop branch, barber-to-branch assignment, or administrative-area/mobile-coverage table.
-- Nominatim is already integrated as the self-hosted reverse/text place resolver. The current development instance uses an Algeria-only OpenStreetMap extract because of local storage/compute capacity; this is not a product or schema restriction. The existing application DTO maps locality/district/region labels and coordinates but does not expose OSM object references or administrative boundary geometry. Nominatim supports OSM object references and optional polygon output; Phase 0 must verify suitable town/commune (or locally equivalent) objects in the current extract. If they are missing, re-import a suitable extract. Keep the coverage model country-neutral and account for country-specific administrative hierarchies; a separate geographic source is not the default plan.
-- `AuthContext` exposes the authenticated `user_id` and `active_workspace`. `require_auth` validates the token and blacklist, but does not itself authorize shop membership or require the BARBER workspace. Existing owned-profile operations derive ownership from `AuthContext`; B2 needs explicit resource-level authorization.
-- Generic access error variants exist, but no shop/tenant/role policy or reusable membership authorization implementation is present in the inspected source.
+## Next implementation slice after B2.1 verification
 
-### B2 design implications
+**B2.2 — Membership and shop authorization lifecycle.**
 
-1. A branch should own/reference one canonical PostGIS location; several barbers working at the same branch should share that branch/location rather than duplicate physical points.
-2. Barber-to-branch assignment must be constrained by an active membership in the branch's owning shop and an explicit approval by the owner or an authorized manager.
-3. Shop membership authorization needs a lifecycle and permissions model; it cannot be inferred from the current `active_workspace` alone.
-4. Mobile coverage should use the existing Nominatim/OSM source to resolve selectable towns/communes or their local equivalents worldwide. A centroid or display label alone is insufficient for area containment; verify usable OSM references and boundary geometry, re-import a suitable development extract if needed, and store/query canonical coverage geometry in the application PostGIS database where appropriate. Do not assume every country uses the same administrative hierarchy or terminology.
-5. Use OpenStreetMap-derived tiles for the interactive branch-pin picker. Keep the tile endpoint configurable, preserve visible attribution, and choose a provider/deployment whose production terms and capacity are appropriate.
-6. The current discovery query must be revised to include shop-branch paths and the separately defined mobile-coverage path, while avoiding duplicate barber results.
+Implement the domain/DB/service/API for:
+- barber join requests and owner/manager approval/rejection;
+- shop invitations and barber acceptance/decline;
+- one active membership per user/shop, preserving terminated/rejected/withdrawn history;
+- manager invitation/acceptance and owner-only revocation, separate from barber branch assignment;
+- owner-authorized membership termination and voluntary departure;
+- accepted two-party ownership transfer;
+- audit and approved notification boundaries.
 
-This source audit is not an approved schema. The product-level decisions below have been confirmed. Exact table names, constraints, lifecycle implementation, and Nominatim area-resolution contract still require technical design. Existing development rows do not require a backfill because the current database is disposable.
+Do not implement barber-to-branch assignment approval until membership lifecycle and resource authorization are sound. Do not start B3 services, B4 schedules, or B5 booking.
+
+## Existing source-audit facts
+
+- `barber_profiles` is the canonical public profile keyed by `barber_id`; nullable unique `user_id` represents account ownership. `business_name` is not a shop entity.
+- `locations` stores PostGIS `GEOGRAPHY(POINT, 4326)` with a GiST spatial index.
+- `barber_location_assignments` is the old direct barber-to-location relation; the existing discovery query uses it. Replace/evolve this path deliberately in B2 without duplicating physical coordinates.
+- `AuthContext` provides `user_id` and `active_workspace`; `require_auth` does not authorize shop membership/roles. Shop resource authorization must be explicit and server-side.
+- The old `user_shop_memberships` scaffold in the initial auth migration is not the B2 model. It has a legacy `tenant_id`/role/`is_active` shape; it has not been reused or removed. Confirm whether any runtime code still references it before retiring it in a later migration.
+- Nominatim is already used for authenticated reverse lookup and text search. Its current development extract is Algeria-only because of local capacity, not product scope. Keep the B2 model worldwide and country-neutral; re-import a suitable extract if needed to inspect OSM object references and boundary geometry.
+- MapLibre GL JS and the Stadia initial hosted vector tile target, provider replaceability, native z0–14 source level, provisional camera overzoom, local cache and credit constraints are recorded in [ADR-0001](decisions/ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
+- The current shop event/projection technical direction and open recovery limitation are recorded in [ADR-0002](decisions/ADR-0002-shop-aggregate-and-postgis-projections.md).
 
 ## B2 product decisions confirmed
 
