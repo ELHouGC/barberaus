@@ -100,13 +100,13 @@ The `payload` should conceptually contain:
 }
 ~~~
 
-The `has_barber_profile` field is retained temporarily as a legacy projection/API compatibility summary. It is not an authorization source of truth; ownership is checked against `barber_profiles.user_id`. Remove the field from the account projection after all current consumers are migrated. Exact API response DTOs can retain a computed field during that transition.
+Barber capability is not stored in the account projection. The session/auth API may expose a computed `has_barber_profile` field resolved from `barber_profiles.user_id`; it is not copied into `AccountView`.
 
 ### Rust type and repository names
 
 - Rename `UnifiedUserView` to `AccountView`.
 - Remove `BarberProfileViewSection` from this projection type.
-- Keep `IdentityViewSection` and `ClientProfileViewSection`. Retain the legacy `has_barber_profile` event-derived summary only during the compatibility transition; do not trust it for authorization.
+- Keep `IdentityViewSection` and `ClientProfileViewSection`. Do not store barber capability in this projection; resolve it from the canonical `barber_profiles.user_id` ownership association.
 - Keep the standard `view_id` property/column because of the pinned adapter contract. Its value is always `user_id.to_string()`.
 - Name the two typed repository aliases by their aggregate responsibility (for example, `ClientProfileViewRepository` and `UserAccountViewRepository`) while both point to the same `account_views` table.
 - Both `UserAccountAggregate` and `ClientProfileAggregate` may continue projecting to this same account view because both aggregate IDs are the same authenticated `user_id`.

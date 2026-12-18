@@ -275,7 +275,7 @@ The exact routes, tables and persistence adapters must be finalized against exis
 - Separate that capability from session `active_profile`.
 - Ensure login starts in the client workspace.
 - Add an explicit, ownership-checked workspace-switch operation.
-- Preserve compatibility with the current client auth payload while migrating the legacy boolean safely.
+- Preserve the client auth contract using `has_barber_profile` computed from normalized ownership, and use `active_workspace` for the selected session context. The legacy relational boolean is retired by an ordered migration.
 
 ### B2 — Barbershop, membership, branch, mobile coverage and completion rules
 
