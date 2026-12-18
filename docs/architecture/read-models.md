@@ -144,7 +144,7 @@ Keep `BarberFollowed` and `BarberUnfollowed` on the existing client-profile aggr
 
 Replace the current target-validation step in `ClientProfileApp::follow_barber()` with a dedicated barber-profile repository query by `barber_id`. Preserve the currently intended validation semantics (profile exists/initialized, self-follow rejection, duplicate-follow rejection) and error mapping. Do not load a barber ID as if it were an account-view key.
 
-## 5. Capability and active workspace compatibility
+## 5. Capability and active workspace
 
 A barber profile is owned when:
 
@@ -156,18 +156,18 @@ EXISTS (
 )
 ~~~
 
-This ownership association is the authorization source of truth. The account JSONB view must not be used to prove ownership.
+This normalized ownership association is the source of truth. The account JSONB view and the legacy account-aggregate capability flag are not authorization sources.
 
-The current `IdentityViewSection.has_barber_profile` and `UserAccountAggregate.BarberProfileEnabled` are legacy barber-capability representations. During the refactor:
+- IdentityViewSection.has_barber_profile has been removed from AccountView.
+- The legacy BarberProfileEnabled event remains deserializable and replayable, but the account projection intentionally ignores it. It does not prove current ownership.
+- The auth response includes user.has_barber_profile, computed from barber_profiles.user_id at the application/auth boundary.
+- The legacy user_credentials.is_barber_profile_active column is dropped after the discovery migration's one-time backfill. Runtime authentication no longer reads or writes it.
+- The JWT and Redis refresh metadata use active_workspace (CLIENT or BARBER) to represent the selected session workspace. Old active_profile keys are accepted as aliases while decoding existing tokens/refresh records.
+- Signup verification and login always begin in the CLIENT workspace, even when the account already owns a barber profile.
+- Refresh rotation preserves the selected workspace and re-resolves capability from the canonical ownership query for the response.
+- Explicit workspace switching is the next B1 slice: the server must verify ownership before creating a BARBER workspace session. Switching to CLIENT must remain available.
 
-- Do not use the legacy boolean as the authorization authority.
-- Preserve the legacy barber event until its remaining compatibility consumers are explicitly retired.
-- Preserve any existing API response field required by the client, but compute its value from the canonical ownership query at the application/auth boundary rather than relying on an independently updated JSON projection.
-- Remove the duplicate field from `AccountView` once no projection/API consumer needs it.
-- Keep session `active_profile` as the selected Client/Barber workspace, separate from whether the account owns a barber profile.
-- Preserve login, refresh rotation, logout, client navigation and explicit workspace-switch behavior. The target login default remains Client.
-
-This provides compatibility at the behavior/API boundary without preserving the incorrect mixed projection model.
+This keeps capability and session context independent without adding a second ownership record.
 
 ### Client capability is implicit
 

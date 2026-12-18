@@ -26,7 +26,7 @@
 The merged discovery implementation (PR #17) already provides:
 
 - `barber_profiles` with a stable `barber_id`, optional unique `user_id`, public profile fields, `specialties`, and `is_listed`.
-- A database trigger that projects public barber data into `user_views.barber_profile`, keyed by the stable `barber_id`.
+- The normalized `barber_profiles` table as the public barber-profile source, keyed by `barber_id`. PR #21 removed the mixed barber projection; discovery now reads barber data from this table.
 - Existing PostGIS `locations` and `barber_location_assignments` tables, including `is_primary`.
 - Discovery and follow operations that use the same `barber_id`.
 
@@ -109,9 +109,13 @@ For V1, self-onboarding creates a new owned profile; it does **not** let a user 
 
 ### Source of truth
 
-The recommended source of truth for “this account owns a barber profile” is the existence of `barber_profiles.user_id = authenticated_user_id`.
+The source of truth for “this account owns a barber profile” is the existence of `barber_profiles.user_id = authenticated_user_id`.
 
-The legacy `is_barber_profile_active` flag and `UserAccountAggregate.has_barber_profile` projection must not become independent ownership records. During implementation, either derive compatibility response fields from the ownership association or maintain them through one explicit, tested consistency mechanism. Do not perform an uncoordinated SQL write plus a separate CQRS event and assume they are atomic.
+B1 has removed `user_credentials.is_barber_profile_active` after the discovery migration's one-time backfill. The legacy `BarberProfileEnabled` event remains readable for old event streams, but is not projected as an ownership flag and is not used for authorization. The account-scoped `AccountView` contains identity and client-profile state only.
+
+The auth response derives `has_barber_profile` from the canonical ownership query. The JWT and Redis refresh metadata carry `active_workspace` separately; successful login and verification default to `CLIENT`, and refresh preserves the stored workspace.
+
+Do not perform an uncoordinated SQL write plus a separate CQRS event and assume they are atomic.
 
 ### Active workspace
 
@@ -187,9 +191,9 @@ Prefer a server-side completion calculator that evaluates the normalized profile
 - `pending_sections`
 - `readiness` (profile-created, published, discoverable, and later bookable)
 
-The initial completion implementation should calculate the percentage from canonical profile and arrangement data. Do not store it in the account-scoped `user_views` payload or as a manually maintained field on `barber_profiles`. A dedicated barber-profile projection may cache it later only if measured query cost justifies that additional read model. Readiness must be calculated independently from score.
+The initial completion implementation should calculate the percentage from canonical profile and arrangement data. Do not store it in the account-scoped `account_views` payload or as a manually maintained field on `barber_profiles`. A dedicated barber-profile projection may cache it later only if measured query cost justifies that additional read model. Readiness must be calculated independently from score.
 
-The current `user_views` projection mixes account/client data with barber-profile data keyed by a different identifier. Before adding shops, branches and mobile coverage, refactor the mixed projection as documented in [Read-model boundaries](../../architecture/read-models.md): rename `user_views` to `account_views`, rename `UnifiedUserView` to `AccountView`, key account views by `user_id`, and query barber profiles by `barber_id`. The current development database can be reset, but existing application behavior and API contracts must remain compatible.
+The current `account_views` projection mixes account/client data with barber-profile data keyed by a different identifier. Before adding shops, branches and mobile coverage, refactor the mixed projection as documented in [Read-model boundaries](../../architecture/read-models.md): rename `account_views` to `account_views`, rename `UnifiedUserView` to `AccountView`, key account views by `user_id`, and query barber profiles by `barber_id`. The current development database can be reset, but existing application behavior and API contracts must remain compatible.
 
 Do not finalize numeric weights until the actual V1 fields and screens are agreed. Use transparent category weights rather than awarding many points for trivial fields. The API should return section-level completion so the client can explain the score rather than show a mysterious number.
 
