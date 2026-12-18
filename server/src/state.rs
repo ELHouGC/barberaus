@@ -79,7 +79,7 @@ impl AppState {
             user_cqrs,
             client_profile_cqrs_framework,
             client_profile_view_repo,
-            user_view_repo,
+            user_account_view_repo,
         ) = create_cqrs_framework(db_pool.clone());
         let user_cqrs = Arc::new(user_cqrs);
 
@@ -88,7 +88,7 @@ impl AppState {
             outbox_repo,
             Arc::clone(&user_cqrs),
             Arc::clone(&client_profile_cqrs_framework),
-            user_view_repo,
+            user_account_view_repo,
             Arc::clone(&client_profile_view_repo),
         ));
 
