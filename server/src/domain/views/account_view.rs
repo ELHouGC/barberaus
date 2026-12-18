@@ -231,7 +231,7 @@ mod tests {
 
     #[test]
     fn style_preference_projection_appends_event_styles_without_duplicates() {
-        let mut view = UnifiedUserView {
+        let mut view = AccountView {
             client_profile: Some(ClientProfileViewSection {
                 selected_styles: vec!["fade".to_string()],
                 ..Default::default()
