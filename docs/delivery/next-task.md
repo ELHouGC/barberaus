@@ -71,7 +71,7 @@ The initial source inspection confirms these boundaries:
 ### B2 design implications
 
 1. A branch should own/reference one canonical PostGIS location; several barbers working at the same branch should share that branch/location rather than duplicate physical points.
-2. Barber-to-branch assignment must be constrained by an active membership in the branch's owning shop.
+2. Barber-to-branch assignment must be constrained by an active membership in the branch's owning shop and an explicit approval by the owner or an authorized manager.
 3. Shop membership authorization needs a lifecycle and permissions model; it cannot be inferred from the current `active_workspace` alone.
 4. Mobile coverage needs a supported administrative-area catalogue with stable IDs. If nearby discovery must match a transient client coordinate against mobile coverage, the design also needs a reliable way to resolve that coordinate to an area or query canonical area geometry. Labels from Nominatim are insufficient.
 5. The current discovery query must be revised to include shop-branch paths and the separately defined mobile-coverage path, while avoiding duplicate barber results.
@@ -82,11 +82,12 @@ This source audit is not an approved schema. The product-level decisions below h
 
 - A shop is a shared business identity independent of a barber profile. The architecture can support a non-barber business owner; initial shop creation is exposed to accounts with an owned barber profile.
 - A shop has exactly one owner, optional managers, and barber members. Shop-management roles are account-level and separate from whether a barber profile is assigned to a branch.
+- A barber with active shop membership may request assignment to an active branch. Every request requires explicit approval/rejection by the owner or an authorized manager; pending/rejected requests do not make the barber discoverable. The barber may withdraw a pending request but cannot self-approve.
 - Both join paths exist: barber join requests require owner/manager approval; shop invitations require barber acceptance.
 - Ownership transfer is a two-party proposal to an existing active member. The proposed owner must accept; the previous owner becomes a manager or barber member selected in the proposal. The change is atomic.
 - Shop name is required but not globally unique. Initial profile description, logo, cover image, and contact information are optional.
 - Every branch has a stable ID, a required display name unique within its shop, and one confirmed physical PostGIS location. Owner/manager must explicitly confirm the adjusted map pin; GPS and reverse-geocoding are suggestions only.
-- A branch is publicly discoverable only while it has an eligible barber: active shop membership, explicit branch assignment, and listed public barber profile. An unstaffed branch remains stored but hidden.
+- A branch is publicly discoverable only while it has an eligible barber: active shop membership, explicitly approved and active branch assignment, and listed public barber profile. Pending/rejected assignment requests do not count. An unstaffed branch remains stored but hidden.
 - A shop starts private and becomes discoverable with a confirmed first branch and at least one eligible barber. Shop-level owner pause and closure override branch eligibility; an eligible barber's return restores discovery automatically unless visibility is paused or the shop is closed.
 - Shop closure preserves records and disables new join requests/invitations and branch assignments. Reopening does not bypass visibility or eligibility requirements.
 - Multi-branch support is included structurally, with no fixed database branch cap. Future paid-plan limits are server-side entitlements; downgrade must not delete branches. Pricing and exact limits are deferred.
