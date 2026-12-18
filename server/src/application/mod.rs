@@ -4,3 +4,4 @@ pub mod client_profile_app;
 pub mod error;
 pub mod ports;
 pub mod services;
+pub mod shop_app;
