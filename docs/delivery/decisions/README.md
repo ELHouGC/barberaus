@@ -10,6 +10,11 @@ Use this directory for material architecture decisions that affect boundaries, d
 - Link related specifications, PRs, and code locations.
 - Use statuses: Proposed, Accepted, Rejected, Deprecated, Superseded.
 
+## Current decisions
+
+- [ADR-0001 — MapLibre GL JS and credit-aware vector tiles](ADR-0001-maplibre-and-credit-aware-vector-tiles.md) — accepted renderer/provider direction and Stadia caching/usage constraints.
+- [ADR-0002 — Shop lifecycle aggregate and normalized spatial projections](ADR-0002-shop-aggregate-and-postgis-projections.md) — proposed B2 persistence and projection baseline; projection recovery remains an open production requirement.
+
 ## Template
 
     # ADR-NNNN — Decision title
