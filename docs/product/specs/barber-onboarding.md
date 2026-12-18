@@ -92,7 +92,7 @@ Use foreign keys and constraints so assignments cannot attach a barber to a bran
 
 The initial shop profile is intentionally small and independent from individual barber profiles and physical branches:
 
-- **Shop name:** required public identity.
+- **Shop name:** required public identity. Names are not globally unique; different shops may share the same name. Each shop is distinguished by its immutable unique shop ID and contextual branch/location information in discovery.
 - **Description:** optional.
 - **Logo/profile image:** optional.
 - **Cover image:** optional.
