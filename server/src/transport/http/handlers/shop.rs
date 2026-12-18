@@ -1,13 +1,13 @@
 use axum::{
     Json,
-    extract::{State, rejection::JsonRejection},
+    extract::{Path, State, rejection::JsonRejection},
 };
 
 use crate::{
     application::error::{AppError, Violation},
     state::AppState,
     transport::{
-        dto::shop::{CreateShopRequest, ShopCreatedResponse, ShopSummaryResponse},
+        dto::shop::{BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest, ShopCreatedResponse, ShopSummaryResponse},
         http::extractors::auth_context::AuthContext,
         response::ApiResponse,
     },
@@ -56,3 +56,60 @@ pub async fn create_my_shop(
 
     Ok(Json(ApiResponse::success(shop.into())))
 }
+
+pub async fn create_shop_branch(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+    payload: Result<Json<CreateShopBranchRequest>, JsonRejection>,
+) -> Result<Json<ApiResponse<BranchCreatedResponse>>, AppError> {
+    let Json(payload) = payload.map_err(|_| {
+        AppError::Validation(vec![Violation {
+            pointer: "/".to_string(),
+            key: "validation.invalid_json",
+        }])
+    })?;
+    payload.validate()?;
+
+    let branch = state
+        .shop_app
+        .add_branch(
+            auth.user_id(),
+            shop_id,
+            payload.display_name,
+            payload.address,
+            payload.latitude,
+            payload.longitude,
+            payload.location_confirmed,
+        )
+        .await?;
+
+    Ok(Json(ApiResponse::success((shop_id, branch).into())))
+}
+
+pub async fn deactivate_shop_branch(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, branch_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .deactivate_branch(auth.user_id(), shop_id, branch_id)
+        .await?;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn reactivate_shop_branch(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, branch_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .reactivate_branch(auth.user_id(), shop_id, branch_id)
+        .await?;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
