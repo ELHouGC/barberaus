@@ -58,12 +58,9 @@ CREATE TABLE shop_memberships (
             AND user_id IS NOT NULL)
         OR membership_status IN ('terminated', 'rejected', 'withdrawn')
     ),
-    CHECK (
-        (member_role = 'owner' AND membership_origin = 'owner_created'
-            AND membership_status = 'active')
-        OR member_role = 'barber'
-        OR (member_role = 'owner' AND membership_status IN ('terminated'))
-    )
+    -- Ownership can transfer to an existing active member. The membership
+    -- origin therefore does not determine whether a member can later be owner.
+    CHECK (member_role <> 'owner' OR membership_status = 'active')
 );
 
 CREATE UNIQUE INDEX idx_shop_memberships_one_active_per_user
