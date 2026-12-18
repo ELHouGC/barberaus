@@ -15,7 +15,7 @@ This directory is the maintained project knowledge base. It supplements, rather 
 | Know what is in/out of V1 | [Product scope](product/scope.md) |
 | Understand system boundaries | [System overview](architecture/system-overview.md) |
 | Work on backend or frontend | [Backend](architecture/backend.md) / [Frontend](architecture/frontend.md) |
-| Work on data or events | [Database](architecture/database.md) / [CQRS and event sourcing](architecture/cqrs-event-sourcing.md) |
+| Work on data, projections or events | [Database](architecture/database.md) / [Read models](architecture/read-models.md) / [CQRS and event sourcing](architecture/cqrs-event-sourcing.md) |
 | Follow setup and verification | [Development setup](engineering/development-setup.md) / [Testing](engineering/testing.md) |
 | Resume after handoff | [Handoff conventions](handoffs/README.md) |
 
@@ -31,6 +31,7 @@ This directory is the maintained project knowledge base. It supplements, rather 
   - [Client profile](product/specs/client-profile.md)
   - [Haircut preferences](product/specs/haircut-preferences.md)
   - [Future features](product/specs/future-features.md)
+  - [Become a Barber](product/specs/barber-onboarding.md) — ownership, immediate publication, specialties, branches, and implementation sequence.
 
 ## Architecture
 
@@ -40,6 +41,7 @@ This directory is the maintained project knowledge base. It supplements, rather 
 - [Database design and migrations](architecture/database.md)
 - [Authentication and sessions](architecture/authentication-and-sessions.md)
 - [CQRS and event sourcing](architecture/cqrs-event-sourcing.md)
+- [Read-model boundaries](architecture/read-models.md) — account/client view, barber profile queries, shop projections and the targeted refactor plan.
 - [External integrations and native capabilities](architecture/external-integrations.md)
 - [Architecture decision records](delivery/decisions/README.md)
 

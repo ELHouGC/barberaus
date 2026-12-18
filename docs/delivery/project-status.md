@@ -1,94 +1,92 @@
 # Barberaus — Project Status
 
-**Snapshot date:** 2026-12-13  
-**Main baseline:** `aa9cafe660edefcc1f25e699b0d7e03f65a29bf9` (PRs #15 and #16 merged)  
-**Active branch:** `feat/postgis-barber-discovery`  
-**Active PR:** [#17 — Implement unified barber discovery and persisted follows](https://github.com/ELHouGC/barberaus/pull/17), open and draft; not merged  
-**Next product milestone:** Finish and verify the client discovery/onboarding path before beginning the **Become a Barber** workflow.
+**Snapshot date:** 2026-12-16  
+**Main baseline:** `85ab4c3100ca41606557a15cbd3efed1f2bfa345`  
+**Merged milestones:** [#17 — barber discovery and follows](https://github.com/ELHouGC/barberaus/pull/17), [#18 — client-first account and publication decision](https://github.com/ELHouGC/barberaus/pull/18)  
+**Open feature PR:** [#19 — initial Client Home and profile navigation](https://github.com/ELHouGC/barberaus/pull/19), draft, not merged  
+**Open design PR:** [#20 — Become a Barber, progressive completion and read-model design](https://github.com/ELHouGC/barberaus/pull/20), draft, documentation only  
+**Next mission:** Become a Barber — start with ownership and active-workspace separation, then shop/branch and mobile-coverage domain design.
 
-This document separates merged implementation, user-reported device checks, code present on the open PR, and verification that is still outstanding. Code presence alone is not treated as a completed workflow.
+This document distinguishes repository state, user-reported checks, and work still pending. A successful check on an earlier branch is not attributed to a later PR.
 
-## Product decisions
+## Confirmed product decisions
 
-- **Client-first accounts:** Every new account starts with the client experience. A client can later add barber capability from Account Settings without creating a second account; a barber keeps client capabilities.
-- **Early portfolio publication:** A completed barber profile/portfolio is published immediately when submitted. There is no pre-publication legal or identity gate in this early product phase. Public publication must not be represented as platform identity/credential verification.
-- **Deferred:** Legal/identity confirmation workflows and their future effect on publication remain undecided and out of the current implementation.
-- **Transient discovery location:** The client's selected GPS/place point and search radius are request-time inputs only. They are not saved to the client profile. Each entry to discovery requires a fresh explicit location confirmation.
-- The first three decisions are recorded in documentation-only PR #18, which is open and not merged as of this snapshot.
+- Every account starts with the client experience. Becoming a barber adds a capability to the same account; it does not create a second account or remove client capabilities.
+- A barber retains client capability and can explicitly switch between Client and Barber workspaces.
+- Minimal barber profiles publish immediately after the user completes and submits initial onboarding (basic public identity plus at least one specialty). Public publication does not imply identity, qualifications, or legal credentials have been verified. A published profile is not locally discoverable until it has at least one valid customer-service arrangement.
+- A barber can join multiple barbershops and can also offer home visits. These arrangements can be combined; a mobile-only barber does not need shop affiliation.
+- Initial barber onboarding is intentionally short and does not ask for work arrangements. Shop affiliations, branch assignments and mobile coverage are completed progressively afterward.
+- The Barber workspace should show a freelance-marketplace-style profile-completion percentage and actionable checklist. The percentage is guidance; explicit readiness rules control discoverability and future booking eligibility.
+- Shop membership must be authorized. The barber then selects the branch(es) where they actually work; membership does not imply working at every shop branch.
+- Creating a new shop includes placing its first branch at an exact physical location using an interactive map picker. Additional branches use the same flow.
+- Home-visit coverage is selected by towns/communes. The customer's exact destination is collected later for an appointment, not stored as the barber's public address.
+- GPS/map selection positions a candidate marker; the user explicitly confirms a shop branch point before it is saved.
+- Specialties use a predefined catalogue. Services, custom service creation, prices, durations and branch-specific service availability are separate future functionality.
+- Client discovery location and radius are transient and are not persisted.
 
 ## Current implementation
 
-| Area | Current state | What is and is not verified |
+| Area | Status | Evidence and remaining boundaries |
 |---|---|---|
-| Signup, login and email verification | Connected flows are on main. Resend and durable verification/profile recovery are merged through PRs #7 and #8. | The R1–R5 branch previously passed 54 server tests and the client production build (144 modules). One injected failure after `EmailVerified` recovered on retry with the expected events and projections. Worker restart, expired-lease reclamation, concurrent claims, projection-fault replay and complete recovery E2E remain deferred. |
-| Session and profile restoration | Redis-backed sessions and authenticated profile read/restore are implemented. Profile initialization is part of durable verification recovery. | Backend `GET /api/v1/me/profile` was exercised against local PostgreSQL/CQRS. Full account-switch and recovery edge-case coverage is not claimed here. |
-| Avatar lifecycle | Saved Cloudinary assets, selection, replacement/removal handling, and crop metadata are implemented through PRs #9 and #11. | The user confirmed an Android gallery-select/save → Style DNA → Back → re-crop path works. This verifies the saved-image recrop path, not the full replacement/removal/cleanup-worker matrix. |
-| Haircut catalog / Style DNA | The PostgreSQL-backed catalog and semantic-tag save/restore integration are merged through PR #10. | The user reached and exercised the Style DNA step on Android. A complete current-main migration/Cargo/client verification matrix is not recorded as passed. Seeded image assets still need production licensing/ownership review. |
-| Location permission and lookup | Reverse geocoding, manual Nominatim search, inline confirmation UX, and the Android location-plugin serialization fix are merged through PRs #13, #15 and #16. | The user has exercised the Android location flow. A manual autocomplete query for the partial text `algie` did not return the expected completed Algiers suggestion. iOS device behavior remains unverified. |
-| Barber profile source and projection | PR #17 adds normalized `barber_profiles` records and projects public profile data into `user_views.barber_profile`. | Present on the open feature branch; migration/projection behavior has not yet been locally verified for this PR head. |
-| Nearby barber discovery | PR #17 adds authenticated `POST /api/v1/me/barbers/search`, using PostGIS `ST_DWithin` in metres and returning one result per barber using the nearest in-radius branch. The client removes demo records and searches only after an explicitly confirmed GPS/place point. | Present on the open feature branch. Radius boundaries, distances, nearest-branch deduplication, verified data provisioning and Android E2E are still to be checked. |
-| Follow/unfollow | PR #17 adds persisted follow and unfollow events/routes, idempotent repeated unfollow, and restoration of `followed_barber_ids` through the profile API. Client state changes only after a successful API response. | Present on the open feature branch. Server tests, reload restoration and integrated UI behavior are not yet verified for this PR head. |
-| Onboarding route completion | PR #17 changes the final Continue action to replace onboarding with the authenticated `clientfeed` route. | The route target is corrected in code, but the full onboarding-to-landing E2E remains outstanding. |
-| Client landing | `ClientFeed.vue` is still a placeholder. | The route exists; a finished client home/feed experience does not. Do not call the client onboarding experience fully complete yet. |
-| Android startup | Native Android splash and WebView bootstrap fallback are merged through PR #12; icon sizing correction is merged through PR #14. | A later white screen after clearing app data was traced by the user to a stale PowerShell/Vite process, not an application regression. This does not replace the PR #17 integrated Android E2E. |
-| iOS | Shared client code exists. | Native build, permission, navigation and full device behavior have not been verified in this handoff. |
+| Authentication and profile recovery | Implemented | Signup, verification, sessions, durable verification/profile recovery, and authenticated client profile restoration are on main. Some worker-restart, lease-recovery and broader recovery E2E cases remain deferred. |
+| Client avatar lifecycle | Implemented | Saved Cloudinary assets, replacement/removal semantics and crop metadata are integrated. The user confirmed gallery selection/save → Style DNA → Back → re-crop on Android. This is not the full cleanup-worker E2E matrix. |
+| Style DNA | Implemented | Database-backed haircut inspiration catalogue is connected; semantic tags are the durable preference. Production image licensing/ownership still needs review. |
+| Location resolution | Implemented | Nominatim reverse geocoding, manual search and Android native location-permission path are integrated. iOS device behavior remains unverified. |
+| Barber directory and discovery | Merged in PR #17 | `barber_profiles` is the public write-side source; a trigger projects into `user_views.barber_profile`. Discovery uses existing PostGIS locations/branch assignments and returns one barber using the nearest in-radius branch. Client search point remains transient. |
+| Follow/unfollow | Merged in PR #17 | Follow/unfollow events and authenticated routes are integrated; followed IDs are restored through the client profile view. |
+| Client onboarding completion | Merged in PR #17 | Final onboarding step routes into authenticated `clientfeed`. |
+| Client Home / Profile Overview / shell | Implemented on draft PR #19 | Adds Home / Discover / Profile navigation, a limited profile overview, and an honest empty community-feed state. It introduces no demo posts or fake persistence. PR #19 remains open and unmerged. |
+| Future social feed | Not implemented | Intended future sources are followed barbers' posts and publicly shared client photos. No feed API or publishing workflow exists. |
+| Client UX polish | Deferred | Current Client Home is a functional starting point, not professionally designed. Refinement is deferred until a design partner is available. |
+| Become a Barber | Not implemented | Existing barber directory foundation is reusable, but minimal self-onboarding, profile-completion progress, multiple shop memberships, shop-owned branches, mobile coverage and barber workspace are not implemented. PR #20 records the proposed design only. |
+| Account/barber read-model refactor | Proposed, not implemented | Current `user_views` mixes account/client projection data with barber-profile JSON keyed by `barber_id`. The proposed refactor makes `user_views` account-scoped and reads barber data from `barber_profiles` and normalized relationships. No code/schema changes yet. |
+| iOS | Unverified | Shared Vue client code exists; iOS build, permissions, navigation and device E2E remain separate verification tasks. |
 
-## Persistence boundaries
+## Verification evidence
 
-### Persisted by existing application paths
+- The user supplied a successful discovery-baseline run with **86 server tests passing** and a successful client build with **148 modules transformed**. This output predates PR #19 and must not be attributed to PR #19.
+- The user reported that the discovery testing setup was behaving well. Exact PostGIS query outputs and the tested branch SHA were not recorded in this snapshot.
+- PR #19's GitHub description still lists client build, route smoke test, GPS/place confirmation, Android E2E and French review as pending.
+- An unrelated Arcanex repository test/lint output was explicitly excluded from Barberaus status.
 
-- Account credentials and account flags: PostgreSQL.
-- Account, verification and client-profile facts: CQRS events and the `user_views` projection.
-- Refresh sessions: Redis.
-- Uploaded avatar bytes: Cloudinary; saved asset identity, crop metadata, selection and deletion lifecycle: `avatar_assets` plus client-profile events/projection.
-- Durable haircut preference: semantic tag keys. Selected illustration card IDs remain transient.
-- Barber directory data on PR #17: `barber_profiles`, branch assignments and the existing PostGIS `locations` table; the unified public profile projection is `user_views.barber_profile`.
-- Followed barber IDs on PR #17: client-profile events and the `followed_barber_ids` projection.
+## Existing barber implementation and the barbershop gap
 
-### Intentionally not persisted
+The merged directory schema has:
 
-- The client's current GPS/place coordinates, resolved discovery point, or radius.
-- Transient discovery filters and selected catalog illustration IDs.
-- A resumable onboarding step. The intended first-run journey is one-time; after leaving it, the user proceeds to the client landing route rather than reopening an unfinished step.
+- `barber_profiles`: stable `barber_id`, optional unique owner `user_id`, public barber fields, `business_name`, specialties and listing state.
+- `barber_location_assignments`: direct association between a barber profile and a PostGIS `locations` record, including primary designation.
 
-## PR #17 scope and boundaries
+It does **not** yet have a first-class barbershop/business entity, shop membership, shop-owned branch model, or assignment linking a barber to the branch where they work. The existing `business_name` is only a string; it is not a shared shop identity.
 
-Implemented in the branch:
-- A stable `barber_id` and normalized `barber_profiles` write source, which can represent public barbers before they create Barberaus accounts.
-- Projection into the canonical `user_views.barber_profile` read model.
-- Reuse of existing PostGIS locations/geography/GiST infrastructure and branch assignments.
-- Authenticated radius search, with a single result per barber based on the nearest matching branch.
-- Explicitly confirmed, transient client search point; static demo dataset removed.
-- Persisted follow/unfollow and profile restoration.
-- Final onboarding Continue route corrected to authenticated `clientfeed`.
+The confirmed onboarding model therefore needs to support:
 
-Not included:
-- Barber self-registration/account claiming or the Become a Barber UI.
-- Barber-side tools or shop management.
-- Booking, payment, ratings/review aggregation, or schedule/availability workflows.
-- Fake profiles, fake coordinates, or synthetic production directory data.
+1. A barber joining multiple existing barbershops or creating a new one.
+2. Authorization before joining an existing shop.
+3. Multiple barbers and multiple physical branches per shop.
+4. Explicit barber-to-branch assignments for the branches where they actually work.
+5. Home visits alongside shop work, or as the only work arrangement.
+6. Mobile coverage selected by towns/communes; a customer's precise appointment destination remains separate.
+7. Exact map-based location confirmation for each new shop branch.
 
-No sample barber records are seeded. Until genuine public profiles and verified branches are provisioned, an empty discovery result is expected. See [manual barber directory provisioning](../operations/barber-discovery-provisioning.md).
+The current direct `barber_location_assignments` model does not express these relationships and needs a deliberate migration/evolution plan. See [Become a Barber](../product/specs/barber-onboarding.md) for the product model and [Read-model boundaries](../architecture/read-models.md) for the targeted `user_views` refactor.
 
-## Verification status
+## Map picker direction
 
-**PR #17 head has not yet had its required local verification.** Its PR description explicitly records that no `cargo test`, client production build, migration application, PostGIS integration test or device E2E has been run for that head.
+Leaflet is the recommended first candidate for the 2D branch-location picker in the Vue/Tauri WebView client. It is not installed or verified yet. The UI library, map tile provider and geocoder are separate choices: existing Nominatim handles place search/reverse geocoding, while a separately selected tile source supplies the visible basemap. Production tile hosting and its terms/attribution still need a decision. Android and iOS WebView verification is required before committing to the map dependency.
 
-Previously reported results must not be attributed to PR #17:
-- R1–R5: user-reported 54/54 server tests and a successful client build (144 modules).
-- The injected verification-recovery failure/retry scenario passed on that earlier branch.
-- The user confirmed `cargo check` and `npm run build` on the final A2 stack.
-- The user confirmed the Android saved-avatar re-crop path described above.
+## Read-model boundary finding
 
-No GitHub Actions workflow has been added; local verification is the chosen approach. Do not merge a PR without explicit product-owner approval.
+The current `user_views` table is keyed by generic `view_id` and stores a Rust `UnifiedUserView` containing identity, client and barber sections. Account/client CQRS projections use `user_id`; the barber-profile SQL trigger uses `barber_id`. When those identifiers differ, they are separate rows, so this is not a true unified account view. The confirmed target is a targeted refactor, not a CQRS rewrite: rename `user_views` to `account_views`, key it by `user_id`, rename `UnifiedUserView` to `AccountView`, and read barber data from `barber_profiles` and normalized relations. The current development DB can be recreated; existing application/API behavior must remain compatible. See [Read-model boundaries](../architecture/read-models.md).
 
-## Exit criteria before Become a Barber
+## Critical technical finding before onboarding
 
-1. Verify PR #17 on a resettable local PostGIS database: migration, `barber_profiles` projection, branch assignments, radius boundaries, nearest-branch selection and distances.
-2. Verify follow, duplicate-follow behavior, unfollow, repeated-unfollow idempotency, and followed-ID restoration after reload.
-3. Run the server tests and client production build on the exact PR head; record any pre-existing failures separately.
-4. Complete an integrated Android client path through location confirmation, discovery, follow/unfollow, route completion and app restart. Keep iOS verification tracked separately.
-5. Resolve the client landing gap: `ClientFeed.vue` is a placeholder, so the route fix alone is not the finished client experience.
-6. Review and merge the product decisions from PR #18 before using them as the implementation contract for the next workflow.
+The current server uses `user_credentials.is_barber_profile_active` to select the JWT `active_profile` at login. That conflates capability (owning a barber profile) with the currently active workspace. B1 must separate these concepts before creating a barber profile.
 
-The next milestone after those checks is the client-first **Become a Barber** capability. It should extend the existing account and stable barber-profile model rather than introducing a second account identity or a duplicate directory/location model.
+## Current PR state
+
+- PR #17: merged.
+- PR #18: merged.
+- PR #19: open, draft, unmerged. Initial client shell/home; local verification is not recorded here.
+- PR #20: open, draft, unmerged. Documentation-only Become a Barber design; no code/schema/API changes.
+
+Do not merge a PR without explicit product-owner approval.

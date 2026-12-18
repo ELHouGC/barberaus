@@ -15,17 +15,33 @@ The inspected repository contains these migrations, in filename order:
 1. 20260920131134_init_auth_schema.sql
 2. 20260920141732_init_cqrs_events.sql
 3. 20260920175008_email_verification.sql
-4. 20260925213950_user_view.sql
+4. 20260925213950_account_views.sql
 5. 20261009184848_index_for_user_gender.sql
 6. 20261107194740_barber_location.sql
 
 Inspect the actual SQL before relying on table/column details. The migration filenames alone are not a complete schema specification.
 
-## Event and projection data
+## Current event and projection data
 
-The server README describes event stores for user/account and client-profile behavior and a unified user-view projection stored as JSONB. The email-verification saga listens for EmailVerified and initializes the client profile.
+The current implementation uses `user_views`, a generic JSONB table, and a Rust `UnifiedUserView` containing identity, client and barber sections. Both account and client-profile CQRS projections use that type/table.
 
-Do not treat projection rows as independent write models. Follow the aggregate/event path for domain changes and verify projection consistency.
+The barber-profile SQL trigger writes into the same table using `barber_id`, while account/client projections use `user_id`. With different identifiers this creates two rows for one real person, so the current model is not reliably unified.
+
+## Confirmed target read model
+
+The target table and projection are:
+
+- Physical table: `account_views`.
+- Primary key: `user_id UUID REFERENCES user_credentials(user_id)`.
+- Rust projection type: `AccountView`.
+- Payload sections: account identity and client profile only.
+- The same `account_views` row is projected by both `UserAccountAggregate` and `ClientProfileAggregate`, because both aggregate streams are keyed by the same authenticated `user_id`.
+
+Barber data remains canonical in `barber_profiles`, keyed by `barber_id`, and linked to the account via nullable unique `user_id`. The barber projection trigger into the account view is removed. Discovery and follow-target validation use barber-scoped repository queries instead.
+
+Do not add shop, branch, mobile-area, service, schedule or appointment details to the account JSONB payload. Profile completion is calculated from normalized source data.
+
+See [read-model boundaries](read-models.md) for the target schema, compatibility plan and phased implementation.
 
 ## PostGIS and Nominatim
 
@@ -37,10 +53,13 @@ The product direction is not defined as Algeria-only by this infrastructure choi
 
 Migrations are currently applied manually in filename order. There is no migration command in the server Cargo manifest and the server does not apply migrations at startup. See [database migrations](../engineering/database-migrations.md).
 
+For the account-view refactor, the product owner has explicitly confirmed that the current development database contains no important data to preserve. The implementation target is to rename the original migration file to `20260925213950_account_views.sql` and rewrite its SQL to create `account_views`. The pinned `postgres-es 0.5.0` view adapter requires a `view_id` column, so this column stores `user_id` as UUID text. The current development database will be recreated and migrations reapplied from empty. This allowance applies only to the local development database; valuable shared/production data requires a separate forward migration.
+
 ## Schema documentation rule
 
 When changing schema:
-- Add a new ordered migration; do not rewrite an applied migration without an explicit data migration plan.
+- Use the agreed migration filename and table names consistently in source, setup docs and tests.
+- Record whether the migration is a clean-reset development migration or a data-preserving forward migration.
 - Document new tables, indexes, constraints, data ownership, and rollback considerations.
 - Update this document if the logical data model materially changes.
-- Test from a clean database and, where relevant, from the previous supported schema.
+- Test the complete migration sequence from an empty database.
