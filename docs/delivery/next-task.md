@@ -113,7 +113,7 @@ This source audit is not an approved schema. The product-level decisions below h
 
 ## B2 decisions still to resolve
 
-- Which authoritative administrative-area dataset supplies stable commune/town IDs and geometry.
+- Finalize the country-neutral mobile-coverage identity and geometry contract using Nominatim/OSM object references and canonical application PostGIS geometry. Verify the current development extract or re-import a suitable one if needed; production Nominatim data and capacity must support the intended worldwide service footprint.
 - Determine the schema-level replacement/retirement of `barber_location_assignments` as it becomes shop-owned branch assignments. Existing development rows and manually provisioned development records do not need a data backfill because the database is disposable.
 - How discovery combines shop-branch and mobile-coverage paths without duplicating barber results.
 - **Deferred beyond B2:** Support-approved branch hard deletion and Support-assisted resolution of closed-shop ownership before account deletion. Both require the future Backoffice management system. Until it exists, branch hard deletion is unavailable and account deletion remains blocked while the account owns a closed shop.
