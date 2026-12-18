@@ -73,14 +73,15 @@ impl PgShopProjectionQuery {
                     sqlx::query(
                         r#"
                         INSERT INTO shops (
-                            shop_id, owner_user_id, name, description, status,
+                            shop_id, owner_user_id, owner_membership_id, name, description, status,
                             public_visibility_enabled, created_at, updated_at
                         )
-                        VALUES ($1, $2, $3, $4, 'draft', TRUE, $5, $5)
+                        VALUES ($1, $2, $3, $4, $5, 'draft', TRUE, $6, $6)
                         "#,
                     )
                     .bind(shop_id)
                     .bind(owner_user_id)
+                    .bind(owner_membership_id)
                     .bind(name)
                     .bind(description)
                     .bind(created_at)
