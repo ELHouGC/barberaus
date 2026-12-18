@@ -4,8 +4,9 @@
 
 The backend depends on cqrs-es and postgres-es.
 
-- `UserAccountAggregate` handles account registration, email verification and legacy client/barber capability events.
+- `UserAccountAggregate` handles account registration and email verification. Its barber-capability event is legacy compatibility state; client capability is implicit for every account.
 - `ClientProfileAggregate` handles client profile initialization, avatar changes, style-preference additions and barber follows.
+- The actual client profile lifecycle is represented by `ClientProfileAggregate` and its `ClientProfileInitialized` event. There is no separate client signup-capability flag or account event.
 - Both event streams are persisted in PostgreSQL.
 - Both the account and client-profile projections use the same `UnifiedUserView` Rust type and physical `user_views` JSONB table.
 - An email-verification recovery workflow initializes the client profile after email verification.

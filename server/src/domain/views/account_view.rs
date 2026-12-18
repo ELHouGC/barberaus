@@ -27,7 +27,6 @@ pub struct IdentityViewSection {
     pub date_of_birth: Option<NaiveDate>,
     pub gender: Option<Gender>,
     pub is_email_verified: bool,
-    pub has_client_profile: bool,
     pub has_barber_profile: bool,
 }
 
@@ -70,7 +69,6 @@ impl View<UserAccountAggregate> for AccountView {
                     date_of_birth: *date_of_birth,
                     gender: *gender,
                     is_email_verified: false,
-                    has_client_profile: false,
                     has_barber_profile: false,
                 });
                 self.updated_at = Some(*registered_at);
@@ -81,13 +79,6 @@ impl View<UserAccountAggregate> for AccountView {
                     identity.is_email_verified = true;
                 }
                 self.updated_at = Some(*verified_at);
-            }
-
-            UserAccountEvent::ClientProfileEnabled { enabled_at, .. } => {
-                if let Some(identity) = &mut self.identity {
-                    identity.has_client_profile = true;
-                }
-                self.updated_at = Some(*enabled_at);
             }
 
             UserAccountEvent::BarberProfileEnabled { enabled_at, .. } => {
@@ -192,7 +183,7 @@ mod tests {
     use cqrs_es::{EventEnvelope, View};
     use uuid::Uuid;
 
-    use super::{AccountView, ClientProfileViewSection};
+    use super::{AccountView, ClientProfileViewSection, IdentityViewSection};
     use crate::domain::user::{
         client_profile_aggregate::ClientProfileAggregate, events::ClientProfileEvent,
     };
@@ -288,5 +279,35 @@ mod tests {
         assert!(view.client_profile.unwrap().followed_barber_ids.is_empty());
         assert_eq!(view.updated_at, Some(unfollowed_at));
     }
+
+
+    #[test]
+    fn client_profile_initialization_is_projected_as_profile_state() {
+        let user_id = Uuid::new_v4();
+        let mut view = AccountView {
+            identity: Some(IdentityViewSection {
+                email: "client@example.com".to_string(),
+                full_name: "Client".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let event = EventEnvelope::<ClientProfileAggregate> {
+            aggregate_id: user_id.to_string(),
+            sequence: 1,
+            payload: ClientProfileEvent::ClientProfileInitialized {
+                client_id: user_id,
+                created_at: Utc::now(),
+            },
+            metadata: HashMap::new(),
+        };
+
+        view.update(&event);
+
+        assert!(view.client_profile.as_ref().unwrap().is_initialized);
+        let payload = serde_json::to_value(view).unwrap();
+        assert!(payload["identity"].get("has_client_profile").is_none());
+    }
+
 
 }
