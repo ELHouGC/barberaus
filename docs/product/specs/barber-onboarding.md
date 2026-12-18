@@ -68,7 +68,7 @@ Proposed conceptual records (exact table names/columns are not yet a committed s
 - **Barbershop:** stable `shop_id`, public name and business presentation, creator/owner account, publication/status metadata.
 - **Barbershop membership:** associates an account with a shop and an account-level role/status. Roles are **owner**, **manager**, or **barber**; lifecycle states cover the applicable request/invitation, acceptance, active, rejection, and removal transitions. Membership/management authority is separate from whether that account's barber profile is assigned to a branch.
 - **Barber branch assignment:** associates an owned barber profile with the specific branch(es) where that barber actually works. Shop ownership or management does not imply a barber assignment.
-- **Barbershop branch:** associates one physical branch with a barbershop and one canonical PostGIS location.
+- **Barbershop branch:** associates one physical branch with a barbershop and one canonical PostGIS location. Each branch has a unique internal `branch_id` and a **required public display name** (for example, “Downtown” or “Sidi Yahia”); the display name must be unique within its own shop, but need not be globally unique.
 - **Barber branch assignment:** associates a barber with the specific branch(es) of a shop where that barber actually works.
 - **Mobile service coverage:** associates a barber with one or more towns/communes where they accept home visits.
 
