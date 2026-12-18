@@ -141,6 +141,7 @@ impl AppState {
             client_profile_view_repo,
             avatar_cleanup_outbox,
             Arc::clone(&style_photo_catalog),
+            Arc::clone(&barber_discovery),
         ));
 
         Self {
