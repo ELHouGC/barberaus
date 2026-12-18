@@ -114,7 +114,7 @@ This source audit is not an approved schema. The product-level decisions below h
 ## B2 decisions still to resolve
 
 - Which authoritative administrative-area dataset supplies stable commune/town IDs and geometry.
-- Whether existing `barber_location_assignments` can be migrated cleanly to branch assignments, and how manually provisioned profiles/locations are treated in the disposable local database.
+- Determine the schema-level replacement/retirement of `barber_location_assignments` as it becomes shop-owned branch assignments. Existing development rows and manually provisioned development records do not need a data backfill because the database is disposable.
 - How discovery combines shop-branch and mobile-coverage paths without duplicating barber results.
 - **Deferred beyond B2:** Support-approved branch hard deletion and Support-assisted resolution of closed-shop ownership before account deletion. Both require the future Backoffice management system. Until it exists, branch hard deletion is unavailable and account deletion remains blocked while the account owns a closed shop.
 - Verify the Nominatim/OSM object identity and polygon geometry available for the current Algeria commune/town data; only consider a separate administrative-area source if this integration proves insufficient.
