@@ -59,6 +59,16 @@ The existing onboarding integration covers reverse lookup and autocomplete-style
 - [Nominatim reverse API documentation](https://nominatim.org/release-docs/latest/api/Reverse/)
 - [Nominatim administration and replication](https://nominatim.org/release-docs/latest/admin/Replication/)
 
+## Map tiles — OpenStreetMap-derived
+
+**Product direction:** branch location selection uses map tiles derived from OpenStreetMap data. The concrete tile host/provider is not selected yet.
+
+- Use a tile endpoint compatible with the chosen client map library and keep the URL/provider configurable so it can be changed without an application release.
+- Choose either a hosted OSM-derived tile service whose plan and terms permit the expected production/mobile usage, or a self-hosted tile deployment. Verify availability, usage limits, commercial terms, attribution, caching, and any offline-use restrictions before selecting it.
+- Keep visible OpenStreetMap contributor attribution on the map. A provider may require additional attribution.
+- Do not assume the community-operated standard raster endpoint (`tile.openstreetmap.org`) is a production SLA-backed tile service. Its official policy is best-effort, requires visible attribution and cache compliance, and prohibits bulk tile downloads/offline prefetch. See the [OSMF Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/) and [Switch2OSM provider guidance](https://switch2osm.org/providers/).
+- The tile provider is separate from Nominatim: Nominatim resolves place candidates; the tile service renders the map.
+
 ## Tauri native capabilities
 
 The client currently includes:
