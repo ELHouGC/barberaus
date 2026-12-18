@@ -1,14 +1,14 @@
-# Barberaus Roadmap — Complete the Client Onboarding Journey
+# Barberaus Roadmap — Client Foundation, Barber Onboarding, and Reservations
 
 **Status:** Product-owner-aligned roadmap. These phases are the agreed order of work; implementation and verification remain separate from this documentation update.
 
 ## Objective
 
-Finish the V1 client onboarding experience end to end — not merely the current screens.
+The client onboarding and discovery foundation is the platform baseline. Initial barber ownership/profile creation and workspace switching are now implemented in open PRs #22 and #23; the user reports 100 Rust tests passing and has exercised the integrated flow on Android. Two client-side regressions were found and targeted fixes were pushed afterward; those latest fixes still need a focused retest.
 
-A client must be able to create and verify an account, restore their profile, set up an optional avatar, express haircut preferences through semantic tags, resolve and confirm their location, receive suggestions from **real barber profiles**, and reach a durable completed state. The first barber records will be populated manually through controlled data operations. This prepares the canonical data model for later barber self-onboarding without building those future workflows now.
+**The next major product priority is reservations and the complete booking journey.** This includes the minimum work-arrangement model, service management, schedules/availability, reservation lifecycle, conflict prevention, client/provider management, and reliable notifications. Do not build booking on top of the current nullable `barber_profiles.available` flag or the unmodeled `business_name` / direct-location scaffolding.
 
-“100% onboarding” does **not** mean building the future barber/shop management system, booking, payments, live availability, or a full social feed.
+Community sharing is explicitly deferred until the reservation journey is usable and reliable. Payments remain subject to separate commercial decisions.
 
 ## Platform and delivery rules
 
@@ -18,6 +18,25 @@ A client must be able to create and verify an account, restore their profile, se
 - No GitHub Actions CI workflow by default; local checks are preferred to conserve Actions minutes.
 - No PR is merged without explicit product-owner approval.
 - Inspect the real repository and current contracts before each implementation task. Report implementation separately from verified behavior.
+
+## Reprioritized roadmap — 2026-12-18
+
+The earlier Phase A sections below preserve the client-onboarding foundation and its acceptance history. The next delivery sequence is now reservation-first:
+
+| Order | Workstream | Scope | Exit evidence |
+|---|---|---|---|
+| R0 | Reservation domain decisions | Settle booking mode, client eligibility, capacity owner, service model, location modes, time zone, cancellation/rescheduling, and initial payment expectation | No unresolved rule is silently assumed by the API or database design |
+| R1 | Work arrangements | Authorized shop membership, shop branches, explicit barber-to-branch assignments, and mobile coverage by supported administrative areas | A booking can identify a valid provider and delivery path |
+| R2 | Services | Barber-owned offerings with name, description, price/currency, duration, activation, and branch/mobile applicability | A client can select an actual bookable offering, not just a specialty |
+| R3 | Schedules and availability | Working windows, exceptions, buffers, time zones, booking horizon, and authoritative slot calculation | Returned slots satisfy service duration and capacity constraints |
+| R4 | Reservation lifecycle | Idempotent submission, transaction-level overlap prevention, confirmation/decline, cancellation, rescheduling, completion and no-show rules | Concurrent requests cannot double-book the same barber/resource |
+| R5 | Client and provider UX | Service selection, delivery choice, slot selection, reservation details/history, barber agenda and management | End-to-end client reservation and provider workflow |
+| R6 | Notifications and reminders | Durable transition-triggered messages and retry behavior | Reservation state is committed independently from notification delivery |
+| R7 | Payments and advanced operations | Deposits, online payments, refunds, commissions, subscriptions and advanced shop operations only after commercial decisions | Separate approved payment/business model |
+
+Community sharing (barber portfolio posts, client-shared photos, feed, reactions, comments, and moderation) is deferred. Its recommended direction is documented in [Community and Sharing](../product/specs/community-sharing.md). Reservation requirements and domain constraints are recorded in [Reservations and Appointments](../product/specs/reservations-and-booking.md).
+
+The initial barber profile remains intentionally minimal. The next work should build only the shop/mobile and service/availability foundations required by reservations; a full profile-completion percentage/checklist must not become a blocker to the booking journey.
 
 ## Phase A — Onboarding completion roadmap
 
@@ -125,17 +144,14 @@ The current development import contains Algeria only. Global launch coverage nee
 - A first-time user enters onboarding once after verification. Skipping or closing the app exits the one-time flow; subsequent launches go directly to home and never resume onboarding. Completing onboarding also leads to home. Explicitly saved profile facts remain persisted.
 - Completion leads to the V1 client landing destination.
 
-## Later scope — after onboarding is complete
-
-These are future capabilities, not part of this onboarding-completion roadmap:
+## Deferred scope after the reservation foundation
 
 | Future workstream | Outcome | Boundary |
 |---|---|---|
-| Barber onboarding | Barber account/profile self-registration, verification, review and publication | Must populate the same canonical profile/location model created for manual records |
-| Shop management | Services, pricing, working hours, staff and multiple locations | Future barber/shop management system; desktop + mobile |
-| Booking | Availability, booking, cancellation, rescheduling and concurrency | Separate domain specification |
-| Engagement | Notifications, moderation, support and administration | Separate scope |
-| Client feed expansion | Rich content and social/discovery feed | Not required to close onboarding |
+| Community sharing | Barber portfolio posts, client-shared haircut photos, following/explore feeds, reactions, comments, and moderation | Deferred until the reservation journey is usable and reliable; see [Community and Sharing](../product/specs/community-sharing.md) |
+| Payments | Deposits, online payments, refunds, commissions, subscriptions and settlement | Requires explicit commercial and operational decisions |
+| Advanced shop operations | Expanded staff roles, analytics, inventory, payroll, and multi-resource scheduling | Separate design after the core booking loop is stable |
+| Advanced discovery | Ranking, personalization, and additional search signals | Keep separate from reservation correctness |
 
 ## Progression and review rules
 
