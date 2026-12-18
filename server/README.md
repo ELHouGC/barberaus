@@ -117,7 +117,7 @@ Successful endpoints generally return `{ "success": true, "data": ... }`. Failur
 - `ClientProfileAggregate`: initialization, avatar updates, style-preference additions, follows, and unfollows.
 - Account and client-profile events.
 
-`src/cqrs.rs` creates PostgreSQL event stores and generic view queries. `UnifiedUserView` projects both event streams into identity, client-profile, and barber-profile sections of the `user_views` JSONB table.
+`src/cqrs.rs` creates PostgreSQL event stores and generic view queries. `AccountView` projects the account and client-profile streams into identity and client-profile sections of the `account_views` JSONB table. Both streams use the authenticated account ID as their logical view key. Barber profiles are not embedded in this view; they remain normalized in `barber_profiles` and are queried by `barber_id`.
 
 An email-verification saga listens for `EmailVerified` and initializes the client profile. It logs profile-initialization failures but does not propagate them.
 
@@ -163,7 +163,7 @@ The three routes marked "Bearer" use the `require_auth` middleware.
 | `PUT /me/style-preferences` | Bearer | Body: `selected_style_photo_ids` (array). Resolves catalog IDs to normalized style tags. Rejects missing, duplicate, or unknown IDs. Returns the selected tags. An empty array is accepted. |
 | `GET /style-photos?category={gents,ladies,all}` | Public | Returns six catalog entries for the category. `category` is required. Missing, duplicated, or unsupported values produce validation errors. |
 | `GET /me/profile` | Bearer | Returns the initialized client profile, avatar metadata, selected style tags, and persisted `followed_barber_ids`. |
-| `POST /me/barbers/search` | Bearer | Body: `latitude`, `longitude`, and `radius_km` (3, 5, 10, or 25). Returns listed barber profiles from the unified `user_views.barber_profile` section, branch/location data, current follower count, nullable rating/availability, and PostGIS-computed distance. Client coordinates are not persisted. |
+| `POST /me/barbers/search` | Bearer | Body: `latitude`, `longitude`, and `radius_km` (3, 5, 10, or 25). Returns listed barber profiles directly from `barber_profiles`, branch/location data from the existing PostGIS assignment tables, follower counts from client sections in `account_views`, nullable rating/availability, and PostGIS-computed distance. Client coordinates are not persisted. |
 | `POST /me/barbers/{barber_id}/follow` | Bearer | Persists follow via `ClientProfileCommand::FollowBarber`; rejects self-follow and duplicate follows. |
 | `DELETE /me/barbers/{barber_id}/follow` | Bearer | Persists `BarberUnfollowed` when currently followed. Repeated DELETE is a successful no-op. |
 
@@ -250,7 +250,7 @@ The server catalog maps stable photo IDs to semantic style tags. The authenticat
 
 ### Barber follows
 
-The client aggregate enforces an initialized client profile, disallows self-follow, and rejects duplicate follow events. The application service verifies that the target barber has an initialized profile in the unified user view. The feature branch exposes POST/DELETE follow routes; DELETE is retry-safe and idempotent. Followed IDs are returned by the client profile API and restored by the client store.
+The client aggregate enforces an initialized client profile, disallows self-follow, and rejects duplicate follow events. The application service verifies the target directly in `barber_profiles`; a `barber_id` is never loaded as an account-view key. The feature branch exposes POST/DELETE follow routes; DELETE is retry-safe and idempotent. Followed IDs are returned by the client profile API and restored by the client store.
 
 ## Database and persistence
 
@@ -262,8 +262,8 @@ The client aggregate enforces an initialized client profile, disallows self-foll
 | `user_shop_memberships` | Membership and role records, unique per user and tenant |
 | `email_verifications` | Code digests, expiry, consumption time, user foreign key |
 | `events` | CQRS event envelopes keyed by aggregate type, ID, and sequence |
-| `barber_profiles` | Normalized public barber profile source with optional account linkage; trigger-projects fields into `user_views.barber_profile` |
-| `user_views` | JSONB projected views with indexes for identity, city, styles, followed barbers, and barber fields |
+| `barber_profiles` | Canonical normalized public barber profile source, keyed by `barber_id` and optionally linked to its owning account through `user_id` |
+| `account_views` | Account-scoped JSONB projection with identity and client-profile data only; `view_id` stores the account `user_id` as UUID text |
 
 The working tree also contains `20261107194740_barber_location.sql`, which adds PostGIS `locations` and barber-location assignment tables. No service or route reads or writes them yet.
 
@@ -295,14 +295,14 @@ Tests live next to the modules they cover. They exercise:
 - avatar URL policy and Cloudinary signature generation
 - style catalog parsing and ID resolution
 - aggregate state transitions and replay
-- unified-view projection
+- account-view projection
 - refresh-token extraction
 - route validation
 - unauthenticated access to protected preferences
 
 Some route tests use a lazy PostgreSQL pool, so this is not a full database-backed integration suite. There is no dedicated test directory and no frontend test suite.
 
-One style-preference projection test currently fails because duplicate style values appear in the projected view; the other 36 server tests pass.
+Projection tests cover account identity and client-profile state, including avatar, style-preference and follow updates. Run the complete suite after applying the renamed migrations; no verification result is claimed for the account-view refactor in this branch.
 
 ## Known limitations
 
