@@ -4,6 +4,7 @@
 **Repository:** `ELHouGC/barberaus`  
 **Main HEAD:** `36293f3816f6978f50876e3d90fe53a7d0905443`  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
+**B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current B2 slice:** shop and initial branch persistence/domain foundation  
 **Implementation status:** written; local migration/build/test verification not yet performed
