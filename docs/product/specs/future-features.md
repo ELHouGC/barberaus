@@ -1,39 +1,37 @@
 # Future Product Features — Prioritized Direction
 
-This document records product direction and does not, by itself, authorize implementation.
+This document records the agreed order of future barber-platform work. It does not authorize implementation outside the active milestone.
 
-## Priority: reservations and appointments
+## Intended barber-platform roadmap
 
-Reservations are the next major product workstream. The work includes the prerequisites that make a booking valid:
+| Milestone | Scope |
+|---|---|
+| **B2** | Shops, memberships, branches, mobile coverage |
+| **B3** | Service catalogue and barber-owned service management |
+| **B4** | Availability and schedules |
+| **B5** | Booking workflow |
+| **Later** | Payments, cancellations, reviews and business analytics |
 
-- Work arrangements: authorized shop memberships, shop branches, explicit barber-to-branch assignments, and mobile/home-visit coverage.
-- Bookable service management: suggested/custom services, price and currency, duration, activation, and delivery/branch applicability.
-- Working schedules, exceptions, buffers, time-zone handling, and truthful slot availability.
-- Reservation request/confirmation, conflict prevention, idempotency, cancellation, rescheduling, completion, no-show handling, and reservation history.
-- Client booking UX and barber/provider reservation management.
-- Reliable confirmation and reminder notifications.
+### B2 — Work arrangements
 
-The detailed design is in [Reservations and Appointments](reservations-and-booking.md). Its key business rules remain pending product decisions; do not invent them during implementation.
+First-class shops and shop-owned branches; authorized barber memberships; explicit barber-to-branch assignments; mobile coverage by supported commune/town IDs. A barber may belong to several shops and also provide home visits. A mobile-only barber does not need a shop.
 
-## Later: community and sharing
+### B3 — Services
 
-Community sharing is deliberately deferred until the reservation journey is usable and reliable.
+A service catalogue and barber-owned offerings, distinct from specialties. The eventual service records need customer-facing identity, price/currency, duration, active state, and applicable shop branches or mobile delivery. Detailed fields and editing workflows will be designed in B3.
 
-The recommended direction includes barber portfolio posts, client-shared haircut/experience photos, following and explore feeds, optional interactions, privacy/consent, media ownership, moderation, reporting, and notifications. It is not part of the reservation MVP and must not be implemented ahead of the booking priority without explicit reprioritization.
+### B4 — Availability and schedules
 
-See [Community and Sharing](community-sharing.md).
+Working schedules, exceptions, branch constraints, and authoritative availability. The nullable `barber_profiles.available` flag is not a schedule and must not be used as a source of bookable slots.
+
+### B5 — Booking workflow
+
+The client-facing reservation journey and provider-side reservation management are later, after B2–B4 foundations are usable. Detailed booking rules and lifecycle will be designed at B5; they are not the current task.
+
+## Later: commercial, reputation, and community features
+
+Payments, cancellations, reviews, business analytics, and community sharing are later scope. Community sharing may include barber portfolio posts, client-shared haircut photos, feeds, reactions/comments, privacy/consent, media ownership, and moderation. See [Community and Sharing](community-sharing.md).
 
 ## Other future areas
 
-### Client discovery
-- Persisted location and search radius, if later approved.
-- Advanced search filters and matching.
-- Rich barber detail/profile view.
-
-Current client discovery uses transient confirmed location and the existing nearby-barber query. Do not change location persistence as a side effect of reservation work.
-
-### Payments and commercial model
-Payment method, deposits, prepayment, commissions, refunds, settlement, provider onboarding, and subscriptions require separate commercial, legal, and operational decisions. Keep them outside the first reservation foundation unless explicitly approved.
-
-### Advanced barber/shop operations
-Staff management, advanced owner/manager roles, analytics, inventory, payroll, and multi-resource scheduling should follow the validated reservation flow.
+Advanced discovery ranking, personalization, expanded shop roles, inventory, payroll, and multi-resource scheduling require separate product decisions and should not expand B2–B5 without approval.
