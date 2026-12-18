@@ -145,7 +145,9 @@ impl ClientProfileApp {
         // Validate the target through the barber-scoped repository. A barber_id
         // is not an account-view key and must never be loaded from account_views.
         if !self.barber_discovery.profile_exists(barber_id).await? {
-            return Err(AppError::NotFound(Resource::BarberProfile));
+            // Preserve the existing not-found response for an unknown barber
+            // ID; previously the account-view lookup returned Resource::User.
+            return Err(AppError::NotFound(Resource::User));
         }
 
         // 3. Execute the follow command against the client's aggregate.
