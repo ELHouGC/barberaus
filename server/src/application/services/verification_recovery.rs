@@ -310,7 +310,7 @@ impl VerificationRecoveryService {
     ) -> Result<(), AppError> {
         let dispatch_failed = Arc::new(AtomicBool::new(false));
         let dispatch_failed_for_query = Arc::clone(&dispatch_failed);
-        let mut query = GenericQuery::<_, UnifiedUserView, ClientProfileAggregate>::new(
+        let mut query = GenericQuery::<_, AccountView, ClientProfileAggregate>::new(
             Arc::clone(&self.client_profile_view_repo),
         );
         query.use_error_handler(Box::new(move |error| {
