@@ -171,12 +171,22 @@ mod tests {
             Arc::new(PostgresAvatarAssetCleanupOutbox::new(db_pool.clone()));
         let style_photo_catalog =
             Arc::new(StylePhotoCatalogService::new(Arc::new(EmptyStyleCatalog)));
+        let barber_discovery = Arc::new(
+            crate::application::services::barber_discovery::BarberDiscoveryService::new(
+                Arc::new(
+                    crate::infrastructure::persistence::pg_barber_discovery_repository::PgBarberDiscoveryRepository::new(
+                        db_pool.clone(),
+                    ),
+                ),
+            ),
+        );
         let client_profile_app = Arc::new(crate::application::client_profile_app::ClientProfileApp::new(
             client_cqrs,
             Arc::clone(&cloudinary),
             client_view_repo,
             Arc::clone(&avatar_cleanup_outbox),
             Arc::clone(&style_photo_catalog),
+            Arc::clone(&barber_discovery),
         ));
         let avatar_asset_cleanup = Arc::new(AvatarAssetCleanupService::new(
             db_pool.clone(),
@@ -191,7 +201,7 @@ mod tests {
             verification_recovery,
             avatar_asset_cleanup,
             location_resolution: Arc::new(crate::application::services::location_resolution::LocationResolutionService::new(None)),
-            barber_discovery: Arc::new(crate::application::services::barber_discovery::BarberDiscoveryService::new(Arc::new(crate::infrastructure::persistence::pg_barber_discovery_repository::PgBarberDiscoveryRepository::new(db_pool.clone())))),
+            barber_discovery,
             redis_pool,
             config: Config {
                 jwt_secret: "test-secret".to_string(),
