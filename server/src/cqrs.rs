@@ -46,11 +46,11 @@ pub fn create_cqrs_framework(
     ));
 
     // 2. User Account View Query & Saga Setup
-    let user_view_repo = Arc::new(PostgresViewRepository::<
+    let user_account_view_repo = Arc::new(PostgresViewRepository::<
         AccountView,
         UserAccountAggregate,
     >::new("account_views", pool.clone()));
-    let mut user_view_query = GenericQuery::new(Arc::clone(&user_view_repo));
+    let mut user_view_query = GenericQuery::new(Arc::clone(&user_account_view_repo));
     user_view_query.use_error_handler(Box::new(|error| {
         tracing::error!(?error, "User-account projection update failed");
     }));
@@ -65,5 +65,5 @@ pub fn create_cqrs_framework(
         (),
     );
 
-    (user_cqrs, client_cqrs, client_view_repo, user_view_repo)
+    (user_cqrs, client_cqrs, client_view_repo, user_account_view_repo)
 }
