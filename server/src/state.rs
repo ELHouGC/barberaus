@@ -19,7 +19,9 @@ use crate::{
         },
         ports::{
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+            barber_profile_repository::BarberProfileRepository,
             location_resolver::LocationResolver,
+            shop_repository::ShopRepository,
             style_photo_catalog_repository::StylePhotoCatalogRepository,
             verification_recovery_outbox::VerificationRecoveryOutbox,
         },
