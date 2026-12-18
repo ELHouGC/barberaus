@@ -403,15 +403,31 @@ mod tests {
         let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
 
         create_shop(&cqrs, shop_id, owner_id).await;
-        let result = cqrs.execute(
+        let outsider_id = Uuid::new_v4();
+        let add_result = cqrs.execute(
             &shop_id.to_string(),
             ShopCommand::AddBranch {
-                actor_user_id: Uuid::new_v4(),
+                actor_user_id: outsider_id,
                 branch: branch("West", true),
             },
         ).await;
+        assert!(add_result.is_err());
 
-        assert!(result.is_err());
+        let branch_id = store
+            .load_aggregate(&shop_id.to_string())
+            .await.unwrap()
+            .aggregate
+            .branches[0]
+            .branch_id;
+        let deactivate_result = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DeactivateBranch {
+                actor_user_id: outsider_id,
+                branch_id,
+            },
+        ).await;
+        assert!(deactivate_result.is_err());
+
         assert_eq!(store.load_events(&shop_id.to_string()).await.unwrap().len(), 1);
     }
 
