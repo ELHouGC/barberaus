@@ -21,6 +21,14 @@ pub struct CreatedShopRecord {
     pub name: String,
 }
 
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreatedBranchRecord {
+    pub branch_id: Uuid,
+    pub location_id: Uuid,
+    pub display_name: String,
+}
+
 pub struct ShopApp {
     cqrs: Arc<ShopCqrsFramework>,
     repository: Arc<dyn ShopRepository>,
@@ -94,6 +102,80 @@ impl ShopApp {
             location_id,
             name: normalized_name,
         })
+    }
+
+    pub async fn add_branch(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        display_name: String,
+        address: Option<String>,
+        latitude: f64,
+        longitude: f64,
+        location_confirmed: bool,
+    ) -> Result<CreatedBranchRecord, AppError> {
+        let branch_id = Uuid::new_v4();
+        let location_id = Uuid::new_v4();
+
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::AddBranch {
+                    actor_user_id,
+                    branch: NewShopBranch {
+                        branch_id,
+                        location_id,
+                        display_name: display_name.trim().to_string(),
+                        address,
+                        latitude,
+                        longitude,
+                        location_confirmed,
+                    },
+                },
+            )
+            .await?;
+
+        Ok(CreatedBranchRecord {
+            branch_id,
+            location_id,
+            display_name: display_name.trim().to_string(),
+        })
+    }
+
+    pub async fn deactivate_branch(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        branch_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DeactivateBranch {
+                    actor_user_id,
+                    branch_id,
+                },
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn reactivate_branch(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        branch_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::ReactivateBranch {
+                    actor_user_id,
+                    branch_id,
+                },
+            )
+            .await?;
+        Ok(())
     }
 
     pub async fn list_for_user(
