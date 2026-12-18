@@ -4,10 +4,12 @@ use postgres_es::{PostgresEventRepository, PostgresViewRepository};
 use sqlx::PgPool;
 use std::sync::Arc;
 
+use crate::domain::shop::aggregate::ShopAggregate;
 use crate::domain::user::{
     account_aggregate::UserAccountAggregate, client_profile_aggregate::ClientProfileAggregate,
 };
 use crate::domain::views::account_view::AccountView;
+use crate::infrastructure::persistence::pg_shop_projection::PgShopProjectionQuery;
 
 pub type UserEventStore = PersistedEventStore<PostgresEventRepository, UserAccountAggregate>;
 pub type UserCqrsFramework = CqrsFramework<UserAccountAggregate, UserEventStore>;
@@ -66,4 +68,21 @@ pub fn create_cqrs_framework(
     );
 
     (user_cqrs, client_cqrs, client_view_repo, user_account_view_repo)
+}
+
+pub type ShopEventStore = PersistedEventStore<PostgresEventRepository, ShopAggregate>;
+pub type ShopCqrsFramework = CqrsFramework<ShopAggregate, ShopEventStore>;
+
+/// Shops use one event stream per shop. The relational tables are projections
+/// used by the operational/read and PostGIS discovery paths.
+pub fn create_shop_cqrs(pool: PgPool) -> Arc<ShopCqrsFramework> {
+    let event_repository = PostgresEventRepository::new(pool.clone());
+    let event_store = PersistedEventStore::new_event_store(event_repository);
+    let projection = PgShopProjectionQuery::new(pool);
+
+    Arc::new(CqrsFramework::new(
+        event_store,
+        vec![Box::new(projection)],
+        (),
+    ))
 }
