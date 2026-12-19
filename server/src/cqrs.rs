@@ -110,61 +110,68 @@ impl ShopCqrs {
     }
 
     /// Replays the full event stream in sequence order and verifies that every
-    /// committed event has exactly one audit projection. Safe to call after a
-    /// failed dispatch, after a process restart, or repeatedly.
+    /// committed event has exactly one audit projection. The normal path checks
+    /// only the event/projection heads; it loads the full event history only
+    /// when repair is needed.
     pub async fn replay_projection(
         &self,
         aggregate_id: &str,
     ) -> Result<usize, ShopProjectionRecoveryError> {
-        let events = self
-            .replay_store
-            .load_events(aggregate_id)
-            .await
-            .map_err(ShopProjectionRecoveryError::EventStore)?;
-
         let shop_id = uuid::Uuid::parse_str(aggregate_id).map_err(|error| {
             sqlx::Error::Protocol(format!("invalid Shop aggregate ID for projection replay: {error}"))
         })?;
-        let expected_event_count = i64::try_from(events.len()).map_err(|error| {
-            sqlx::Error::Protocol(format!("Shop event count exceeds BIGINT: {error}"))
-        })?;
-        let expected_last_sequence = events
-            .last()
-            .map(|event| {
-                i64::try_from(event.sequence).map_err(|error| {
-                    sqlx::Error::Protocol(format!("Shop event sequence exceeds BIGINT: {error}"))
-                })
-            })
-            .transpose()?;
 
-        // The common path only checks the projection head. Full replay is
-        // reserved for a lagging/incomplete projection.
-        if self
-            .projection
-            .is_current(shop_id, expected_event_count, expected_last_sequence)
-            .await?
-        {
-            return Ok(events.len());
+        for attempt in 0..3 {
+            let (expected_event_count, expected_last_sequence) =
+                self.projection.event_stream_position(aggregate_id).await?;
+
+            if self
+                .projection
+                .is_current(shop_id, expected_event_count, expected_last_sequence)
+                .await?
+            {
+                return usize::try_from(expected_event_count).map_err(|error| {
+                    sqlx::Error::Protocol(format!("Shop event count exceeds usize: {error}")).into()
+                });
+            }
+
+            let events = self
+                .replay_store
+                .load_events(aggregate_id)
+                .await
+                .map_err(ShopProjectionRecoveryError::EventStore)?;
+
+            self.projection
+                .project_events(aggregate_id, &events)
+                .await?;
+
+            // Re-read the event-store head after replay. A concurrent command
+            // may have committed another event while this stream was loading.
+            let (latest_event_count, latest_last_sequence) =
+                self.projection.event_stream_position(aggregate_id).await?;
+
+            if self
+                .projection
+                .is_current(shop_id, latest_event_count, latest_last_sequence)
+                .await?
+            {
+                return usize::try_from(latest_event_count).map_err(|error| {
+                    sqlx::Error::Protocol(format!("Shop event count exceeds usize: {error}")).into()
+                });
+            }
+
+            if attempt == 2 {
+                return Err(ShopProjectionRecoveryError::Projection(
+                    sqlx::Error::Protocol(format!(
+                        "Shop projection for {shop_id} is still behind its event stream after recovery attempts"
+                    )),
+                ));
+            }
         }
 
-        self.projection
-            .project_events(aggregate_id, &events)
-            .await?;
-
-        if !self
-            .projection
-            .is_current(shop_id, expected_event_count, expected_last_sequence)
-            .await?
-        {
-            return Err(ShopProjectionRecoveryError::Projection(
-                sqlx::Error::Protocol(format!(
-                    "Shop projection for {shop_id} is behind its event stream"
-                )),
-            ));
-        }
-
-        Ok(events.len())
+        unreachable!("bounded shop projection recovery loop always returns")
     }
+
 }
 
 /// Shops use one event stream per shop. The relational tables are projections
