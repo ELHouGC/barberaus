@@ -347,6 +347,15 @@ mod tests {
     }
 
     #[test]
+    fn reused_shop_idempotency_key_is_a_conflict() {
+        let error = AppError::Conflict(ConflictKind::IdempotencyKeyReused);
+        let spec = classify(&error);
+
+        assert_eq!(spec.status, S::CONFLICT);
+        assert_eq!(spec.code, "IDEMPOTENCY_KEY_REUSED");
+    }
+
+    #[test]
     fn other_unavailable_dependencies_keep_the_generic_public_error_code() {
         let error = AppError::unavailable(
             "database",
