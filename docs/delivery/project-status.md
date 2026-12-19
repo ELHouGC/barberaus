@@ -4,7 +4,7 @@
 **Main HEAD after integration:** `36293f3816f6978f50876e3d90fe53a7d0905443`  
 **Merged implementation PRs:** #17–#23  
 **Merged documentation PR:** #24  
-**Current implementation branch:** `feat/b2-shop-domain-foundation` (latest implementation HEAD `a8c711b45b7497405744f5e2012711091a744e80`)  
+**Current implementation branch:** `feat/b2-shop-domain-foundation` (latest implementation HEAD `8fbae02fa3fe3efbfd90df92ea437d2e7fa68553`)  
 **Current milestone:** **B2 — Shops, memberships, branches, mobile coverage**  
 **B2 work in progress:** [PR #25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft; not merged  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
@@ -63,7 +63,7 @@ Before B2, the user reported 100 Rust tests passing. On the B2.1 baseline before
 
 ### Known implementation limitation
 
-The CQRS query dispatch contract still does not return projection errors directly to command callers. The application now detects lag by comparing the `events` stream head with `shop_audit_events`, and replays the event stream when needed before returning success. This is retry-on-access recovery, not a continuously running worker or durable retry queue; an event remains committed if a projection error occurs and the retry also fails. Updated recovery/idempotency integration tests are still pending.
+The CQRS query dispatch contract still does not return projection errors directly to command callers. The application now detects lag by comparing the `events` stream head with `shop_audit_events`, and replays the event stream when needed before returning success. This is retry-on-access recovery, not a continuously running worker or durable retry queue; an event remains committed if a projection error occurs and the retry also fails. The expanded E2E scenario exercises all shop lifecycle commands through `ShopApp` and verifies retry-based recovery/idempotency; it is still pending local execution.
 
 ## Geographic and map architecture
 
