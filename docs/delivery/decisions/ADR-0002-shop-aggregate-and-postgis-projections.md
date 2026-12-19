@@ -40,6 +40,12 @@ The CQRS query interface does not return projection errors to the command caller
 
 This is only a first concurrency guard, not a complete durable projection-recovery mechanism. Before production acceptance, design and test recovery for persistent projection failures, process restarts, and event replay; a committed event must not become permanently invisible because a projection write failed. The branch mutation endpoints currently return after event execution without confirming the relational projection. Shop creation checks the projection after the event commit, but if that check fails the API can return an error while the event stream exists; a client retry creates a new `shop_id` and may create a duplicate shop. Add command idempotency or recovery of the already-created aggregate, plus projection confirmation for branch mutations, before production acceptance.
 
+## Verification evidence
+
+A dedicated PostgreSQL/PostGIS E2E test was run successfully on the B2.1 feature branch (user-reported: 1 passed, 0 failed). It applies the migration sequence, executes shop creation and branch add/deactivate/reactivate commands through the PostgreSQL event store and custom CQRS query, then verifies the normalized shop/owner-membership/branch/audit rows and the stored WGS84 PostGIS coordinates.
+
+The test injects a failure at the final `shop_audit_events` insert for a second `ShopCreated` event. The event-store event remains committed, while the projection transaction leaves no shop, membership, branch, location or audit rows. This verifies per-event projection transaction atomicity and exposes the remaining recovery gap: the current implementation does not automatically replay the committed event after a persistent projection failure.
+
 ## Data and lifecycle constraints
 
 - The current development database is disposable; the new schema is validated from an empty database. This does not apply to shared or production databases.
@@ -59,7 +65,7 @@ This is only a first concurrency guard, not a complete durable projection-recove
 - Discovery must query shop branches through `shop_branches → locations` and barber assignments; direct `barber_location_assignments` is not by itself the new shop relationship.
 - Membership and branch-assignment authorization must be added before inviting/accepting/assigning users.
 - The existing map/location provider decisions are recorded separately in [ADR-0001](ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
-- Add projection failure/replay tests and verify migration application from an empty database before expanding B2.
+- The PostgreSQL/PostGIS projection E2E test and clean migration sequence have been verified on a dedicated test database. Implement safe projection replay/repair, create-command idempotency and branch mutation projection confirmation before expanding B2.
 - Revisit this ADR after the first local migration, full Cargo test, and PostGIS integration test review.
 
 ## Evidence
