@@ -3,14 +3,14 @@ use uuid::Uuid;
 
 use crate::{
     application::{
-        error::{AccessError, AppError},
+        error::{AccessError, AppError, ConflictKind},
         ports::{
             barber_profile_repository::BarberProfileRepository,
             shop_repository::{ShopRepository, ShopSummaryRecord},
         },
     },
-    cqrs::ShopCqrsFramework,
-    domain::shop::aggregate::{NewShopBranch, ShopCommand},
+    cqrs::{ShopCqrs, ShopProjectionRecoveryError},
+    domain::shop::{aggregate::{NewShopBranch, ShopCommand}, events::ShopEvent},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,15 +28,56 @@ pub struct CreatedBranchRecord {
     pub display_name: String,
 }
 
+fn existing_shop_creation(
+    events: &[cqrs_es::EventEnvelope<crate::domain::shop::aggregate::ShopAggregate>],
+    expected_shop_id: Uuid,
+    expected_owner_id: Uuid,
+    expected_name: &str,
+    expected_description: Option<&str>,
+    expected_branch: &NewShopBranch,
+) -> Option<CreatedShopRecord> {
+    let first_event = events.first()?;
+
+    match &first_event.payload {
+        ShopEvent::ShopCreated {
+            shop_id,
+            owner_user_id,
+            name,
+            description,
+            first_branch,
+            ..
+        } if *shop_id == expected_shop_id
+            && *owner_user_id == expected_owner_id
+            && name == expected_name
+            && description.as_deref() == expected_description
+            && first_branch.branch_id == expected_branch.branch_id
+            && first_branch.location_id == expected_branch.location_id
+            && first_branch.display_name == expected_branch.display_name
+            && first_branch.address == expected_branch.address
+            && first_branch.latitude.to_bits() == expected_branch.latitude.to_bits()
+            && first_branch.longitude.to_bits() == expected_branch.longitude.to_bits()
+            && first_branch.is_active =>
+        {
+            Some(CreatedShopRecord {
+                shop_id: *shop_id,
+                branch_id: first_branch.branch_id,
+                location_id: first_branch.location_id,
+                name: name.clone(),
+            })
+        }
+        _ => None,
+    }
+}
+
 pub struct ShopApp {
-    cqrs: Arc<ShopCqrsFramework>,
+    cqrs: Arc<ShopCqrs>,
     repository: Arc<dyn ShopRepository>,
     barber_profiles: Arc<dyn BarberProfileRepository>,
 }
 
 impl ShopApp {
     pub fn new(
-        cqrs: Arc<ShopCqrsFramework>,
+        cqrs: Arc<ShopCqrs>,
         repository: Arc<dyn ShopRepository>,
         barber_profiles: Arc<dyn BarberProfileRepository>,
     ) -> Self {
@@ -48,13 +89,15 @@ impl ShopApp {
     }
 
     /// Creates a private draft shop and its first confirmed physical branch.
-    /// The authenticated account is the only owner identity accepted here.
+    /// The idempotency key is scoped to the authenticated owner and produces
+    /// stable shop/branch/location IDs across client retries.
     pub async fn create_shop(
         &self,
         owner_user_id: Uuid,
+        idempotency_key: Uuid,
         name: String,
         description: Option<String>,
-        first_branch: NewShopBranch,
+        mut first_branch: NewShopBranch,
     ) -> Result<CreatedShopRecord, AppError> {
         if self
             .barber_profiles
@@ -65,42 +108,111 @@ impl ShopApp {
             return Err(AppError::Access(AccessError::Forbidden));
         }
 
-        let shop_id = Uuid::new_v4();
-        let branch_id = first_branch.branch_id;
-        let location_id = first_branch.location_id;
+        let shop_id = Uuid::new_v5(&owner_user_id, idempotency_key.as_bytes());
+        let owner_membership_id = Uuid::new_v5(&shop_id, b"owner-membership");
+        first_branch.branch_id = Uuid::new_v5(&shop_id, b"first-branch");
+        first_branch.location_id = Uuid::new_v5(&shop_id, b"first-location");
+        first_branch.display_name = first_branch.display_name.trim().to_string();
+        first_branch.address = first_branch
+            .address
+            .map(|address| address.trim().to_string())
+            .filter(|address| !address.is_empty());
+
         let normalized_name = name.trim().to_string();
+        let normalized_description = description
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
 
-        self.cqrs
-            .execute(
-                &shop_id.to_string(),
-                ShopCommand::CreateShop {
-                    shop_id,
-                    owner_user_id,
-                    owner_membership_id: Uuid::new_v4(),
-                    name: normalized_name.clone(),
-                    description,
-                    first_branch,
-                },
+        let aggregate_id = shop_id.to_string();
+        let existing_events = self.cqrs.load_events(&aggregate_id).await?;
+        if !existing_events.is_empty() {
+            let existing = existing_shop_creation(
+                &existing_events,
+                shop_id,
+                owner_user_id,
+                &normalized_name,
+                normalized_description.as_deref(),
+                &first_branch,
             )
-            .await?;
+            .ok_or(AppError::Conflict(ConflictKind::IdempotencyKeyReused))?;
 
-        // Query dispatch is synchronous after the event commit but infallible
-        // at the CQRS framework boundary. Confirm the operational projection
-        // is visible before reporting the create as complete.
-        let projected = self.repository.list_for_user(owner_user_id).await?;
-        if !projected.iter().any(|shop| shop.shop_id == shop_id) {
-            return Err(AppError::unavailable(
-                "shop_projection",
-                std::io::Error::other("Shop was created but its read projection is not available"),
-            ));
+            self.ensure_projection_current(shop_id).await?;
+            self.ensure_shop_visible(owner_user_id, shop_id).await?;
+            return Ok(existing);
         }
+
+        // Heal a prior incomplete projection before accepting a new command
+        // against this aggregate ID.
+        self.ensure_projection_current(shop_id).await?;
+
+        let command = ShopCommand::CreateShop {
+            shop_id,
+            owner_user_id,
+            owner_membership_id,
+            name: normalized_name.clone(),
+            description: normalized_description,
+            first_branch: first_branch.clone(),
+        };
+
+        if let Err(command_error) = self.cqrs.execute(&aggregate_id, command).await {
+            // Two identical requests may race after both observed an empty
+            // stream. If the other request committed the same intent, treat
+            // this request as the successful retry; never mint a new shop ID.
+            let events_after_conflict = self.cqrs.load_events(&aggregate_id).await?;
+            if let Some(existing) = existing_shop_creation(
+                &events_after_conflict,
+                shop_id,
+                owner_user_id,
+                &normalized_name,
+                normalized_description.as_deref(),
+                &first_branch,
+            ) {
+                self.ensure_projection_current(shop_id).await?;
+                self.ensure_shop_visible(owner_user_id, shop_id).await?;
+                return Ok(existing);
+            }
+
+            return Err(command_error.into());
+        }
+
+        self.ensure_projection_current(shop_id).await?;
+        self.ensure_shop_visible(owner_user_id, shop_id).await?;
 
         Ok(CreatedShopRecord {
             shop_id,
-            branch_id,
-            location_id,
+            branch_id: first_branch.branch_id,
+            location_id: first_branch.location_id,
             name: normalized_name,
         })
+    }
+
+    async fn ensure_projection_current(&self, shop_id: Uuid) -> Result<(), AppError> {
+        self.cqrs
+            .replay_projection(&shop_id.to_string())
+            .await
+            .map(|_| ())
+            .map_err(|error| match error {
+                ShopProjectionRecoveryError::EventStore(error) => error.into(),
+                ShopProjectionRecoveryError::Projection(error) => {
+                    AppError::unavailable("shop_projection", error)
+                }
+            })
+    }
+
+    async fn ensure_shop_visible(
+        &self,
+        owner_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<(), AppError> {
+        let projected = self.repository.list_for_user(owner_user_id).await?;
+        if projected.iter().any(|shop| shop.shop_id == shop_id) {
+            return Ok(());
+        }
+
+        Err(AppError::unavailable(
+            "shop_projection",
+            std::io::Error::other("Shop event stream exists but its owner read projection is not available"),
+        ))
     }
 
     pub async fn add_branch(
@@ -113,6 +225,8 @@ impl ShopApp {
         longitude: f64,
         location_confirmed: bool,
     ) -> Result<CreatedBranchRecord, AppError> {
+        self.ensure_projection_current(shop_id).await?;
+
         let branch_id = Uuid::new_v4();
         let location_id = Uuid::new_v4();
 
@@ -134,6 +248,8 @@ impl ShopApp {
             )
             .await?;
 
+        self.ensure_projection_current(shop_id).await?;
+
         Ok(CreatedBranchRecord {
             branch_id,
             location_id,
@@ -147,6 +263,8 @@ impl ShopApp {
         shop_id: Uuid,
         branch_id: Uuid,
     ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+
         self.cqrs
             .execute(
                 &shop_id.to_string(),
@@ -156,6 +274,7 @@ impl ShopApp {
                 },
             )
             .await?;
+        self.ensure_projection_current(shop_id).await?;
         Ok(())
     }
 
@@ -165,6 +284,8 @@ impl ShopApp {
         shop_id: Uuid,
         branch_id: Uuid,
     ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+
         self.cqrs
             .execute(
                 &shop_id.to_string(),
@@ -174,6 +295,7 @@ impl ShopApp {
                 },
             )
             .await?;
+        self.ensure_projection_current(shop_id).await?;
         Ok(())
     }
 
