@@ -38,7 +38,7 @@ This is not the full B2 workflow. Join requests/invitations, manager authority, 
 
 The CQRS query interface does not return projection errors to the command caller. The current implementation therefore logs projection failures, serializes projection writes per shop with a transaction-scoped advisory lock, retries short-lived event-sequence gaps, and checks the shop read projection before returning successful shop creation.
 
-This is only a first concurrency guard, not a complete durable projection-recovery mechanism. Before production acceptance, design and test recovery for persistent projection failures, process restarts, and event replay; a committed event must not become permanently invisible because a projection write failed. The branch mutation endpoints also require equivalent projection-confirmation/recovery handling before they are treated as production-ready.
+This is only a first concurrency guard, not a complete durable projection-recovery mechanism. Before production acceptance, design and test recovery for persistent projection failures, process restarts, and event replay; a committed event must not become permanently invisible because a projection write failed. The branch mutation endpoints currently return after event execution without confirming the relational projection. Shop creation checks the projection after the event commit, but if that check fails the API can return an error while the event stream exists; a client retry creates a new `shop_id` and may create a duplicate shop. Add command idempotency or recovery of the already-created aggregate, plus projection confirmation for branch mutations, before production acceptance.
 
 ## Data and lifecycle constraints
 
