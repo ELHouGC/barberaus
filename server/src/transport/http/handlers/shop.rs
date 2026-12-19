@@ -9,7 +9,8 @@ use crate::{
     state::AppState,
     transport::{
         dto::shop::{
-            BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest, ShopCreatedResponse,
+            BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest,
+            MembershipRequestResponse, PendingShopJoinRequestResponse, ShopCreatedResponse,
             ShopSummaryResponse,
         },
         http::extractors::auth_context::AuthContext,
@@ -30,6 +31,74 @@ pub async fn list_my_shops(
         .collect();
 
     Ok(Json(ApiResponse::success(shops)))
+}
+
+pub async fn submit_shop_join_request(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+) -> Result<Json<ApiResponse<MembershipRequestResponse>>, AppError> {
+    let request = state
+        .shop_app
+        .request_to_join(auth.user_id(), shop_id)
+        .await?;
+
+    Ok(Json(ApiResponse::success(request.into())))
+}
+
+pub async fn list_pending_shop_join_requests(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+) -> Result<Json<ApiResponse<Vec<PendingShopJoinRequestResponse>>>, AppError> {
+    let requests = state
+        .shop_app
+        .list_pending_join_requests(auth.user_id(), shop_id)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+
+    Ok(Json(ApiResponse::success(requests)))
+}
+
+pub async fn approve_shop_join_request(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .decide_join_request(auth.user_id(), shop_id, membership_id, true)
+        .await?;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn reject_shop_join_request(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .decide_join_request(auth.user_id(), shop_id, membership_id, false)
+        .await?;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn withdraw_shop_join_request(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .withdraw_join_request(auth.user_id(), shop_id, membership_id)
+        .await?;
+
+    Ok(Json(ApiResponse::success(())))
 }
 
 pub async fn create_my_shop(
