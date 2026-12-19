@@ -6,7 +6,8 @@
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest user-verified branch state:** `2c8b84c38476be848cb87ba27b36e57eba6bac67`
+**Latest user-verified schema state:** `2c8b84c38476be848cb87ba27b36e57eba6bac67`  
+**Membership request implementation HEAD:** not yet user-verified
 
 ## Current state
 
@@ -30,7 +31,7 @@ Projection recovery is retry-on-access, not a background worker or durable retry
 
 ### B2.2 — Membership lifecycle and shop authorization
 
-**The first data-model slice has been applied and verified against the dedicated PostgreSQL/PostGIS test database.**
+**The schema is verified; the first membership-request workflow is implemented on the branch and awaits local code verification.**
 
 - Migration: `server/migrations/20261219100000_b2_membership_lifecycle.sql`.
 - ADR: [ADR-0003 — Shop membership, manager authority and ownership transfer](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
@@ -43,17 +44,33 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 **Verified:** the complete migration sequence, including this migration, applied successfully as part of the dedicated PostgreSQL/PostGIS E2E run. The full test suite reported 107 passed, 0 failed, 1 ignored; the targeted E2E reported 1 passed, 0 failed.
 
-**Not implemented yet:** aggregate commands/events, transactional projection handlers, application authorization, repository queries, HTTP endpoints, notifications and integration tests for the B2.2 membership workflows.
+### First workflow slice now implemented (local verification pending)
+
+- Added `ShopMembershipSnapshot` state and CQRS commands/events for barber join-request submission, owner approval/rejection and applicant withdrawal.
+- Added transactional projection updates into `shop_memberships` and `shop_audit_events`.
+- Added application-level barber-profile ownership validation and projection-current checks around mutations.
+- Added owner-filtered pending-request listing and authenticated routes:
+  - `POST /api/v1/shops/{shop_id}/join-requests`
+  - `GET /api/v1/me/shops/{shop_id}/join-requests`
+  - `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/approve`
+  - `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/reject`
+  - `POST /api/v1/shops/{shop_id}/join-requests/{membership_id}/withdraw`
+- Domain tests cover pending/active states, duplicate active/pending requests, owner-only review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
+- The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. These new code paths have not yet been run locally.
+
+**Not implemented yet:** shop invitations/acceptance, manager invitation/acceptance/revocation and manager-authorized approval, membership termination/voluntary leave, ownership transfer, notifications/outbox boundaries and their integration tests.
 
 ## Immediate next task
 
-Next implement B2.2 incrementally, starting with the ordinary barber join-request lifecycle and server-side authorization:
+**Immediate verification:** run `cargo fmt`, the regular `cargo test` suite, and the dedicated PostgreSQL/PostGIS E2E. The new request lifecycle code has not yet been user-tested.
 
-1. Add membership lifecycle state to the existing per-shop aggregate: barber request, owner/manager decision, shop invitation, invitee acceptance/decline, withdrawal, termination and voluntary leave.
-2. Add current-state shop authorization. Authentication supplies the account identity only; every shop command must load persisted membership and manager authority. Do not trust the active-workspace JWT claim or client-supplied role.
-3. Project each lifecycle event transactionally into membership, manager-grant/transfer records and `shop_audit_events`. Ending a membership must end its active/pending manager grant in the same transaction.
-4. Add focused domain and PostgreSQL E2E tests before exposing more HTTP endpoints.
-5. Implement manager grants and accepted ownership transfer as a subsequent focused slice once ordinary membership entry/exit and authorization are sound.
+After it passes, continue B2.2 in this order:
+1. Shop invitations and barber acceptance/decline, using the same retained membership aggregate and database constraints.
+2. Manager invitation, acceptance and owner-only revocation; authorization must read current active membership plus active manager grant from PostgreSQL, not JWT claims or client-supplied roles.
+3. Membership termination and voluntary departure, including same-transaction ending of manager grants.
+4. Two-party accepted ownership transfer, atomically promoting/demoting existing memberships and updating the shop owner pointer.
+
+Do not implement barber-to-branch assignment approval in this first B2.2 slice. Do not start B3 services, B4 schedules, or B5 booking.
 
 Do not implement barber-to-branch assignment approval in this first B2.2 slice. Do not start B3 services, B4 schedules, or B5 booking.
 
