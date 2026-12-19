@@ -379,29 +379,33 @@ mod tests {
         let store = MemStore::<ShopAggregate>::default();
         let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
 
-        let result = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::CreateShop {
-                shop_id,
-                owner_user_id: owner_id,
-                owner_membership_id: Uuid::new_v4(),
-                name: "Northside Studio".to_string(),
-                description: None,
-                first_branch: branch("Central", false),
-            },
-        ).await;
+        let result = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::CreateShop {
+                    shop_id,
+                    owner_user_id: owner_id,
+                    owner_membership_id: Uuid::new_v4(),
+                    name: "Northside Studio".to_string(),
+                    description: None,
+                    first_branch: branch("Central", false),
+                },
+            )
+            .await;
 
         assert!(result.is_err());
-        assert!(store.load_events(&shop_id.to_string()).await.unwrap().is_empty());
+        assert!(
+            store
+                .load_events(&shop_id.to_string())
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[tokio::test]
     async fn shop_creation_rejects_non_finite_and_out_of_range_coordinates() {
-        for (latitude, longitude) in [
-            (f64::NAN, 0.0),
-            (91.0, 0.0),
-            (0.0, 181.0),
-        ] {
+        for (latitude, longitude) in [(f64::NAN, 0.0), (91.0, 0.0), (0.0, 181.0)] {
             let shop_id = Uuid::new_v4();
             let owner_id = Uuid::new_v4();
             let store = MemStore::<ShopAggregate>::default();
@@ -411,20 +415,28 @@ mod tests {
             invalid_branch.latitude = latitude;
             invalid_branch.longitude = longitude;
 
-            let result = cqrs.execute(
-                &shop_id.to_string(),
-                ShopCommand::CreateShop {
-                    shop_id,
-                    owner_user_id: owner_id,
-                    owner_membership_id: Uuid::new_v4(),
-                    name: "Northside Studio".to_string(),
-                    description: None,
-                    first_branch: invalid_branch,
-                },
-            ).await;
+            let result = cqrs
+                .execute(
+                    &shop_id.to_string(),
+                    ShopCommand::CreateShop {
+                        shop_id,
+                        owner_user_id: owner_id,
+                        owner_membership_id: Uuid::new_v4(),
+                        name: "Northside Studio".to_string(),
+                        description: None,
+                        first_branch: invalid_branch,
+                    },
+                )
+                .await;
 
             assert!(result.is_err());
-            assert!(store.load_events(&shop_id.to_string()).await.unwrap().is_empty());
+            assert!(
+                store
+                    .load_events(&shop_id.to_string())
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
         }
     }
 
@@ -437,31 +449,39 @@ mod tests {
 
         create_shop(&cqrs, shop_id, owner_id).await;
         let outsider_id = Uuid::new_v4();
-        let add_result = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::AddBranch {
-                actor_user_id: outsider_id,
-                branch: branch("West", true),
-            },
-        ).await;
+        let add_result = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::AddBranch {
+                    actor_user_id: outsider_id,
+                    branch: branch("West", true),
+                },
+            )
+            .await;
         assert!(add_result.is_err());
 
         let branch_id = store
             .load_aggregate(&shop_id.to_string())
-            .await.unwrap()
+            .await
+            .unwrap()
             .aggregate
             .branches[0]
             .branch_id;
-        let deactivate_result = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::DeactivateBranch {
-                actor_user_id: outsider_id,
-                branch_id,
-            },
-        ).await;
+        let deactivate_result = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DeactivateBranch {
+                    actor_user_id: outsider_id,
+                    branch_id,
+                },
+            )
+            .await;
         assert!(deactivate_result.is_err());
 
-        assert_eq!(store.load_events(&shop_id.to_string()).await.unwrap().len(), 1);
+        assert_eq!(
+            store.load_events(&shop_id.to_string()).await.unwrap().len(),
+            1
+        );
     }
 
     #[tokio::test]
@@ -478,18 +498,25 @@ mod tests {
                 actor_user_id: owner_id,
                 branch: branch("West", true),
             },
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
 
-        let result = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::AddBranch {
-                actor_user_id: owner_id,
-                branch: branch("  wEST  ", true),
-            },
-        ).await;
+        let result = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::AddBranch {
+                    actor_user_id: owner_id,
+                    branch: branch("  wEST  ", true),
+                },
+            )
+            .await;
 
         assert!(result.is_err());
-        assert_eq!(store.load_events(&shop_id.to_string()).await.unwrap().len(), 2);
+        assert_eq!(
+            store.load_events(&shop_id.to_string()).await.unwrap().len(),
+            2
+        );
     }
 
     #[tokio::test]
@@ -502,23 +529,41 @@ mod tests {
 
         let branch_id = store
             .load_aggregate(&shop_id.to_string())
-            .await.unwrap()
+            .await
+            .unwrap()
             .aggregate
             .branches[0]
             .branch_id;
 
         cqrs.execute(
             &shop_id.to_string(),
-            ShopCommand::DeactivateBranch { actor_user_id: owner_id, branch_id },
-        ).await.unwrap();
+            ShopCommand::DeactivateBranch {
+                actor_user_id: owner_id,
+                branch_id,
+            },
+        )
+        .await
+        .unwrap();
         cqrs.execute(
             &shop_id.to_string(),
-            ShopCommand::ReactivateBranch { actor_user_id: owner_id, branch_id },
-        ).await.unwrap();
+            ShopCommand::ReactivateBranch {
+                actor_user_id: owner_id,
+                branch_id,
+            },
+        )
+        .await
+        .unwrap();
 
-        let aggregate = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate;
+        let aggregate = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
         assert_eq!(aggregate.branches.len(), 1);
         assert!(aggregate.branches[0].is_active);
-        assert_eq!(store.load_events(&shop_id.to_string()).await.unwrap().len(), 3);
+        assert_eq!(
+            store.load_events(&shop_id.to_string()).await.unwrap().len(),
+            3
+        );
     }
 }

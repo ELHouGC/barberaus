@@ -1,11 +1,9 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        error::{AppError, Violation},
-        ports::barber_discovery_repository::NearbyBarberRecord,
-    },
+use crate::application::{
+    error::{AppError, Violation},
+    ports::barber_discovery_repository::NearbyBarberRecord,
 };
 
 #[derive(Debug, Deserialize)]
@@ -99,10 +97,26 @@ mod tests {
     #[test]
     fn rejects_invalid_coordinates_and_radius() {
         for request in [
-            SearchBarbersRequest { latitude: 90.1, longitude: 0.0, radius_km: 5 },
-            SearchBarbersRequest { latitude: 0.0, longitude: -180.1, radius_km: 5 },
-            SearchBarbersRequest { latitude: f64::NAN, longitude: 0.0, radius_km: 5 },
-            SearchBarbersRequest { latitude: 0.0, longitude: 0.0, radius_km: 4 },
+            SearchBarbersRequest {
+                latitude: 90.1,
+                longitude: 0.0,
+                radius_km: 5,
+            },
+            SearchBarbersRequest {
+                latitude: 0.0,
+                longitude: -180.1,
+                radius_km: 5,
+            },
+            SearchBarbersRequest {
+                latitude: f64::NAN,
+                longitude: 0.0,
+                radius_km: 5,
+            },
+            SearchBarbersRequest {
+                latitude: 0.0,
+                longitude: 0.0,
+                radius_km: 4,
+            },
         ] {
             assert!(request.validate().is_err());
         }

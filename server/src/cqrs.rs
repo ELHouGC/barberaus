@@ -20,8 +20,7 @@ pub type ClientProfileCqrsFramework =
     CqrsFramework<ClientProfileAggregate, ClientProfileEventStore>;
 
 // View repository type for read-side queries
-pub type ClientProfileViewRepository =
-    PostgresViewRepository<AccountView, ClientProfileAggregate>;
+pub type ClientProfileViewRepository = PostgresViewRepository<AccountView, ClientProfileAggregate>;
 pub type UserAccountViewRepository = PostgresViewRepository<AccountView, UserAccountAggregate>;
 
 pub fn create_cqrs_framework(
@@ -33,7 +32,10 @@ pub fn create_cqrs_framework(
     Arc<UserAccountViewRepository>,
 ) {
     // 1. Client Profile View Query Setup
-    let client_view_repo = Arc::new(ClientProfileViewRepository::new("account_views", pool.clone()));
+    let client_view_repo = Arc::new(ClientProfileViewRepository::new(
+        "account_views",
+        pool.clone(),
+    ));
     let mut client_view_query = GenericQuery::new(Arc::clone(&client_view_repo));
     client_view_query.use_error_handler(Box::new(|error| {
         tracing::error!(?error, "Client-profile projection update failed");
@@ -61,13 +63,14 @@ pub fn create_cqrs_framework(
     let user_event_store = PersistedEventStore::new_event_store(user_repo);
     // Client-profile initialization is now owned by the durable verification
     // recovery outbox worker, not by an in-process best-effort saga.
-    let user_cqrs = CqrsFramework::new(
-        user_event_store,
-        vec![Box::new(user_view_query)],
-        (),
-    );
+    let user_cqrs = CqrsFramework::new(user_event_store, vec![Box::new(user_view_query)], ());
 
-    (user_cqrs, client_cqrs, client_view_repo, user_account_view_repo)
+    (
+        user_cqrs,
+        client_cqrs,
+        client_view_repo,
+        user_account_view_repo,
+    )
 }
 
 pub type ShopEventStore = PersistedEventStore<PostgresEventRepository, ShopAggregate>;

@@ -6,8 +6,14 @@ use crate::{
     application::{
         auth_app::AuthApp,
         barber_profile_app::BarberProfileApp,
-        shop_app::ShopApp,
         client_profile_app::ClientProfileApp,
+        ports::{
+            avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+            barber_profile_repository::BarberProfileRepository,
+            location_resolver::LocationResolver, shop_repository::ShopRepository,
+            style_photo_catalog_repository::StylePhotoCatalogRepository,
+            verification_recovery_outbox::VerificationRecoveryOutbox,
+        },
         services::{
             avatar_asset_cleanup::AvatarAssetCleanupService,
             barber_discovery::BarberDiscoveryService,
@@ -17,14 +23,7 @@ use crate::{
             style_photo_catalog::StylePhotoCatalogService,
             verification_recovery::VerificationRecoveryService,
         },
-        ports::{
-            avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
-            barber_profile_repository::BarberProfileRepository,
-            location_resolver::LocationResolver,
-            shop_repository::ShopRepository,
-            style_photo_catalog_repository::StylePhotoCatalogRepository,
-            verification_recovery_outbox::VerificationRecoveryOutbox,
-        },
+        shop_app::ShopApp,
     },
     config::{AppEnvironment, Config},
     cqrs::{create_cqrs_framework, create_shop_cqrs},
@@ -37,8 +36,8 @@ use crate::{
             pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
             pg_barber_discovery_repository::PgBarberDiscoveryRepository,
             pg_barber_profile_repository::PgBarberProfileRepository,
-            pg_shop_repository::PgShopRepository,
             pg_email_verification_repository::PostgresEmailVerificationRepo,
+            pg_shop_repository::PgShopRepository,
             pg_style_photo_catalog_repository::PostgresStylePhotoCatalogRepository,
             pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
         },
@@ -121,25 +120,20 @@ impl AppState {
 
         let style_catalog_repository: Arc<dyn StylePhotoCatalogRepository> =
             Arc::new(PostgresStylePhotoCatalogRepository::new(db_pool.clone()));
-        let style_photo_catalog =
-            Arc::new(StylePhotoCatalogService::new(style_catalog_repository));
+        let style_photo_catalog = Arc::new(StylePhotoCatalogService::new(style_catalog_repository));
 
-        let location_resolver: Option<Arc<dyn LocationResolver>> = config
-            .nominatim_base_url
-            .as_deref()
-            .map(|base_url| {
+        let location_resolver: Option<Arc<dyn LocationResolver>> =
+            config.nominatim_base_url.as_deref().map(|base_url| {
                 Arc::new(
                     NominatimReverseGeocoder::new(base_url)
                         .expect("NOMINATIM_BASE_URL must be a valid HTTP(S) URL"),
                 ) as Arc<dyn LocationResolver>
             });
-        let location_resolution =
-            Arc::new(LocationResolutionService::new(location_resolver));
+        let location_resolution = Arc::new(LocationResolutionService::new(location_resolver));
 
         let barber_discovery_repository =
             Arc::new(PgBarberDiscoveryRepository::new(db_pool.clone()));
-        let barber_discovery =
-            Arc::new(BarberDiscoveryService::new(barber_discovery_repository));
+        let barber_discovery = Arc::new(BarberDiscoveryService::new(barber_discovery_repository));
 
         let barber_profile_repository: Arc<dyn BarberProfileRepository> =
             Arc::new(PgBarberProfileRepository::new(db_pool.clone()));

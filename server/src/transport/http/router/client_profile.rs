@@ -6,14 +6,13 @@ use axum::{
 use crate::{
     state::AppState,
     transport::{
+        http::handlers::barber_discovery::handle_search_barbers,
         http::handlers::client_profile::{
             handle_append_style_preferences, handle_follow_barber_command,
-            handle_get_client_profile, handle_get_upload_signature,
-            handle_remove_avatar_command, handle_unfollow_barber_command,
-            handle_update_avatar_command,
+            handle_get_client_profile, handle_get_upload_signature, handle_remove_avatar_command,
+            handle_unfollow_barber_command, handle_update_avatar_command,
         },
         http::handlers::location::{handle_reverse_location, handle_search_locations},
-        http::handlers::barber_discovery::handle_search_barbers,
         middlewares::auth::require_auth,
     },
 };
@@ -64,12 +63,6 @@ mod tests {
         application::{
             auth_app::AuthApp,
             barber_profile_app::BarberProfileApp,
-            services::{
-                avatar_asset_cleanup::AvatarAssetCleanupService,
-                email_verification::{EmailSender, EmailVerificationService},
-                style_photo_catalog::StylePhotoCatalogService,
-                verification_recovery::VerificationRecoveryService,
-            },
             ports::{
                 avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
                 repo_error::RepoError,
@@ -77,6 +70,12 @@ mod tests {
                     ResolvedPhotoTags, StyleCollection, StylePhoto, StylePhotoCatalogRepository,
                 },
                 verification_recovery_outbox::VerificationRecoveryOutbox,
+            },
+            services::{
+                avatar_asset_cleanup::AvatarAssetCleanupService,
+                email_verification::{EmailSender, EmailVerificationService},
+                style_photo_catalog::StylePhotoCatalogService,
+                verification_recovery::VerificationRecoveryService,
             },
         },
         config::Config,
@@ -165,11 +164,13 @@ mod tests {
             email_verification,
             Arc::clone(&verification_recovery),
         );
-        let cloudinary = Arc::new(crate::application::services::cloudinary_service::CloudinaryService::from_credentials(
-            "test-cloud".to_string(),
-            "test-key".to_string(),
-            "test-secret".to_string(),
-        ));
+        let cloudinary = Arc::new(
+            crate::application::services::cloudinary_service::CloudinaryService::from_credentials(
+                "test-cloud".to_string(),
+                "test-key".to_string(),
+                "test-secret".to_string(),
+            ),
+        );
         let avatar_cleanup_outbox: Arc<dyn AvatarAssetCleanupOutbox> =
             Arc::new(PostgresAvatarAssetCleanupOutbox::new(db_pool.clone()));
         let style_photo_catalog =
@@ -186,14 +187,16 @@ mod tests {
         let barber_profile_app = Arc::new(BarberProfileApp::new(Arc::new(
             PgBarberProfileRepository::new(db_pool.clone()),
         )));
-        let client_profile_app = Arc::new(crate::application::client_profile_app::ClientProfileApp::new(
-            client_cqrs,
-            Arc::clone(&cloudinary),
-            client_view_repo,
-            Arc::clone(&avatar_cleanup_outbox),
-            Arc::clone(&style_photo_catalog),
-            Arc::clone(&barber_discovery),
-        ));
+        let client_profile_app = Arc::new(
+            crate::application::client_profile_app::ClientProfileApp::new(
+                client_cqrs,
+                Arc::clone(&cloudinary),
+                client_view_repo,
+                Arc::clone(&avatar_cleanup_outbox),
+                Arc::clone(&style_photo_catalog),
+                Arc::clone(&barber_discovery),
+            ),
+        );
         let avatar_asset_cleanup = Arc::new(AvatarAssetCleanupService::new(
             db_pool.clone(),
             avatar_cleanup_outbox,
@@ -217,7 +220,11 @@ mod tests {
             style_photo_catalog,
             verification_recovery,
             avatar_asset_cleanup,
-            location_resolution: Arc::new(crate::application::services::location_resolution::LocationResolutionService::new(None)),
+            location_resolution: Arc::new(
+                crate::application::services::location_resolution::LocationResolutionService::new(
+                    None,
+                ),
+            ),
             barber_discovery,
             redis_pool,
             config: Config {
@@ -357,7 +364,6 @@ mod tests {
         );
     }
 
-
     #[tokio::test]
     async fn location_search_route_rejects_unauthenticated_requests() {
         let response = create_router(test_state())
@@ -386,7 +392,9 @@ mod tests {
                     .method("POST")
                     .uri("/api/v1/me/barbers/search")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"latitude":36.75,"longitude":3.05,"radius_km":5}"#))
+                    .body(Body::from(
+                        r#"{"latitude":36.75,"longitude":3.05,"radius_km":5}"#,
+                    ))
                     .unwrap(),
             )
             .await
@@ -398,7 +406,6 @@ mod tests {
             "application/problem+json"
         );
     }
-
 
     #[tokio::test]
     async fn follow_barber_route_rejects_unauthenticated_requests() {
@@ -462,5 +469,4 @@ mod tests {
             "application/problem+json"
         );
     }
-
 }

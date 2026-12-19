@@ -60,44 +60,43 @@ impl PgShopProjectionQuery {
             }
         }
 
-        let (event_type, actor_user_id, occurred_at, audit_payload) =
-            match &envelope.payload {
-                ShopEvent::ShopCreated {
-                    shop_id,
-                    owner_user_id,
-                    owner_membership_id,
-                    name,
-                    description,
-                    first_branch,
-                    created_at,
-                } => {
-                    if *shop_id != aggregate_shop_id {
-                        return Err(sqlx::Error::Protocol(
-                            "ShopCreated shop_id does not match aggregate ID".to_string(),
-                        ));
-                    }
+        let (event_type, actor_user_id, occurred_at, audit_payload) = match &envelope.payload {
+            ShopEvent::ShopCreated {
+                shop_id,
+                owner_user_id,
+                owner_membership_id,
+                name,
+                description,
+                first_branch,
+                created_at,
+            } => {
+                if *shop_id != aggregate_shop_id {
+                    return Err(sqlx::Error::Protocol(
+                        "ShopCreated shop_id does not match aggregate ID".to_string(),
+                    ));
+                }
 
-                    insert_branch_location(&mut tx, first_branch).await?;
-                    sqlx::query(
-                        r#"
+                insert_branch_location(&mut tx, first_branch).await?;
+                sqlx::query(
+                    r#"
                         INSERT INTO shops (
                             shop_id, owner_user_id, owner_membership_id, name, description, status,
                             public_visibility_enabled, created_at, updated_at
                         )
                         VALUES ($1, $2, $3, $4, $5, 'draft', TRUE, $6, $6)
                         "#,
-                    )
-                    .bind(shop_id)
-                    .bind(owner_user_id)
-                    .bind(owner_membership_id)
-                    .bind(name)
-                    .bind(description)
-                    .bind(created_at)
-                    .execute(&mut *tx)
-                    .await?;
+                )
+                .bind(shop_id)
+                .bind(owner_user_id)
+                .bind(owner_membership_id)
+                .bind(name)
+                .bind(description)
+                .bind(created_at)
+                .execute(&mut *tx)
+                .await?;
 
-                    sqlx::query(
-                        r#"
+                sqlx::query(
+                    r#"
                         INSERT INTO shop_memberships (
                             membership_id, shop_id, user_id, membership_origin,
                             membership_status, member_role, created_by_user_id,
@@ -105,137 +104,137 @@ impl PgShopProjectionQuery {
                         )
                         VALUES ($1, $2, $3, 'owner_created', 'active', 'owner', $3, $4, $4)
                         "#,
-                    )
-                    .bind(owner_membership_id)
+                )
+                .bind(owner_membership_id)
+                .bind(shop_id)
+                .bind(owner_user_id)
+                .bind(created_at)
+                .execute(&mut *tx)
+                .await?;
+
+                insert_branch(&mut tx, *shop_id, first_branch, created_at).await?;
+
+                (
+                    "ShopCreated",
+                    Some(*owner_user_id),
+                    *created_at,
+                    json!({
+                        "shop_id": shop_id,
+                        "owner_membership_id": owner_membership_id,
+                        "name": name,
+                        "description": description,
+                        "first_branch": {
+                            "branch_id": first_branch.branch_id,
+                            "location_id": first_branch.location_id,
+                            "display_name": first_branch.display_name,
+                            "address": first_branch.address,
+                            "latitude": first_branch.latitude,
+                            "longitude": first_branch.longitude
+                        }
+                    }),
+                )
+            }
+            ShopEvent::ShopBranchAdded {
+                shop_id,
+                branch,
+                actor_user_id,
+                created_at,
+            } => {
+                if *shop_id != aggregate_shop_id {
+                    return Err(sqlx::Error::Protocol(
+                        "ShopBranchAdded shop_id does not match aggregate ID".to_string(),
+                    ));
+                }
+                insert_branch_location(&mut tx, branch).await?;
+                insert_branch(&mut tx, *shop_id, branch, created_at).await?;
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
                     .bind(shop_id)
-                    .bind(owner_user_id)
                     .bind(created_at)
                     .execute(&mut *tx)
                     .await?;
 
-                    insert_branch(&mut tx, *shop_id, first_branch, created_at).await?;
-
-                    (
-                        "ShopCreated",
-                        Some(*owner_user_id),
-                        *created_at,
-                        json!({
-                            "shop_id": shop_id,
-                            "owner_membership_id": owner_membership_id,
-                            "name": name,
-                            "description": description,
-                            "first_branch": {
-                                "branch_id": first_branch.branch_id,
-                                "location_id": first_branch.location_id,
-                                "display_name": first_branch.display_name,
-                                "address": first_branch.address,
-                                "latitude": first_branch.latitude,
-                                "longitude": first_branch.longitude
-                            }
-                        }),
-                    )
-                }
-                ShopEvent::ShopBranchAdded {
-                    shop_id,
-                    branch,
-                    actor_user_id,
-                    created_at,
-                } => {
-                    if *shop_id != aggregate_shop_id {
-                        return Err(sqlx::Error::Protocol(
-                            "ShopBranchAdded shop_id does not match aggregate ID".to_string(),
-                        ));
-                    }
-                    insert_branch_location(&mut tx, branch).await?;
-                    insert_branch(&mut tx, *shop_id, branch, created_at).await?;
-                    sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
-                        .bind(shop_id)
-                        .bind(created_at)
-                        .execute(&mut *tx)
-                        .await?;
-
-                    (
-                        "ShopBranchAdded",
-                        Some(*actor_user_id),
-                        *created_at,
-                        json!({
-                            "shop_id": shop_id,
-                            "branch_id": branch.branch_id,
-                            "location_id": branch.location_id,
-                            "display_name": branch.display_name,
-                            "address": branch.address,
-                            "latitude": branch.latitude,
-                            "longitude": branch.longitude
-                        }),
-                    )
-                }
-                ShopEvent::ShopBranchDeactivated {
-                    branch_id,
-                    actor_user_id,
-                    changed_at,
-                } => {
-                    let result = sqlx::query(
-                        r#"
+                (
+                    "ShopBranchAdded",
+                    Some(*actor_user_id),
+                    *created_at,
+                    json!({
+                        "shop_id": shop_id,
+                        "branch_id": branch.branch_id,
+                        "location_id": branch.location_id,
+                        "display_name": branch.display_name,
+                        "address": branch.address,
+                        "latitude": branch.latitude,
+                        "longitude": branch.longitude
+                    }),
+                )
+            }
+            ShopEvent::ShopBranchDeactivated {
+                branch_id,
+                actor_user_id,
+                changed_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
                         UPDATE shop_branches
                         SET status = 'deactivated', updated_at = $3
                         WHERE branch_id = $1 AND shop_id = $2
                         "#,
-                    )
-                    .bind(branch_id)
+                )
+                .bind(branch_id)
+                .bind(aggregate_shop_id)
+                .bind(changed_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
                     .bind(aggregate_shop_id)
                     .bind(changed_at)
                     .execute(&mut *tx)
                     .await?;
-                    if result.rows_affected() != 1 {
-                        return Err(sqlx::Error::RowNotFound);
-                    }
-                    sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
-                        .bind(aggregate_shop_id)
-                        .bind(changed_at)
-                        .execute(&mut *tx)
-                        .await?;
 
-                    (
-                        "ShopBranchDeactivated",
-                        Some(*actor_user_id),
-                        *changed_at,
-                        json!({ "shop_id": aggregate_shop_id, "branch_id": branch_id }),
-                    )
-                }
-                ShopEvent::ShopBranchReactivated {
-                    branch_id,
-                    actor_user_id,
-                    changed_at,
-                } => {
-                    let result = sqlx::query(
-                        r#"
+                (
+                    "ShopBranchDeactivated",
+                    Some(*actor_user_id),
+                    *changed_at,
+                    json!({ "shop_id": aggregate_shop_id, "branch_id": branch_id }),
+                )
+            }
+            ShopEvent::ShopBranchReactivated {
+                branch_id,
+                actor_user_id,
+                changed_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
                         UPDATE shop_branches
                         SET status = 'active', updated_at = $3
                         WHERE branch_id = $1 AND shop_id = $2
                         "#,
-                    )
-                    .bind(branch_id)
+                )
+                .bind(branch_id)
+                .bind(aggregate_shop_id)
+                .bind(changed_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
                     .bind(aggregate_shop_id)
                     .bind(changed_at)
                     .execute(&mut *tx)
                     .await?;
-                    if result.rows_affected() != 1 {
-                        return Err(sqlx::Error::RowNotFound);
-                    }
-                    sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
-                        .bind(aggregate_shop_id)
-                        .bind(changed_at)
-                        .execute(&mut *tx)
-                        .await?;
 
-                    (
-                        "ShopBranchReactivated",
-                        Some(*actor_user_id),
-                        *changed_at,
-                        json!({ "shop_id": aggregate_shop_id, "branch_id": branch_id }),
-                    )
-                }
-            };
+                (
+                    "ShopBranchReactivated",
+                    Some(*actor_user_id),
+                    *changed_at,
+                    json!({ "shop_id": aggregate_shop_id, "branch_id": branch_id }),
+                )
+            }
+        };
 
         sqlx::query(
             r#"

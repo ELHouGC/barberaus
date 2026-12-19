@@ -8,8 +8,8 @@ use crate::{
     state::AppState,
     transport::{
         dto::shop::{
-            BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest,
-            ShopCreatedResponse, ShopSummaryResponse,
+            BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest, ShopCreatedResponse,
+            ShopSummaryResponse,
         },
         http::extractors::auth_context::AuthContext,
         response::ApiResponse,
@@ -115,4 +115,3 @@ pub async fn reactivate_shop_branch(
 
     Ok(Json(ApiResponse::success(())))
 }
-

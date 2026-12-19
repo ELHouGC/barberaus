@@ -117,7 +117,11 @@ impl View<ClientProfileAggregate> for AccountView {
                 removed_at,
             } => {
                 if let Some(profile) = &mut self.client_profile {
-                    if profile.avatar.as_ref().is_some_and(|avatar| avatar.asset_id == *asset_id) {
+                    if profile
+                        .avatar
+                        .as_ref()
+                        .is_some_and(|avatar| avatar.asset_id == *asset_id)
+                    {
                         profile.avatar = None;
                     }
                 }
@@ -185,7 +189,9 @@ mod tests {
                 is_initialized: true,
                 avatar: Some(crate::domain::views::account_view::ClientProfileAvatar {
                     asset_id,
-                    avatar_url: Some("https://res.cloudinary.com/test/image/upload/avatar.jpg".to_string()),
+                    avatar_url: Some(
+                        "https://res.cloudinary.com/test/image/upload/avatar.jpg".to_string(),
+                    ),
                     crop_cordinate: Default::default(),
                 }),
                 ..Default::default()

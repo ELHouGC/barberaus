@@ -156,7 +156,6 @@ impl From<ShopSummaryRecord> for ShopSummaryResponse {
     }
 }
 
-
 #[derive(Debug, Serialize)]
 pub struct BranchCreatedResponse {
     pub shop_id: Uuid,

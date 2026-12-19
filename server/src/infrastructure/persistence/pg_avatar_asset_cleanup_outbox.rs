@@ -40,7 +40,9 @@ impl AvatarAssetCleanupOutbox for PostgresAvatarAssetCleanupOutbox {
         .bind(asset_url)
         .fetch_one(&self.pool)
         .await
-        .map_err(super::db_err("avatar_asset_cleanup.is_asset_scheduled_for_deletion"))?;
+        .map_err(super::db_err(
+            "avatar_asset_cleanup.is_asset_scheduled_for_deletion",
+        ))?;
 
         Ok(scheduled)
     }
@@ -127,9 +129,9 @@ impl AvatarAssetCleanupOutbox for PostgresAvatarAssetCleanupOutbox {
         .map_err(super::db_err("avatar_asset_cleanup.mark_completed.asset"))?;
 
         if asset_result.rows_affected() != 1 {
-            tx.rollback()
-                .await
-                .map_err(super::db_err("avatar_asset_cleanup.mark_completed.rollback"))?;
+            tx.rollback().await.map_err(super::db_err(
+                "avatar_asset_cleanup.mark_completed.rollback",
+            ))?;
             return Ok(false);
         }
 
@@ -157,9 +159,9 @@ impl AvatarAssetCleanupOutbox for PostgresAvatarAssetCleanupOutbox {
         .map_err(super::db_err("avatar_asset_cleanup.mark_completed.outbox"))?;
 
         if result.rows_affected() != 1 {
-            tx.rollback()
-                .await
-                .map_err(super::db_err("avatar_asset_cleanup.mark_completed.rollback"))?;
+            tx.rollback().await.map_err(super::db_err(
+                "avatar_asset_cleanup.mark_completed.rollback",
+            ))?;
             return Ok(false);
         }
 

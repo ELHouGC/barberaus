@@ -38,7 +38,11 @@ impl NominatimReverseGeocoder {
 
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
-            .user_agent(concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!(
+                env!("CARGO_PKG_NAME"),
+                "/",
+                env!("CARGO_PKG_VERSION")
+            ))
             .build()?;
 
         Ok(Self {
@@ -53,15 +57,12 @@ impl NominatimReverseGeocoder {
         query: &str,
         country_code: Option<&str>,
     ) -> Result<Vec<LocationSuggestion>, LocationResolverError> {
-        let mut request = self
-            .client
-            .get(self.search_url.clone())
-            .query(&[
-                ("format", "jsonv2"),
-                ("addressdetails", "1"),
-                ("limit", SEARCH_RESULT_LIMIT),
-                ("q", query.trim()),
-            ]);
+        let mut request = self.client.get(self.search_url.clone()).query(&[
+            ("format", "jsonv2"),
+            ("addressdetails", "1"),
+            ("limit", SEARCH_RESULT_LIMIT),
+            ("q", query.trim()),
+        ]);
 
         if let Some(country_code) = country_code {
             request = request.query(&[("countrycodes", country_code)]);
@@ -165,8 +166,7 @@ fn map_reverse_response(response: NominatimReverseResponse) -> Option<ResolvedLo
 
 fn parse_coordinate(value: Option<String>, minimum: f64, maximum: f64) -> Option<f64> {
     let coordinate = value?.parse::<f64>().ok()?;
-    (coordinate.is_finite() && (minimum..=maximum).contains(&coordinate))
-        .then_some(coordinate)
+    (coordinate.is_finite() && (minimum..=maximum).contains(&coordinate)).then_some(coordinate)
 }
 
 fn map_search_result(result: NominatimSearchResult) -> Option<LocationSuggestion> {

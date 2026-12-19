@@ -3,8 +3,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    application::error::AppError,
-    domain::user::active_workspace::ActiveWorkspace,
+    application::error::AppError, domain::user::active_workspace::ActiveWorkspace,
     infrastructure::jwt::Claims,
 };
 

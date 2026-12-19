@@ -180,7 +180,6 @@ fn barber_profile(e: &BarberDomainError) -> Spec {
     }
 }
 
-
 fn shop(e: &ShopDomainError) -> Spec {
     use ShopDomainError::*;
     match e {
@@ -302,7 +301,6 @@ impl IntoResponse for AppError {
         res
     }
 }
-
 
 #[cfg(test)]
 mod tests {

@@ -175,7 +175,6 @@ impl Aggregate for UserAccountAggregate {
     }
 }
 
-
 #[cfg(test)]
 mod verification_recovery_tests {
     use chrono::NaiveDate;

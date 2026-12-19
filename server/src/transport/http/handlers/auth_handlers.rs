@@ -25,10 +25,7 @@ use crate::{
 
 type SessionReply = (HeaderMap, Json<ApiResponse<AuthResponse>>);
 
-fn session_reply(
-    session: Session,
-    has_barber_profile: bool,
-) -> Result<SessionReply, AppError> {
+fn session_reply(session: Session, has_barber_profile: bool) -> Result<SessionReply, AppError> {
     let headers = auth_cookies::create_refresh_cookie(&session.refresh_token)?;
 
     Ok((
@@ -45,10 +42,7 @@ fn session_reply(
     ))
 }
 
-async fn open_client_session(
-    state: &AppState,
-    user_id: Uuid,
-) -> Result<SessionReply, AppError> {
+async fn open_client_session(state: &AppState, user_id: Uuid) -> Result<SessionReply, AppError> {
     let has_barber_profile = state.auth_app.owns_barber_profile(user_id).await?;
     let session = session_management::create_session(
         &state.redis_pool,
@@ -124,11 +118,8 @@ pub async fn refresh_token(
     State(state): State<AppState>,
     refresh_token: RefreshToken,
 ) -> Result<SessionReply, AppError> {
-    let user_id = session_management::refresh_user_id(
-        &state.redis_pool,
-        refresh_token.as_str(),
-    )
-    .await?;
+    let user_id =
+        session_management::refresh_user_id(&state.redis_pool, refresh_token.as_str()).await?;
     let has_barber_profile = state.auth_app.owns_barber_profile(user_id).await?;
 
     let session = session_management::rotate_session(

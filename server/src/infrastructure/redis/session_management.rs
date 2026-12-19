@@ -74,10 +74,7 @@ pub async fn create_session(
 }
 
 /// Resolve the owner account before rotation consumes the refresh credential.
-pub async fn refresh_user_id(
-    redis_pool: &Pool,
-    refresh_token: &str,
-) -> Result<Uuid, AppError> {
+pub async fn refresh_user_id(redis_pool: &Pool, refresh_token: &str) -> Result<Uuid, AppError> {
     let mut conn = redis_pool.get().await.map_err(redis_down)?;
     let key = format!("refresh:{refresh_token}");
     let session_json: Option<String> = cmd("GET")
@@ -201,13 +198,7 @@ pub async fn rotate_session(
         .await
         .map_err(redis_down)?;
 
-    create_session(
-        redis_pool,
-        meta.user_id,
-        meta.active_workspace,
-        jwt_secret,
-    )
-    .await
+    create_session(redis_pool, meta.user_id, meta.active_workspace, jwt_secret).await
 }
 
 #[tracing::instrument(level = "debug", skip_all, fields(user_id = %_user_id))]
@@ -275,12 +266,7 @@ mod tests {
             active_workspace: ActiveWorkspace::Client,
         };
 
-        assert!(validate_refresh_context(
-            &meta,
-            Uuid::new_v4(),
-            ActiveWorkspace::Client
-        )
-        .is_err());
+        assert!(validate_refresh_context(&meta, Uuid::new_v4(), ActiveWorkspace::Client).is_err());
     }
 
     #[test]
@@ -290,12 +276,7 @@ mod tests {
             active_workspace: ActiveWorkspace::Barber,
         };
 
-        assert!(validate_refresh_context(
-            &meta,
-            meta.user_id,
-            ActiveWorkspace::Client
-        )
-        .is_err());
+        assert!(validate_refresh_context(&meta, meta.user_id, ActiveWorkspace::Client).is_err());
     }
 
     #[test]
@@ -306,11 +287,6 @@ mod tests {
             active_workspace: ActiveWorkspace::Client,
         };
 
-        assert!(validate_refresh_context(
-            &meta,
-            user_id,
-            ActiveWorkspace::Client
-        )
-        .is_ok());
+        assert!(validate_refresh_context(&meta, user_id, ActiveWorkspace::Client).is_ok());
     }
 }
