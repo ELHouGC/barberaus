@@ -1,13 +1,13 @@
 # Delivery Handoff — B2 Work Arrangements
 
-**Snapshot date:** 2026-12-18  
+**Snapshot date:** 2026-12-19  
 **Repository:** `ELHouGC/barberaus`  
 **Main HEAD:** `36293f3816f6978f50876e3d90fe53a7d0905443`  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current B2 slice:** shop and initial branch persistence/domain foundation  
-**Implementation status:** written; local migration/build/test verification not yet performed
+**Implementation status:** B2.1 code pushed; user-reported unit tests passed before the latest small legacy cleanup; clean-database migration and projection integration verification remain outstanding
 
 ## Merged prerequisites
 
@@ -26,24 +26,26 @@ The latest Android client-feed fixes on PR #23 still need focused device retesti
 - Shop ownership links to its active owner membership; the owner FK prevents deleting an account while it still owns a shop.
 - Membership history uses state transitions and stable membership IDs; rejoining is designed to use a new row.
 - Branches have a per-shop unique display name, one canonical `locations.location_id`, and reversible active/deactivated state.
-- The development database is disposable. Do not backfill existing development rows; test the full migration sequence from an empty database. This is not permission to reset shared/production data.
+- The development database and event store are disposable. Do not backfill existing development rows or preserve the removed legacy barber-capability event. Test the full migration sequence from an empty database. This is not permission to reset shared/production data.
 
 ### Domain, application and API
 
 - `ShopAggregate` / `ShopEvent` support private draft shop creation, initial confirmed branch, adding branches, and owner-only deactivation/reactivation.
 - Shop projections write relational shop/membership/branch/audit rows and a PostGIS point into the existing `locations` table.
 - `ShopApp` checks that the authenticated owner has an owned barber profile before shop creation.
+- Barber capability is derived from `barber_profiles.user_id`; the obsolete account aggregate boolean, `EnableBarberProfile` command, `BarberProfileEnabled` event and account-view no-op have been removed because the development event store is disposable.
+- `GenericQuery` remains appropriate for `AccountView` JSONB projections. Shops use a custom `Query<ShopAggregate>` because one event updates multiple normalized relational rows and PostGIS location in one transaction; there is no measured performance benefit to replacing it with `GenericQuery`.
 - Authenticated routes currently expose shop listing/creation and branch add/deactivate/reactivate.
 - Current branch commands are owner-only. Manager authorization and other membership roles/flows are not implemented yet.
-- Domain tests were added for draft creation, explicit location confirmation, coordinate validation, owner authorization, branch-name uniqueness and reversible deactivation. They have not been executed.
+- Domain and HTTP tests cover draft creation, explicit location confirmation, coordinate validation, owner authorization, branch-name uniqueness, reversible deactivation, and existing unauthenticated route behavior. The user ran `cargo test`: **107 passed, 0 failed** before the follow-up removal of legacy barber-capability state and unused-code cleanup. Re-run after the latest cleanup commit.
 
 ### Important implementation limitation
 
 The custom CQRS query projection currently logs database projection failures because the CQRS query dispatch API does not propagate them back to the command. Per-shop advisory locking and bounded retry of sequence gaps reduce a concurrent ordering race, but persistent projection failure/restart recovery is not durable yet. This must be addressed and tested before production acceptance. Branch mutation response/projection consistency also needs verification.
 
-## Immediate next task — local verification of B2.1
+## Immediate next task — verify the latest B2.1 cleanup and database projection
 
-From the repository root, check out `feat/b2-shop-domain-foundation`, then run:
+The user already ran `cargo fmt --all` and `cargo test` on the preceding B2.1 state (107 passed, 0 failed). After pulling the latest cleanup commit, run from the repository root:
 
 ```powershell
 cd server
@@ -51,13 +53,17 @@ cargo fmt --check
 cargo test
 ```
 
-Also recreate the disposable development PostgreSQL database and apply every migration from an empty database in filename order. Verify that the shop tables, deferred owner-membership constraint and PostGIS branch location insert all work. Report the exact commands and outcomes; do not treat the tests as passed until those checks run.
+Recreate the disposable development PostgreSQL database and apply every migration from an empty database in filename order. The legacy `BarberProfileEnabled` event/command/state has now been removed, so the development event store must also be reset before running against the new event enum. Verify the shop tables, deferred owner-membership constraint, PostGIS branch-location insert, and branch mutation/read-projection consistency. No migration run has been reported yet.
 
 If a check fails, fix that before expanding the B2 surface area. Do not add CI workflows.
 
 ## Next implementation slice after B2.1 verification
 
-**B2.2 — Membership and shop authorization lifecycle.**
+**B2.1 follow-up — projection reliability and database integration checks.**
+
+Before B2.2, verify the clean migration sequence and PostGIS insert, and close the known projection-consistency gap: `Query::dispatch` does not propagate projection errors; create-shop performs a visibility check, but branch mutation commands currently return after event execution without an equivalent projection confirmation. Choose and test a bounded response/retry plus durable replay/repair approach. Keep this slice focused; do not redesign all CQRS infrastructure.
+
+Once that foundation is verified, proceed to **B2.2 — Membership and shop authorization lifecycle.**
 
 Implement the domain/DB/service/API for:
 - barber join requests and owner/manager approval/rejection;
@@ -79,7 +85,7 @@ Do not implement barber-to-branch assignment approval until membership lifecycle
 - The old `user_shop_memberships` scaffold in the initial auth migration is not the B2 model. It has a legacy `tenant_id`/role/`is_active` shape; it has not been reused or removed. Confirm whether any runtime code still references it before retiring it in a later migration.
 - Nominatim is already used for authenticated reverse lookup and text search. Its current development extract is Algeria-only because of local capacity, not product scope. Keep the B2 model worldwide and country-neutral; re-import a suitable extract if needed to inspect OSM object references and boundary geometry.
 - MapLibre GL JS and the Stadia initial hosted vector tile target, provider replaceability, native z0–14 source level, provisional camera overzoom, local cache and credit constraints are recorded in [ADR-0001](decisions/ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
-- The current shop event/projection technical direction and open recovery limitation are recorded in [ADR-0002](decisions/ADR-0002-shop-aggregate-and-postgis-projections.md).
+- The current shop event/projection technical direction, the `GenericQuery` versus custom `Query` choice, and the open recovery limitation are recorded in [ADR-0002](decisions/ADR-0002-shop-aggregate-and-postgis-projections.md).
 
 ## B2 product decisions confirmed
 
