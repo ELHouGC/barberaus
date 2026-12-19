@@ -8,6 +8,39 @@ use crate::domain::errors::ShopDomainError;
 use super::events::{ShopBranchSnapshot, ShopEvent};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShopMembershipOrigin {
+    OwnerCreated,
+    BarberRequest,
+    ShopInvitation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShopMembershipStatus {
+    PendingApproval,
+    PendingAcceptance,
+    Active,
+    Terminated,
+    Rejected,
+    Withdrawn,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShopMembershipRole {
+    Owner,
+    Barber,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShopMembershipSnapshot {
+    pub membership_id: Uuid,
+    pub user_id: Uuid,
+    pub origin: ShopMembershipOrigin,
+    pub status: ShopMembershipStatus,
+    pub role: ShopMembershipRole,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShopStatus {
     Draft,
     Published,
@@ -90,6 +123,19 @@ pub enum ShopCommand {
         actor_user_id: Uuid,
         branch_id: Uuid,
     },
+    RequestToJoin {
+        applicant_user_id: Uuid,
+        membership_id: Uuid,
+    },
+    DecideJoinRequest {
+        actor_user_id: Uuid,
+        membership_id: Uuid,
+        approved: bool,
+    },
+    WithdrawJoinRequest {
+        actor_user_id: Uuid,
+        membership_id: Uuid,
+    },
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -103,6 +149,7 @@ pub struct ShopAggregate {
     /// regardless of this preference.
     pub public_visibility_enabled: bool,
     pub branches: Vec<ShopBranchSnapshot>,
+    pub memberships: Vec<ShopMembershipSnapshot>,
 }
 
 impl ShopAggregate {
@@ -260,6 +307,119 @@ impl Aggregate for ShopAggregate {
                     .await;
                 }
             }
+            ShopCommand::RequestToJoin {
+                applicant_user_id,
+                membership_id,
+            } => {
+                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                self.ensure_open_for_management()?;
+
+                if self.memberships.iter().any(|membership| {
+                    membership.user_id == applicant_user_id
+                        && membership.status == ShopMembershipStatus::Active
+                }) {
+                    return Err(ShopDomainError::MembershipAlreadyActive);
+                }
+
+                if self.memberships.iter().any(|membership| {
+                    membership.user_id == applicant_user_id
+                        && matches!(
+                            membership.status,
+                            ShopMembershipStatus::PendingApproval
+                                | ShopMembershipStatus::PendingAcceptance
+                        )
+                }) {
+                    return Err(ShopDomainError::MembershipAlreadyPending);
+                }
+
+                if self.memberships.iter().any(|membership| membership.membership_id == membership_id) {
+                    return Err(ShopDomainError::MembershipAlreadyExists);
+                }
+
+                sink.write(
+                    ShopEvent::ShopJoinRequestSubmitted {
+                        membership_id,
+                        applicant_user_id,
+                        submitted_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
+            ShopCommand::DecideJoinRequest {
+                actor_user_id,
+                membership_id,
+                approved,
+            } => {
+                self.require_owner(actor_user_id)?;
+                self.ensure_open_for_management()?;
+
+                let request = self
+                    .memberships
+                    .iter()
+                    .find(|membership| membership.membership_id == membership_id)
+                    .ok_or(ShopDomainError::MembershipRequestNotFound)?;
+
+                if request.origin != ShopMembershipOrigin::BarberRequest
+                    || request.status != ShopMembershipStatus::PendingApproval
+                {
+                    return Err(ShopDomainError::MembershipRequestNotPending);
+                }
+
+                if approved {
+                    sink.write(
+                        ShopEvent::ShopJoinRequestApproved {
+                            membership_id,
+                            applicant_user_id: request.user_id,
+                            actor_user_id,
+                            decided_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                } else {
+                    sink.write(
+                        ShopEvent::ShopJoinRequestRejected {
+                            membership_id,
+                            applicant_user_id: request.user_id,
+                            actor_user_id,
+                            decided_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
+            }
+            ShopCommand::WithdrawJoinRequest {
+                actor_user_id,
+                membership_id,
+            } => {
+                let request = self
+                    .memberships
+                    .iter()
+                    .find(|membership| membership.membership_id == membership_id)
+                    .ok_or(ShopDomainError::MembershipRequestNotFound)?;
+
+                if request.user_id != actor_user_id {
+                    return Err(ShopDomainError::Forbidden);
+                }
+
+                if request.origin != ShopMembershipOrigin::BarberRequest
+                    || request.status != ShopMembershipStatus::PendingApproval
+                {
+                    return Err(ShopDomainError::MembershipRequestNotPending);
+                }
+
+                sink.write(
+                    ShopEvent::ShopJoinRequestWithdrawn {
+                        membership_id,
+                        applicant_user_id: actor_user_id,
+                        withdrawn_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
         }
 
         Ok(())
@@ -270,6 +430,7 @@ impl Aggregate for ShopAggregate {
             ShopEvent::ShopCreated {
                 shop_id,
                 owner_user_id,
+                owner_membership_id,
                 name,
                 description,
                 first_branch,
@@ -282,6 +443,13 @@ impl Aggregate for ShopAggregate {
                 self.status = ShopStatus::Draft;
                 self.public_visibility_enabled = true;
                 self.branches.push(first_branch);
+                self.memberships.push(ShopMembershipSnapshot {
+                    membership_id: owner_membership_id,
+                    user_id: owner_user_id,
+                    origin: ShopMembershipOrigin::OwnerCreated,
+                    status: ShopMembershipStatus::Active,
+                    role: ShopMembershipRole::Owner,
+                });
             }
             ShopEvent::ShopBranchAdded { branch, .. } => {
                 self.branches.push(branch);
@@ -302,6 +470,46 @@ impl Aggregate for ShopAggregate {
                     .find(|branch| branch.branch_id == branch_id)
                 {
                     branch.is_active = true;
+                }
+            }
+            ShopEvent::ShopJoinRequestSubmitted {
+                membership_id,
+                applicant_user_id,
+                ..
+            } => {
+                self.memberships.push(ShopMembershipSnapshot {
+                    membership_id,
+                    user_id: applicant_user_id,
+                    origin: ShopMembershipOrigin::BarberRequest,
+                    status: ShopMembershipStatus::PendingApproval,
+                    role: ShopMembershipRole::Barber,
+                });
+            }
+            ShopEvent::ShopJoinRequestApproved { membership_id, .. } => {
+                if let Some(membership) = self
+                    .memberships
+                    .iter_mut()
+                    .find(|membership| membership.membership_id == membership_id)
+                {
+                    membership.status = ShopMembershipStatus::Active;
+                }
+            }
+            ShopEvent::ShopJoinRequestRejected { membership_id, .. } => {
+                if let Some(membership) = self
+                    .memberships
+                    .iter_mut()
+                    .find(|membership| membership.membership_id == membership_id)
+                {
+                    membership.status = ShopMembershipStatus::Rejected;
+                }
+            }
+            ShopEvent::ShopJoinRequestWithdrawn { membership_id, .. } => {
+                if let Some(membership) = self
+                    .memberships
+                    .iter_mut()
+                    .find(|membership| membership.membership_id == membership_id)
+                {
+                    membership.status = ShopMembershipStatus::Withdrawn;
                 }
             }
         }
