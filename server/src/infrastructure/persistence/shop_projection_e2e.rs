@@ -1,8 +1,18 @@
 use crate::{
+    application::{
+        error::{AppError, ConflictKind},
+        ports::{barber_profile_repository::BarberProfileRepository, shop_repository::ShopRepository},
+        shop_app::ShopApp,
+    },
     cqrs::create_shop_cqrs,
     domain::shop::aggregate::{NewShopBranch, ShopCommand},
+    infrastructure::persistence::{
+        pg_barber_profile_repository::PgBarberProfileRepository,
+        pg_shop_repository::PgShopRepository,
+    },
 };
 use sqlx::{PgPool, postgres::PgPoolOptions};
+use std::sync::Arc;
 use uuid::Uuid;
 
 #[derive(sqlx::FromRow)]
@@ -67,6 +77,16 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
 
     let owner_id = Uuid::new_v4();
     seed_owner(&pool, owner_id).await;
+    sqlx::query(
+        r#"
+        INSERT INTO barber_profiles (user_id, display_name, is_listed)
+        VALUES ($1, 'Projection E2E Barber', TRUE)
+        "#,
+    )
+    .bind(owner_id)
+    .execute(&pool)
+    .await
+    .expect("seed the owner's barber profile required by ShopApp");
 
     let cqrs = create_shop_cqrs(pool.clone());
     let shop_id = Uuid::new_v4();
@@ -289,11 +309,12 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     .await
     .expect("create the test-only failure injection trigger");
 
-    let failed_shop_id = Uuid::new_v4();
-    let failed_location_id = Uuid::new_v4();
-    let failed_branch = NewShopBranch {
+    let idempotency_key = Uuid::new_v4();
+    let failed_shop_id = Uuid::new_v5(&owner_id, idempotency_key.as_bytes());
+    let failed_location_id = Uuid::new_v5(&failed_shop_id, b"first-location");
+    let first_branch = NewShopBranch {
         branch_id: Uuid::new_v4(),
-        location_id: failed_location_id,
+        location_id: Uuid::new_v4(),
         display_name: "Failure branch".to_string(),
         address: Some("Failure test, Algiers".to_string()),
         latitude: 36.7000,
@@ -301,19 +322,32 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         location_confirmed: true,
     };
 
-    cqrs.execute(
-        &failed_shop_id.to_string(),
-        ShopCommand::CreateShop {
-            shop_id: failed_shop_id,
-            owner_user_id: owner_id,
-            owner_membership_id: Uuid::new_v4(),
-            name: format!("E2E projection failure {failed_shop_id}"),
-            description: None,
-            first_branch: failed_branch,
-        },
-    )
-    .await
-    .expect("event-store append succeeds even though the query projection fails");
+    let shop_repository: Arc<dyn ShopRepository> =
+        Arc::new(PgShopRepository::new(pool.clone()));
+    let barber_profile_repository: Arc<dyn BarberProfileRepository> =
+        Arc::new(PgBarberProfileRepository::new(pool.clone()));
+    let shop_app = ShopApp::new(
+        Arc::clone(&cqrs),
+        shop_repository,
+        barber_profile_repository,
+    );
+
+    let failed_attempt = shop_app
+        .create_shop(
+            owner_id,
+            idempotency_key,
+            format!("E2E projection failure {failed_shop_id}"),
+            None,
+            first_branch.clone(),
+        )
+        .await;
+    assert!(matches!(
+        failed_attempt,
+        Err(AppError::Unavailable {
+            dependency: "shop_projection",
+            ..
+        })
+    ));
 
     let failed_event_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM events WHERE aggregate_type = 'Shop' AND aggregate_id = $1",
@@ -350,21 +384,55 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("drop the test-only failure injection function");
 
-    // Replaying the now-unblocked event stream repairs the missing
-    // relational/PostGIS projection. Repeating the replay must not duplicate
-    // the shop, owner membership, branch, location or audit event.
+    // Retrying the same create request uses the same namespaced shop ID and
+    // stable branch/location IDs, so it repairs the original event stream and
+    // returns the original result rather than creating a second shop.
+    let recovered = shop_app
+        .create_shop(
+            owner_id,
+            idempotency_key,
+            format!("E2E projection failure {failed_shop_id}"),
+            None,
+            first_branch.clone(),
+        )
+        .await
+        .expect("retry should recover and return the original shop");
+    let repeated = shop_app
+        .create_shop(
+            owner_id,
+            idempotency_key,
+            format!("E2E projection failure {failed_shop_id}"),
+            None,
+            first_branch.clone(),
+        )
+        .await
+        .expect("a repeated identical create request should be idempotent");
+
+    assert_eq!(recovered, repeated);
+    assert_eq!(recovered.shop_id, failed_shop_id);
     assert_eq!(
-        cqrs.replay_projection(&failed_shop_id.to_string())
-            .await
-            .expect("replay the previously failed ShopCreated event"),
-        1
+        recovered.location_id,
+        failed_location_id,
+        "first branch location ID must remain stable across retries"
     );
     assert_eq!(
-        cqrs.replay_projection(&failed_shop_id.to_string())
-            .await
-            .expect("replaying the same event stream is idempotent"),
-        1
+        recovered.branch_id,
+        Uuid::new_v5(&failed_shop_id, b"first-branch")
     );
+
+    let mismatched_retry = shop_app
+        .create_shop(
+            owner_id,
+            idempotency_key,
+            "Different payload".to_string(),
+            None,
+            first_branch,
+        )
+        .await;
+    assert!(matches!(
+        mismatched_retry,
+        Err(AppError::Conflict(ConflictKind::IdempotencyKeyReused))
+    ));
 
     let repaired_projection_counts: (i64, i64, i64, i64, i64) = sqlx::query_as(
         r#"
@@ -382,6 +450,15 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     .await
     .expect("verify the failed projection was repaired exactly once");
     assert_eq!(repaired_projection_counts, (1, 1, 1, 1, 1));
+
+    let failed_stream_event_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM events WHERE aggregate_type = 'Shop' AND aggregate_id = $1",
+    )
+    .bind(failed_shop_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("verify idempotent create did not append a duplicate event");
+    assert_eq!(failed_stream_event_count, 1);
 
     // Keep the dedicated test database tidy between repeated runs.
     let shop_ids = vec![shop_id, failed_shop_id];
@@ -421,6 +498,11 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .execute(&mut *cleanup)
         .await
         .expect("delete test event streams");
+    sqlx::query("DELETE FROM barber_profiles WHERE user_id = $1")
+        .bind(owner_id)
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete test barber profile");
     sqlx::query("DELETE FROM user_credentials WHERE user_id = $1")
         .bind(owner_id)
         .execute(&mut *cleanup)
