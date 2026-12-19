@@ -1,5 +1,6 @@
 use axum::{
     Json,
+    http::HeaderMap,
     extract::{Path, State, rejection::JsonRejection},
 };
 
@@ -34,8 +35,20 @@ pub async fn list_my_shops(
 pub async fn create_my_shop(
     State(state): State<AppState>,
     auth: AuthContext,
+    headers: HeaderMap,
     payload: Result<Json<CreateShopRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<ShopCreatedResponse>>, AppError> {
+    let idempotency_key = headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| uuid::Uuid::parse_str(value).ok())
+        .ok_or_else(|| {
+            AppError::Validation(vec![Violation {
+                pointer: "/headers/idempotency-key".to_string(),
+                key: "validation.required",
+            }])
+        })?;
+
     let Json(payload) = payload.map_err(|_| {
         AppError::Validation(vec![Violation {
             pointer: "/".to_string(),
@@ -47,7 +60,7 @@ pub async fn create_my_shop(
     let (name, description, first_branch) = payload.into_first_branch();
     let shop = state
         .shop_app
-        .create_shop(auth.user_id(), name, description, first_branch)
+        .create_shop(auth.user_id(), idempotency_key, name, description, first_branch)
         .await?;
 
     tracing::info!(
