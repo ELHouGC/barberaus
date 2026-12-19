@@ -32,7 +32,7 @@ The first B2 slice currently implements:
 - Listing shops for which the authenticated account has an active membership.
 - Database constraints for shop ownership linkage, retained membership rows, unique branch display names within a shop, and one canonical location per branch.
 
-This is not the full B2 workflow. Join requests/invitations, manager authority, ownership transfer, barber-to-branch assignments, publication/eligibility, mobile coverage, and combined discovery remain later B2 implementation tasks.
+This is not the full B2 workflow. The first barber join-request workflow (request, owner approval/rejection and applicant withdrawal) is now implemented and locally verified. Shop invitations, manager authority, ownership transfer, barber-to-branch assignments, publication/eligibility, mobile coverage, and combined discovery remain later B2 implementation tasks.
 
 ## Projection ordering and recovery
 
@@ -45,9 +45,14 @@ Shop creation now requires an owner-scoped UUID `Idempotency-Key`. Deterministic
 A persistent projection failure can still leave a committed event without a relational read model until a retry or later command for that aggregate repairs it. Do not treat this as production-hardened recovery; a dedicated durable retry worker/outbox may be considered only if operational requirements justify it.
 ## Verification evidence
 
-A dedicated PostgreSQL/PostGIS E2E test was run successfully on the B2.1 feature branch (user-reported: 1 passed, 0 failed). It applies the migration sequence, executes shop creation and branch add/deactivate/reactivate commands through the PostgreSQL event store and custom CQRS query, then verifies the normalized shop/owner-membership/branch/audit rows and the stored WGS84 PostGIS coordinates.
+The user verified the B2 feature branch at `24ed7cd357d4b0e4f50010176ce145d9775e75ac` on 2026-12-19:
 
-The original E2E test injected a failure at the final `shop_audit_events` insert for a second `ShopCreated` event. The event-store event remained committed, while the projection transaction left no shop, membership, branch, location or audit rows. The user subsequently ran the expanded test successfully: **1 passed, 0 failed**. It exercises create/add/deactivate/reactivate through `ShopApp`, injects a failed projection, then retries the same application-level create request after removing the injected failure. It verifies replay repair, stable IDs, no duplicate event/rows, and conflict on changed payload under the same idempotency key.
+- Regular `cargo test`: **111 passed, 0 failed, 1 ignored**.
+- Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
+
+The E2E applies the complete migration sequence, exercises shop creation and branch add/deactivate/reactivate through `ShopApp`, injects and recovers a failed projection, and verifies stable IDs and idempotency behavior. It now also covers barber join-request submission, owner approval/rejection, applicant withdrawal, pending-list owner filtering, duplicate pending-request rejection and rejection of an account without an owned barber profile.
+
+The test build reports non-failing dead-code warnings for currently unused application error/resource variants. No client build or device-level verification is claimed by these server-side test results.
 
 ## Data and lifecycle constraints
 
@@ -68,8 +73,8 @@ The original E2E test injected a failure at the final `shop_audit_events` insert
 - Discovery must query shop branches through `shop_branches → locations` and barber assignments; direct `barber_location_assignments` is not by itself the new shop relationship.
 - Membership and branch-assignment authorization must be added before inviting/accepting/assigning users.
 - The existing map/location provider decisions are recorded separately in [ADR-0001](ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
-- The clean migration sequence and initial PostgreSQL/PostGIS lifecycle projection E2E have been verified on a dedicated test database. The user verified the newer replay/repair, idempotent create and branch-command verification implementation: regular Cargo suite **107 passed, 0 failed, 1 ignored**, and the expanded PostgreSQL/PostGIS E2E **1 passed, 0 failed**.
-- Revisit this ADR after the first local migration, full Cargo test, and PostGIS integration test review.
+- The complete migration sequence, including B2.2, and the expanded PostgreSQL/PostGIS lifecycle/join-request E2E have been verified at branch HEAD `24ed7cd357d4b0e4f50010176ce145d9775e75ac`: regular Cargo suite **111 passed, 0 failed, 1 ignored**; dedicated E2E **1 passed, 0 failed**.
+- The product owner has paused implementation after this verified slice. Do not begin invitations or another B2 slice until explicit continuation.
 
 ## Evidence
 
