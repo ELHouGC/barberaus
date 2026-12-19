@@ -26,3 +26,6 @@ fn db_err(operation: &'static str) -> impl FnOnce(sqlx::Error) -> RepoError {
 }
 pub mod pg_shop_projection;
 pub mod pg_shop_repository;
+
+#[cfg(test)]
+mod shop_projection_e2e;
