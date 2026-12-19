@@ -276,9 +276,17 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     let applicant_one = Uuid::new_v4();
     let applicant_two = Uuid::new_v4();
     let applicant_three = Uuid::new_v4();
+    let non_barber_user = Uuid::new_v4();
     seed_barber(&pool, applicant_one, "Join Request Applicant One").await;
     seed_barber(&pool, applicant_two, "Join Request Applicant Two").await;
     seed_barber(&pool, applicant_three, "Join Request Applicant Three").await;
+    seed_owner(&pool, non_barber_user).await;
+
+    let non_barber_request = shop_app.request_to_join(non_barber_user, shop_id).await;
+    assert!(matches!(
+        non_barber_request,
+        Err(AppError::User(crate::domain::errors::UserDomainError::NotABarber))
+    ));
 
     let approved_request = shop_app
         .request_to_join(applicant_one, shop_id)
@@ -293,6 +301,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     assert_eq!(pending_requests.len(), 1);
     assert_eq!(pending_requests[0].membership_id, approved_request.membership_id);
     assert_eq!(pending_requests[0].display_name, "Join Request Applicant One");
+
+    let outsider_requests = shop_app
+        .list_pending_join_requests(applicant_two, shop_id)
+        .await
+        .expect("non-owner cannot read pending join-request details");
+    assert!(outsider_requests.is_empty());
+
+    let repeated_pending_request = shop_app.request_to_join(applicant_one, shop_id).await;
+    assert!(matches!(
+        repeated_pending_request,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::MembershipAlreadyPending
+        ))
+    ));
 
     shop_app
         .decide_join_request(
@@ -589,7 +611,13 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .execute(&mut *cleanup)
         .await
         .expect("delete test event streams");
-    let test_user_ids = vec![owner_id, applicant_one, applicant_two, applicant_three];
+    let test_user_ids = vec![
+        owner_id,
+        applicant_one,
+        applicant_two,
+        applicant_three,
+        non_barber_user,
+    ];
     sqlx::query("DELETE FROM barber_profiles WHERE user_id = ANY($1)")
         .bind(&test_user_ids)
         .execute(&mut *cleanup)
