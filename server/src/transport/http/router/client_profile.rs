@@ -199,10 +199,20 @@ mod tests {
             avatar_cleanup_outbox,
             cloudinary,
         ));
+        let shop_app = Arc::new(crate::application::shop_app::ShopApp::new(
+            crate::cqrs::create_shop_cqrs(db_pool.clone()),
+            Arc::new(
+                crate::infrastructure::persistence::pg_shop_repository::PgShopRepository::new(
+                    db_pool.clone(),
+                ),
+            ),
+            Arc::new(PgBarberProfileRepository::new(db_pool.clone())),
+        ));
 
         AppState {
             auth_app,
             barber_profile_app,
+            shop_app,
             client_profile_app,
             style_photo_catalog,
             verification_recovery,
