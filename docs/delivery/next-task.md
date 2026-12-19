@@ -61,7 +61,7 @@ If a check fails, fix that before expanding the B2 surface area. Do not add CI w
 
 **B2.1 follow-up — projection reliability and database integration checks.**
 
-Before B2.2, verify the clean migration sequence and PostGIS insert, and close the known projection-consistency gap: `Query::dispatch` does not propagate projection errors; create-shop performs a visibility check, but branch mutation commands currently return after event execution without an equivalent projection confirmation. Choose and test a bounded response/retry plus durable replay/repair approach. Keep this slice focused; do not redesign all CQRS infrastructure.
+Before B2.2, verify the clean migration sequence and PostGIS insert, and close the known projection-consistency gap: `Query::dispatch` does not propagate projection errors; create-shop performs a visibility check, but branch mutation commands currently return after event execution without an equivalent projection confirmation. Also address create-shop idempotency: `ShopApp::create_shop` commits the new event stream, then checks the relational projection. If projection dispatch failed, the API can return an error after the shop event is already committed; a client retry currently generates a fresh `shop_id` and may create a duplicate shop. Use an explicit idempotency strategy or query/recover the already-created aggregate before allowing retry. Branch mutation responses also need to match the committed projection state. Keep this slice focused; do not redesign all CQRS infrastructure.
 
 Once that foundation is verified, proceed to **B2.2 — Membership and shop authorization lifecycle.**
 
