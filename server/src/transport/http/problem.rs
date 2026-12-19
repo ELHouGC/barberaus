@@ -218,6 +218,31 @@ fn shop(e: &ShopDomainError) -> Spec {
         ),
         BranchNotFound => spec(S::NOT_FOUND, "BRANCH_NOT_FOUND", "Branch not found"),
         ShopClosed => spec(S::CONFLICT, "SHOP_CLOSED", "Closed shop cannot be modified"),
+        MembershipAlreadyExists => spec(
+            S::CONFLICT,
+            "MEMBERSHIP_ALREADY_EXISTS",
+            "Membership record already exists",
+        ),
+        MembershipAlreadyActive => spec(
+            S::CONFLICT,
+            "MEMBERSHIP_ALREADY_ACTIVE",
+            "You are already a member of this shop",
+        ),
+        MembershipAlreadyPending => spec(
+            S::CONFLICT,
+            "MEMBERSHIP_ALREADY_PENDING",
+            "A membership request or invitation is already pending",
+        ),
+        MembershipRequestNotFound => spec(
+            S::NOT_FOUND,
+            "MEMBERSHIP_REQUEST_NOT_FOUND",
+            "Membership request not found",
+        ),
+        MembershipRequestNotPending => spec(
+            S::CONFLICT,
+            "MEMBERSHIP_REQUEST_NOT_PENDING",
+            "Membership request is no longer pending",
+        ),
     }
 }
 
@@ -323,6 +348,20 @@ mod tests {
         assert_eq!(classify(&conflict).code, "BRANCH_NAME_ALREADY_EXISTS");
         assert_eq!(classify(&forbidden).status, S::FORBIDDEN);
         assert_eq!(classify(&forbidden).code, "FORBIDDEN");
+    }
+
+    #[test]
+    fn shop_membership_errors_have_specific_public_problem_codes() {
+        let already_active = AppError::Shop(ShopDomainError::MembershipAlreadyActive);
+        let not_pending = AppError::Shop(ShopDomainError::MembershipRequestNotPending);
+        let missing = AppError::Shop(ShopDomainError::MembershipRequestNotFound);
+
+        assert_eq!(classify(&already_active).status, S::CONFLICT);
+        assert_eq!(classify(&already_active).code, "MEMBERSHIP_ALREADY_ACTIVE");
+        assert_eq!(classify(&not_pending).status, S::CONFLICT);
+        assert_eq!(classify(&not_pending).code, "MEMBERSHIP_REQUEST_NOT_PENDING");
+        assert_eq!(classify(&missing).status, S::NOT_FOUND);
+        assert_eq!(classify(&missing).code, "MEMBERSHIP_REQUEST_NOT_FOUND");
     }
 
     #[test]
