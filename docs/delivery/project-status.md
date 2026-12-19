@@ -4,7 +4,7 @@
 **Main HEAD after integration:** `36293f3816f6978f50876e3d90fe53a7d0905443`  
 **Merged implementation PRs:** #17–#23  
 **Merged documentation PR:** #24  
-**Current implementation branch:** `feat/b2-shop-domain-foundation` (latest checked HEAD `da22b40571365986b354dd41a97b3b7c13090ce6`)  
+**Current implementation branch:** `feat/b2-shop-domain-foundation` (latest implementation HEAD `a8c711b45b7497405744f5e2012711091a744e80`)  
 **Current milestone:** **B2 — Shops, memberships, branches, mobile coverage**  
 **B2 work in progress:** [PR #25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft; not merged  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
@@ -23,7 +23,7 @@ The latest PR #23 Android fixes still need the user's focused device retest:
 - [Refresh the client projection on workspace return](https://github.com/ELHouGC/barberaus/commit/eb0293b7becb808003062af4a1fe6736b387f9fb)
 - [Refresh the client projection after onboarding](https://github.com/ELHouGC/barberaus/commit/cab63b70ed7733a2c52d97852147675ee5586d5b)
 
-Before B2, the user reported 100 Rust tests passing. On B2.1, the user reported 106 regular tests passing after cleanup/formatting at `efc09cf`. The separate PostgreSQL/PostGIS shop projection E2E test then passed at `da22b40` (1 passed, 0 failed). These backend tests do not verify the later PR #23 Android UI fixes, which still need focused device retesting.
+Before B2, the user reported 100 Rust tests passing. On the B2.1 baseline before the latest recovery changes, the user reported 106 regular tests passing at `efc09cf` and the original PostgreSQL/PostGIS projection E2E test passing 1/1 at `da22b40`. The newer replay/idempotency implementation and expanded E2E test are awaiting local verification. These backend tests do not verify the later PR #23 Android UI fixes, which still need focused device retesting.
 
 ## Current implementation
 
@@ -36,7 +36,7 @@ Before B2, the user reported 100 Rust tests passing. On B2.1, the user reported 
 | Barber discovery and follows | Implemented on main | Normalized `barber_profiles` and client follow projection; existing direct location search still needs the B2 branch/mobile paths. |
 | Capability/workspace separation | Merged in PR #22 | Canonical barber ownership, typed workspace context and protected switching. |
 | Initial barber onboarding | Merged in PR #23 | Owned barber profile creation, specialties and minimal Barber workspace. Latest focused Android fixes still need retest. |
-| B2 shop foundation | In progress on `feat/b2-shop-domain-foundation` | Initial migration, Shop aggregate/events, relational projections, application service, authenticated shop/branch endpoints and focused tests are pushed. User-reported regular test suite: 106/106 after cleanup/formatting. Dedicated PostgreSQL/PostGIS projection E2E test: 1/1 passed; full migration sequence, lifecycle projection and transaction rollback failure injection verified on the test database. |
+| B2 shop foundation | In progress on `feat/b2-shop-domain-foundation` | Initial migration, Shop aggregate/events, relational projections, application service, authenticated shop/branch endpoints and focused tests are pushed. Added retry-on-access projection replay/head verification, stable owner-scoped UUID idempotency for shop creation, and pre/post projection confirmation for branch mutations. Updated regular tests and the expanded PostgreSQL/PostGIS E2E test are pending local verification. |
 | B2 membership lifecycle | Not implemented | Join requests, shop invitations, manager permissions, transfer, departure and termination remain future B2 work. |
 | B2 barber-to-branch assignments | Not implemented | Approval/rejection, eligible barber rules and discovery visibility remain future B2 work. |
 | B2 mobile coverage | Not implemented | Worldwide Nominatim/OSM administrative-object and boundary contract remains to be inspected/extended. |
@@ -63,7 +63,7 @@ Before B2, the user reported 100 Rust tests passing. On B2.1, the user reported 
 
 ### Known implementation limitation
 
-The current custom CQRS query projection logs persistent database projection failures because the CQRS query dispatch contract does not return those failures to the command caller. Per-shop advisory locking and bounded sequence-gap retries mitigate concurrent dispatch ordering, but they are not a durable projection-recovery mechanism. Design/test replay and repair before production acceptance; do not describe the current projection path as production-hardened.
+The CQRS query dispatch contract still does not return projection errors directly to command callers. The application now detects lag by comparing the `events` stream head with `shop_audit_events`, and replays the event stream when needed before returning success. This is retry-on-access recovery, not a continuously running worker or durable retry queue; an event remains committed if a projection error occurs and the retry also fails. Updated recovery/idempotency integration tests are still pending.
 
 ## Geographic and map architecture
 
@@ -75,9 +75,8 @@ The current custom CQRS query projection logs persistent database projection fai
 
 ## Verification and working rules
 
-- User-reported regular suite: **106 passed, 0 failed** after cleanup/formatting at `efc09cf`.
-- User-reported PostgreSQL/PostGIS projection E2E: **1 passed, 0 failed** at `da22b40`. The test applied the migration sequence to its dedicated test database and verified shop lifecycle projection, PostGIS geometry, audit ordering and rollback after an injected projection failure.
-- Durable replay/recovery after a projection failure is not implemented; the E2E intentionally demonstrated that the event remains committed while the relational projection is empty.
+- Historical baseline before the latest recovery changes: user-reported regular suite **106 passed, 0 failed** at `efc09cf`; original PostgreSQL/PostGIS projection E2E **1 passed, 0 failed** at `da22b40`.
+- Latest code adds replay-on-access recovery and create-shop idempotency; its expanded E2E test and regular suite have not yet been rerun.
 - Do not add GitHub Actions workflows; local verification is preferred.
 - Report implementation and verification separately.
 - No PR is merged without Ahmed's explicit approval.
