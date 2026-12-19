@@ -522,7 +522,7 @@ mod tests {
     use cqrs_es::{CqrsFramework, EventStore, mem_store::MemStore};
     use uuid::Uuid;
 
-    use super::{NewShopBranch, ShopAggregate, ShopCommand, ShopStatus};
+    use super::{NewShopBranch, ShopAggregate, ShopCommand, ShopDomainError, ShopStatus};
     use crate::domain::shop::events::ShopEvent;
 
     fn branch(name: &str, confirmed: bool) -> NewShopBranch {
