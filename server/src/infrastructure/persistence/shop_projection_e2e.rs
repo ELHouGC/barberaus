@@ -89,64 +89,54 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     .expect("seed the owner's barber profile required by ShopApp");
 
     let cqrs = create_shop_cqrs(pool.clone());
-    let shop_id = Uuid::new_v4();
-    let owner_membership_id = Uuid::new_v4();
-    let first_branch = branch("Central", 36.7529, 3.0420);
-    let second_branch = branch("West End", 36.7118, 3.1819);
-    let first_location_id = first_branch.location_id;
-    let second_location_id = second_branch.location_id;
+    let shop_repository: Arc<dyn ShopRepository> =
+        Arc::new(PgShopRepository::new(pool.clone()));
+    let barber_profile_repository: Arc<dyn BarberProfileRepository> =
+        Arc::new(PgBarberProfileRepository::new(pool.clone()));
+    let shop_app = ShopApp::new(
+        Arc::clone(&cqrs),
+        shop_repository,
+        barber_profile_repository,
+    );
 
-    cqrs.execute(
-        &shop_id.to_string(),
-        ShopCommand::CreateShop {
+    let shop_idempotency_key = Uuid::new_v4();
+    let created_shop = shop_app
+        .create_shop(
+            owner_id,
+            shop_idempotency_key,
+            "Projection E2E Studio".to_string(),
+            Some("Verifies the complete shop projection".to_string()),
+            branch("Central", 36.7529, 3.0420),
+        )
+        .await
+        .expect("create shop through ShopApp and verify its projection");
+    let shop_id = created_shop.shop_id;
+    let first_location_id = created_shop.location_id;
+
+    let created_branch = shop_app
+        .add_branch(
+            owner_id,
             shop_id,
-            owner_user_id: owner_id,
-            owner_membership_id,
-            name: "Projection E2E Studio".to_string(),
-            description: Some("Verifies the complete shop projection".to_string()),
-            first_branch,
-        },
-    )
-    .await
-    .expect("persist ShopCreated");
+            "West End".to_string(),
+            Some("West End, Algiers".to_string()),
+            36.7118,
+            3.1819,
+            true,
+        )
+        .await
+        .expect("add branch through ShopApp and verify its projection");
+    let second_branch_id = created_branch.branch_id;
+    let second_location_id = created_branch.location_id;
 
-    cqrs.execute(
-        &shop_id.to_string(),
-        ShopCommand::AddBranch {
-            actor_user_id: owner_id,
-            branch: second_branch,
-        },
-    )
-    .await
-    .expect("persist ShopBranchAdded");
+    shop_app
+        .deactivate_branch(owner_id, shop_id, second_branch_id)
+        .await
+        .expect("deactivate branch through ShopApp and verify its projection");
 
-    let second_branch_id: Uuid = sqlx::query_scalar(
-        "SELECT branch_id FROM shop_branches WHERE shop_id = $1 AND display_name = 'West End'",
-    )
-    .bind(shop_id)
-    .fetch_one(&pool)
-    .await
-    .expect("project the second branch before changing its status");
-
-    cqrs.execute(
-        &shop_id.to_string(),
-        ShopCommand::DeactivateBranch {
-            actor_user_id: owner_id,
-            branch_id: second_branch_id,
-        },
-    )
-    .await
-    .expect("persist ShopBranchDeactivated");
-
-    cqrs.execute(
-        &shop_id.to_string(),
-        ShopCommand::ReactivateBranch {
-            actor_user_id: owner_id,
-            branch_id: second_branch_id,
-        },
-    )
-    .await
-    .expect("persist ShopBranchReactivated");
+    shop_app
+        .reactivate_branch(owner_id, shop_id, second_branch_id)
+        .await
+        .expect("reactivate branch through ShopApp and verify its projection");
 
     let stored_event_types: Vec<String> = sqlx::query_scalar(
         r#"
@@ -321,16 +311,6 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         longitude: 3.1000,
         location_confirmed: true,
     };
-
-    let shop_repository: Arc<dyn ShopRepository> =
-        Arc::new(PgShopRepository::new(pool.clone()));
-    let barber_profile_repository: Arc<dyn BarberProfileRepository> =
-        Arc::new(PgBarberProfileRepository::new(pool.clone()));
-    let shop_app = ShopApp::new(
-        Arc::clone(&cqrs),
-        shop_repository,
-        barber_profile_repository,
-    );
 
     let failed_attempt = shop_app
         .create_shop(
