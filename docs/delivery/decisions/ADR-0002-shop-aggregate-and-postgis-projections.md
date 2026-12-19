@@ -8,7 +8,7 @@
 
 B2 introduces shared shops, a lifecycle with ownership and membership rules, and physical shop branches. Shop creation and later branch changes need auditable state transitions, while discovery and map queries need normalized relational records and PostGIS locations.
 
-The existing backend already uses `cqrs-es` aggregates and PostgreSQL event storage for user and client-profile lifecycles. The existing `locations` table is the canonical spatial point store. Shop and branch data must remain outside `account_views`.
+The existing backend already uses `cqrs-es` aggregates and PostgreSQL event storage for user and client-profile lifecycles. Their simple serialized materialized views use `GenericQuery` with `PostgresViewRepository`. The existing `locations` table is the canonical spatial point store. Shop and branch data must remain outside `account_views`.
 
 ## Proposed direction
 
@@ -21,6 +21,8 @@ The existing backend already uses `cqrs-es` aggregates and PostgreSQL event stor
    - `shop_audit_events` — ordered operational/audit projection of the event stream.
 4. Store branch points in the existing application PostGIS `locations` table. One branch references one canonical location; the branch does not copy geography into member/profile rows.
 5. Keep authorization/domain invariants in the aggregate and application layer; HTTP handlers validate/extract request data only. Repositories own SQL reads and projection persistence.
+
+The shop projection deliberately implements `cqrs_es::Query<ShopAggregate>` directly instead of using `GenericQuery`. It must atomically maintain multiple normalized relational tables and the PostGIS location row from a single event. `GenericQuery` with `PostgresViewRepository` is the right fit for serialized `ViewRepository` read models such as `AccountView`; it provides no demonstrated performance benefit for this multi-table spatial projection.
 
 ## Initial implementation boundary
 
