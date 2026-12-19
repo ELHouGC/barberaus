@@ -40,6 +40,28 @@ pub enum ShopEvent {
         actor_user_id: Uuid,
         changed_at: DateTime<Utc>,
     },
+    ShopJoinRequestSubmitted {
+        membership_id: Uuid,
+        applicant_user_id: Uuid,
+        submitted_at: DateTime<Utc>,
+    },
+    ShopJoinRequestApproved {
+        membership_id: Uuid,
+        applicant_user_id: Uuid,
+        actor_user_id: Uuid,
+        decided_at: DateTime<Utc>,
+    },
+    ShopJoinRequestRejected {
+        membership_id: Uuid,
+        applicant_user_id: Uuid,
+        actor_user_id: Uuid,
+        decided_at: DateTime<Utc>,
+    },
+    ShopJoinRequestWithdrawn {
+        membership_id: Uuid,
+        applicant_user_id: Uuid,
+        withdrawn_at: DateTime<Utc>,
+    },
 }
 
 impl cqrs_es::DomainEvent for ShopEvent {
@@ -49,6 +71,10 @@ impl cqrs_es::DomainEvent for ShopEvent {
             Self::ShopBranchAdded { .. } => "ShopBranchAdded",
             Self::ShopBranchDeactivated { .. } => "ShopBranchDeactivated",
             Self::ShopBranchReactivated { .. } => "ShopBranchReactivated",
+            Self::ShopJoinRequestSubmitted { .. } => "ShopJoinRequestSubmitted",
+            Self::ShopJoinRequestApproved { .. } => "ShopJoinRequestApproved",
+            Self::ShopJoinRequestRejected { .. } => "ShopJoinRequestRejected",
+            Self::ShopJoinRequestWithdrawn { .. } => "ShopJoinRequestWithdrawn",
         }
         .to_string()
     }
