@@ -92,6 +92,11 @@ fn classify(err: &AppError) -> Spec {
                 "AVATAR_ASSET_PENDING_DELETION",
                 "Avatar asset is no longer available",
             ),
+            ConflictKind::IdempotencyKeyReused => spec(
+                S::CONFLICT,
+                "IDEMPOTENCY_KEY_REUSED",
+                "Idempotency key was already used for a different request",
+            ),
         },
         AppError::ConcurrentModification => spec(
             S::CONFLICT,
