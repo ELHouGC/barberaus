@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use crate::domain::user::account_aggregate::{Gender, UserAccountAggregate};
 use crate::domain::user::client_profile_aggregate::ClientProfileAggregate;
-use crate::domain::user::events::UserAccountEvent;
 use crate::domain::user::events::ClientProfileEvent;
+use crate::domain::user::events::UserAccountEvent;
 use crate::domain::user::value_objects::CropCoordinates;
 
 // -----------------------------------------------------------------------------
@@ -172,8 +172,7 @@ mod tests {
 
     use super::{AccountView, ClientProfileViewSection, IdentityViewSection};
     use crate::domain::user::{
-        client_profile_aggregate::ClientProfileAggregate,
-        events::ClientProfileEvent,
+        client_profile_aggregate::ClientProfileAggregate, events::ClientProfileEvent,
     };
 
     #[test]

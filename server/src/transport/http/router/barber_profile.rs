@@ -1,7 +1,4 @@
-use axum::{
-    Router, middleware,
-    routing::get,
-};
+use axum::{Router, middleware, routing::get};
 
 use crate::{
     state::AppState,
