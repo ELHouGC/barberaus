@@ -23,7 +23,7 @@ The latest PR #23 Android fixes still need the user's focused device retest:
 - [Refresh the client projection on workspace return](https://github.com/ELHouGC/barberaus/commit/eb0293b7becb808003062af4a1fe6736b387f9fb)
 - [Refresh the client projection after onboarding](https://github.com/ELHouGC/barberaus/commit/cab63b70ed7733a2c52d97852147675ee5586d5b)
 
-The user previously reported 100 Rust tests passing before the latest B2 branch work. Do not treat that as verification of the current B2 code or the later PR #23 UI fixes.
+Before B2, the user reported 100 Rust tests passing. On the B2.1 branch, the user later reported 107 tests passing before the latest legacy cleanup; that latest cleanup still needs a rerun. These backend tests do not verify the later PR #23 Android UI fixes, which still need focused device retesting.
 
 ## Current implementation
 
