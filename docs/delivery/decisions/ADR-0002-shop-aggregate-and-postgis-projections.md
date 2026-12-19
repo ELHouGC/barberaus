@@ -47,7 +47,7 @@ A persistent projection failure can still leave a committed event without a rela
 
 A dedicated PostgreSQL/PostGIS E2E test was run successfully on the B2.1 feature branch (user-reported: 1 passed, 0 failed). It applies the migration sequence, executes shop creation and branch add/deactivate/reactivate commands through the PostgreSQL event store and custom CQRS query, then verifies the normalized shop/owner-membership/branch/audit rows and the stored WGS84 PostGIS coordinates.
 
-The original E2E test injected a failure at the final `shop_audit_events` insert for a second `ShopCreated` event. The event-store event remained committed, while the projection transaction left no shop, membership, branch, location or audit rows. The expanded test now retries the same application-level create request after removing the injected failure and is intended to verify replay repair, stable IDs and no duplicate event/rows. The expanded test is awaiting local verification.
+The original E2E test injected a failure at the final `shop_audit_events` insert for a second `ShopCreated` event. The event-store event remained committed, while the projection transaction left no shop, membership, branch, location or audit rows. The expanded test now exercises create/add/deactivate/reactivate through `ShopApp`, injects a failed projection, then retries the same application-level create request after removing the injected failure. It is intended to verify replay repair, stable IDs and no duplicate event/rows. The expanded test is awaiting local verification.
 
 ## Data and lifecycle constraints
 
@@ -68,7 +68,7 @@ The original E2E test injected a failure at the final `shop_audit_events` insert
 - Discovery must query shop branches through `shop_branches → locations` and barber assignments; direct `barber_location_assignments` is not by itself the new shop relationship.
 - Membership and branch-assignment authorization must be added before inviting/accepting/assigning users.
 - The existing map/location provider decisions are recorded separately in [ADR-0001](ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
-- The clean migration sequence and initial PostgreSQL/PostGIS lifecycle projection E2E have been verified on a dedicated test database. The newer replay/repair, idempotent create and branch-command verification implementation is awaiting rerun of the expanded E2E and regular Cargo suite before expanding B2.
+- The clean migration sequence and initial PostgreSQL/PostGIS lifecycle projection E2E have been verified on a dedicated test database. The newer replay/repair, idempotent create and branch-command verification implementation (including the E2E test through `ShopApp`) is awaiting rerun of the expanded E2E and regular Cargo suite before expanding B2.
 - Revisit this ADR after the first local migration, full Cargo test, and PostGIS integration test review.
 
 ## Evidence
