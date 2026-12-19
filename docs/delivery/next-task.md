@@ -2,12 +2,12 @@
 
 **Snapshot date:** 2026-12-19  
 **Repository:** `ELHouGC/barberaus`  
-**Latest code HEAD at E2E verification:** `da22b40571365986b354dd41a97b3b7c13090ce6`  
+**Latest implementation HEAD:** `a8c711b45b7497405744f5e2012711091a744e80`  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current B2 slice:** shop and initial branch persistence/domain foundation  
-**Implementation status:** B2.1 projection E2E test passed on the feature branch; user-reported regular suite is 106/106 at `efc09cf`, and the dedicated PostgreSQL/PostGIS E2E test is 1/1 at `da22b40`
+**Implementation status:** B2.1 projection recovery, shop-create idempotency and branch projection checks are implemented on the feature branch. The user-reported 106-test suite and earlier 1-test projection E2E pass predate these latest changes; updated local verification is pending.
 
 ## Merged prerequisites
 
@@ -37,24 +37,34 @@ The latest Android client-feed fixes on PR #23 still need focused device retesti
 - `GenericQuery` remains appropriate for `AccountView` JSONB projections. Shops use a custom `Query<ShopAggregate>` because one event updates multiple normalized relational rows and PostGIS location in one transaction; there is no measured performance benefit to replacing it with `GenericQuery`.
 - Authenticated routes currently expose shop listing/creation and branch add/deactivate/reactivate.
 - Current branch commands are owner-only. Manager authorization and other membership roles/flows are not implemented yet.
-- Domain and HTTP tests cover draft creation, explicit location confirmation, coordinate validation, owner authorization, branch-name uniqueness, reversible deactivation, and existing unauthenticated route behavior. The user reported `cargo test`: **106 passed, 0 failed** after formatting at `efc09cf`. The ignored database-backed E2E test was then run separately against a dedicated PostgreSQL/PostGIS test database: **1 passed, 0 failed** at `da22b40`.
+- Domain and HTTP tests cover draft creation, explicit location confirmation, coordinate validation, owner authorization, branch-name uniqueness, reversible deactivation, and existing unauthenticated route behavior. Historical baseline before the recovery changes: the user reported `cargo test` **106 passed, 0 failed** after formatting at `efc09cf`, and the original PostgreSQL/PostGIS projection E2E test **1 passed, 0 failed** at `da22b40`. These results do not verify the newer replay/idempotency code or the expanded E2E scenario.
 
 ### Important implementation limitation
 
 The custom CQRS query projection currently logs database projection failures because the CQRS query dispatch API does not propagate them back to the command. Per-shop advisory locking and bounded retry of sequence gaps reduce a concurrent ordering race, but persistent projection failure/restart recovery is not durable yet. This must be addressed and tested before production acceptance. Branch mutation response/projection consistency also needs verification.
 
-## Immediate next task — projection recovery and command consistency
+## Immediate next task — verify projection recovery and idempotency
 
-The user verified the dedicated PostgreSQL/PostGIS projection E2E test: **1 passed, 0 failed** (106 filtered out). The test ran the full migration set, created a shop, added/deactivated/reactivated a branch, and checked the shop, owner membership, branch rows, audit sequence and PostGIS coordinates.
+Implementation has been added on the feature branch but has **not yet been verified locally**.
 
-The test also injected a failure at the final audit insert. It confirmed that the event-store append remains committed while the projection transaction rolls back all preceding relational and PostGIS writes, leaving no partial projection rows. This confirms transaction atomicity, but also demonstrates that a failed projection is not automatically recovered.
+The custom projection now exposes ordered replay and projection-head checks. Application commands compare the event-store head with the audit projection; when the projection is behind, they load and replay the event stream. The normal up-to-date path checks counts/sequence heads without loading the full event history.
 
-Next, address this bounded gap before B2.2:
-- Provide an explicit, safe way to replay/repair a committed shop event whose projection failed, without duplicating rows or audit events.
-- Ensure shop creation retries are idempotent when the event exists but the relational projection does not.
-- Ensure branch mutation application responses do not report success until their required projection state is visible.
+Shop creation now requires a UUID `Idempotency-Key` header. The key is owner-scoped and derives stable IDs for the shop, owner membership, initial branch and location. Retrying an identical request should repair a missing projection and return the original IDs. Reusing the same key with a different payload returns `409 IDEMPOTENCY_KEY_REUSED`. Branch add/deactivate/reactivate also verify projection currency before and after executing.
 
-Keep the current custom multi-table projection and per-shop ordering guard unless implementation evidence requires changing them. Do not redesign all CQRS infrastructure or add CI workflows. Do not expand into membership lifecycle yet.
+Pull the latest branch and run from PowerShell:
+
+```powershell
+git pull origin feat/b2-shop-domain-foundation
+cd server
+cargo fmt --all
+cargo test
+$env:TEST_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/barberaus_shop_projection_test"
+cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture
+```
+
+The E2E test must use an empty, dedicated PostgreSQL database with PostGIS; it applies the migrations itself. It now also verifies that a failed `ShopCreated` projection can be repaired by retrying the same ShopApp request, that repeated retries do not duplicate rows/events, and that changing the payload under the same key conflicts. Do not point it at the normal development, shared or production database.
+
+The recovery is retry-on-access, not a background worker. Report regular Cargo tests and the updated database-backed E2E test separately. Do not add CI workflows or start B2.2 until both pass.
 
 ## Next implementation slice after B2.1 verification
 
