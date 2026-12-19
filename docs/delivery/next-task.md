@@ -6,7 +6,7 @@
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest user-verified B2.1 code:** `8fbae02fa3fe3efbfd90df92ea437d2e7fa68553`
+**Latest user-verified branch state:** `2c8b84c38476be848cb87ba27b36e57eba6bac67`
 
 ## Current state
 
@@ -30,7 +30,7 @@ Projection recovery is retry-on-access, not a background worker or durable retry
 
 ### B2.2 — Membership lifecycle and shop authorization
 
-**The first data-model slice has been added to the branch but has not yet been verified locally.**
+**The first data-model slice has been applied and verified against the dedicated PostgreSQL/PostGIS test database.**
 
 - Migration: `server/migrations/20261219100000_b2_membership_lifecycle.sql`.
 - ADR: [ADR-0003 — Shop membership, manager authority and ownership transfer](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
@@ -39,13 +39,15 @@ Projection recovery is retry-on-access, not a background worker or durable retry
 - `shop_ownership_transfers` stores a two-party transfer proposal against two existing membership records.
 - `server/build.rs` now watches the migrations directory and existing SQL files. SQLx `migrate!()` embeds migrations at compile time; without a Cargo build-script watcher, adding a migration may not cause the embedded migrator to be rebuilt.
 
-The user first ran the PostgreSQL E2E after adding the migration and received `VersionMissing(20261219100000)`. That error means the database migration history contains a version absent from the currently compiled embedded migrator; it is not evidence of a failure inside the new SQL statements. The build-script watcher was added to force the package to rebuild its embedded migration list when migrations are added or edited. After pulling the watcher commit, rebuild the server test binary and rerun the E2E. Do not delete the migration history row or reset the database to work around this error.
+The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because SQLx's compile-time embedded migrator was stale. `server/build.rs` now watches the migration directory and SQL files; after rebuilding, the user reran the full suite and E2E successfully. Do not delete migration history rows or reset the database to work around future stale-binary symptoms.
 
-**Not implemented yet:** aggregate commands/events, transactional projection handlers, application authorization, repository queries, HTTP endpoints, notifications and integration tests for these B2.2 flows. Do not claim the migration is verified until it is applied against the dedicated PostgreSQL/PostGIS test database.
+**Verified:** the complete migration sequence, including this migration, applied successfully as part of the dedicated PostgreSQL/PostGIS E2E run. The full test suite reported 107 passed, 0 failed, 1 ignored; the targeted E2E reported 1 passed, 0 failed.
+
+**Not implemented yet:** aggregate commands/events, transactional projection handlers, application authorization, repository queries, HTTP endpoints, notifications and integration tests for the B2.2 membership workflows.
 
 ## Immediate next task
 
-First verify the migration rebuild fix and B2.2 schema. Then implement B2.2 incrementally, starting with the domain model and server-side authorization:
+Next implement B2.2 incrementally, starting with the ordinary barber join-request lifecycle and server-side authorization:
 
 1. Add membership lifecycle state to the existing per-shop aggregate: barber request, owner/manager decision, shop invitation, invitee acceptance/decline, withdrawal, termination and voluntary leave.
 2. Add current-state shop authorization. Authentication supplies the account identity only; every shop command must load persisted membership and manager authority. Do not trust the active-workspace JWT claim or client-supplied role.
