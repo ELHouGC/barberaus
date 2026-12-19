@@ -2,12 +2,12 @@
 
 **Snapshot date:** 2026-12-19  
 **Repository:** `ELHouGC/barberaus`  
-**Latest user-verified code HEAD:** `efc09cf142b64698a40ccf7d6a6f1de35dded818`  
+**Latest code HEAD at E2E verification:** `da22b40571365986b354dd41a97b3b7c13090ce6`  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current B2 slice:** shop and initial branch persistence/domain foundation  
-**Implementation status:** B2.1 code pushed; the user reported 106 tests passing after formatting at `efc09cf`; a PostgreSQL/PostGIS projection E2E test has now been added but has not yet been run
+**Implementation status:** B2.1 projection E2E test passed on the feature branch; user-reported regular suite is 106/106 at `efc09cf`, and the dedicated PostgreSQL/PostGIS E2E test is 1/1 at `da22b40`
 
 ## Merged prerequisites
 
@@ -37,29 +37,24 @@ The latest Android client-feed fixes on PR #23 still need focused device retesti
 - `GenericQuery` remains appropriate for `AccountView` JSONB projections. Shops use a custom `Query<ShopAggregate>` because one event updates multiple normalized relational rows and PostGIS location in one transaction; there is no measured performance benefit to replacing it with `GenericQuery`.
 - Authenticated routes currently expose shop listing/creation and branch add/deactivate/reactivate.
 - Current branch commands are owner-only. Manager authorization and other membership roles/flows are not implemented yet.
-- Domain and HTTP tests cover draft creation, explicit location confirmation, coordinate validation, owner authorization, branch-name uniqueness, reversible deactivation, and existing unauthenticated route behavior. The user reported `cargo test`: **106 passed, 0 failed** after formatting at `efc09cf`. The new database-backed E2E test is ignored by the regular suite and remains unverified until run against a dedicated PostgreSQL/PostGIS database.
+- Domain and HTTP tests cover draft creation, explicit location confirmation, coordinate validation, owner authorization, branch-name uniqueness, reversible deactivation, and existing unauthenticated route behavior. The user reported `cargo test`: **106 passed, 0 failed** after formatting at `efc09cf`. The ignored database-backed E2E test was then run separately against a dedicated PostgreSQL/PostGIS test database: **1 passed, 0 failed** at `da22b40`.
 
 ### Important implementation limitation
 
 The custom CQRS query projection currently logs database projection failures because the CQRS query dispatch API does not propagate them back to the command. Per-shop advisory locking and bounded retry of sequence gaps reduce a concurrent ordering race, but persistent projection failure/restart recovery is not durable yet. This must be addressed and tested before production acceptance. Branch mutation response/projection consistency also needs verification.
 
-## Immediate next task — run the shop projection E2E test
+## Immediate next task — projection recovery and command consistency
 
-The user has already verified the regular suite at `efc09cf`: **106 passed, 0 failed**. The new E2E test is committed but has not yet been run.
+The user verified the dedicated PostgreSQL/PostGIS projection E2E test: **1 passed, 0 failed** (106 filtered out). The test ran the full migration set, created a shop, added/deactivated/reactivated a branch, and checked the shop, owner membership, branch rows, audit sequence and PostGIS coordinates.
 
-Create a separate, empty PostgreSQL database on the local PostGIS instance (for example, `barberaus_shop_projection_test`). Do not use the normal development database. From PowerShell:
+The test also injected a failure at the final audit insert. It confirmed that the event-store append remains committed while the projection transaction rolls back all preceding relational and PostGIS writes, leaving no partial projection rows. This confirms transaction atomicity, but also demonstrates that a failed projection is not automatically recovered.
 
-```powershell
-cd server
-$env:TEST_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/barberaus_shop_projection_test"
-cargo fmt --check
-cargo test
-cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture
-```
+Next, address this bounded gap before B2.2:
+- Provide an explicit, safe way to replay/repair a committed shop event whose projection failed, without duplicating rows or audit events.
+- Ensure shop creation retries are idempotent when the event exists but the relational projection does not.
+- Ensure branch mutation application responses do not report success until their required projection state is visible.
 
-The E2E test applies all migrations, sends create/add/deactivate/reactivate commands through the real PostgreSQL event store and CQRS query, and checks the resulting shop, owner membership, branch, audit and PostGIS rows. It then forces the final audit insert to fail and verifies that the earlier projection writes roll back together even though the event-store append remains committed.
-
-Report the regular suite and database-backed E2E result separately. The failure scenario documents the current recovery gap; it does not implement replay or durable retry. Do not add CI workflows or expand into B2.2 yet.
+Keep the current custom multi-table projection and per-shop ordering guard unless implementation evidence requires changing them. Do not redesign all CQRS infrastructure or add CI workflows. Do not expand into membership lifecycle yet.
 
 ## Next implementation slice after B2.1 verification
 
