@@ -2,7 +2,7 @@
 
 **Snapshot date:** 2026-12-19  
 **Repository:** `ELHouGC/barberaus`  
-**Latest implementation HEAD:** `a8c711b45b7497405744f5e2012711091a744e80`  
+**Latest implementation HEAD:** `8fbae02fa3fe3efbfd90df92ea437d2e7fa68553`  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft  
 **Merged prerequisites:** PR #22, #23 and #24  
@@ -62,7 +62,7 @@ $env:TEST_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/barberaus_
 cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture
 ```
 
-The E2E test must use an empty, dedicated PostgreSQL database with PostGIS; it applies the migrations itself. It now also verifies that a failed `ShopCreated` projection can be repaired by retrying the same ShopApp request, that repeated retries do not duplicate rows/events, and that changing the payload under the same key conflicts. Do not point it at the normal development, shared or production database.
+The E2E test uses an empty, dedicated PostgreSQL database with PostGIS; it applies the migrations itself. It exercises create/add/deactivate/reactivate through `ShopApp`, then verifies that a failed `ShopCreated` projection can be repaired by retrying the same ShopApp request, that repeated retries do not duplicate rows/events, and that changing the payload under the same key conflicts. Do not point it at the normal development, shared or production database.
 
 The recovery is retry-on-access, not a background worker. Report regular Cargo tests and the updated database-backed E2E test separately. Do not add CI workflows or start B2.2 until both pass.
 
