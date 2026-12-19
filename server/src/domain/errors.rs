@@ -105,4 +105,14 @@ pub enum ShopDomainError {
     BranchNotFound,
     #[error("A closed shop cannot be modified")]
     ShopClosed,
+    #[error("Membership already exists")]
+    MembershipAlreadyExists,
+    #[error("The user is already an active member of this shop")]
+    MembershipAlreadyActive,
+    #[error("The user already has a pending membership request or invitation")]
+    MembershipAlreadyPending,
+    #[error("Membership request was not found")]
+    MembershipRequestNotFound,
+    #[error("Membership request is no longer pending")]
+    MembershipRequestNotPending,
 }
