@@ -394,6 +394,7 @@ impl ShopApp {
         owner_user_id: Uuid,
         shop_id: Uuid,
     ) -> Result<Vec<PendingShopJoinRequestRecord>, AppError> {
+        self.ensure_projection_current(shop_id).await?;
         self.repository
             .list_pending_join_requests(shop_id, owner_user_id)
             .await
