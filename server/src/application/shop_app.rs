@@ -150,7 +150,7 @@ impl ShopApp {
             owner_user_id,
             owner_membership_id,
             name: normalized_name.clone(),
-            description: normalized_description,
+            description: normalized_description.clone(),
             first_branch: first_branch.clone(),
         };
 
