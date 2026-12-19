@@ -6,8 +6,8 @@
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest user-verified schema state:** `2c8b84c38476be848cb87ba27b36e57eba6bac67`  
-**Membership request implementation HEAD:** not yet user-verified
+**Latest user-verified B2 code HEAD:** `24ed7cd357d4b0e4f50010176ce145d9775e75ac`  
+**Membership request workflow:** locally verified on 2026-12-19
 
 ## Current state
 
@@ -31,7 +31,7 @@ Projection recovery is retry-on-access, not a background worker or durable retry
 
 ### B2.2 — Membership lifecycle and shop authorization
 
-**The schema is verified; the first membership-request workflow is implemented on the branch and awaits local code verification.**
+**The B2.2 schema and first membership-request workflow are implemented and locally verified at `24ed7cd357d4b0e4f50010176ce145d9775e75ac`.**
 
 - Migration: `server/migrations/20261219100000_b2_membership_lifecycle.sql`.
 - ADR: [ADR-0003 — Shop membership, manager authority and ownership transfer](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
@@ -42,9 +42,9 @@ Projection recovery is retry-on-access, not a background worker or durable retry
 
 The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because SQLx's compile-time embedded migrator was stale. `server/build.rs` now watches the migration directory and SQL files; after rebuilding, the user reran the full suite and E2E successfully. Do not delete migration history rows or reset the database to work around future stale-binary symptoms.
 
-**Verified:** the complete migration sequence, including this migration, applied successfully as part of the dedicated PostgreSQL/PostGIS E2E run. The full test suite reported 107 passed, 0 failed, 1 ignored; the targeted E2E reported 1 passed, 0 failed.
+**Verified on 2026-12-19 at `24ed7cd357d4b0e4f50010176ce145d9775e75ac`:** the complete migration sequence, including this migration, applied successfully. The full `cargo test` suite reported **111 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E reported **1 passed, 0 failed**.
 
-### First workflow slice now implemented (local verification pending)
+### First workflow slice implemented and locally verified
 
 - Added `ShopMembershipSnapshot` state and CQRS commands/events for barber join-request submission, owner approval/rejection and applicant withdrawal.
 - Added transactional projection updates into `shop_memberships` and `shop_audit_events`.
@@ -56,23 +56,28 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
   - `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/reject`
   - `POST /api/v1/shops/{shop_id}/join-requests/{membership_id}/withdraw`
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
-- The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. These new code paths have not yet been run locally.
+- The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
 **Not implemented yet:** shop invitations/acceptance, manager invitation/acceptance/revocation and manager-authorized approval, membership termination/voluntary leave, ownership transfer, notifications/outbox boundaries and their integration tests.
 
-## Immediate next task
+## Execution status
 
-**Immediate verification:** run `cargo fmt`, the regular `cargo test` suite, and the dedicated PostgreSQL/PostGIS E2E. The new request lifecycle code has not yet been user-tested.
+**Paused at product-owner direction (2026-12-19).** Do not start another B2 slice until the product owner explicitly says “continue.”
 
-After it passes, continue B2.2 in this order:
-1. Shop invitations and barber acceptance/decline, using the same retained membership aggregate and database constraints.
-2. Manager invitation, acceptance and owner-only revocation; authorization must read current active membership plus active manager grant from PostgreSQL, not JWT claims or client-supplied roles.
-3. Membership termination and voluntary departure, including same-transaction ending of manager grants.
-4. Two-party accepted ownership transfer, atomically promoting/demoting existing memberships and updating the shop owner pointer.
+### Latest local verification
 
-Do not implement barber-to-branch assignment approval in this first B2.2 slice. Do not start B3 services, B4 schedules, or B5 booking.
+Tested branch head: `24ed7cd357d4b0e4f50010176ce145d9775e75ac`.
 
-Do not implement barber-to-branch assignment approval in this first B2.2 slice. Do not start B3 services, B4 schedules, or B5 booking.
+- `cargo test`: **111 passed, 0 failed, 1 ignored**.
+- Dedicated PostgreSQL/PostGIS E2E (`shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`): **1 passed, 0 failed**.
+- The E2E applied the complete migration sequence, including B2.2, and exercised join-request submission, owner approval/rejection, applicant withdrawal, owner-only pending-list visibility, duplicate pending-request protection and non-barber rejection.
+- The build emitted dead-code warnings for currently unused `AppError::BarberProfile`, `AccessError::{TenantContextRequired, MembershipNotFound}` and `Resource::BarberProfile`; there were no test failures.
+
+### Planned when work resumes
+
+The next planned B2.2 slice is shop invitations and barber acceptance/decline. This is recorded for handoff only; it is **not authorized to begin**. Manager invitation/acceptance/revocation and persisted manager authorization, membership termination/leave, and ownership transfer remain later B2.2 slices.
+
+Do not start branch assignment, mobile-coverage, discovery or map implementation as part of this paused work. Do not start B3 services, B4 schedules or B5 booking.
 
 ## Source and architecture facts
 
