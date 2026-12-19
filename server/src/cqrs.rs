@@ -1,10 +1,10 @@
 use cqrs_es::persist::PersistedEventStore;
-use cqrs_es::{CqrsFramework, persist::GenericQuery};
+use cqrs_es::{AggregateError, CqrsFramework, EventEnvelope, EventStore, persist::GenericQuery};
 use postgres_es::{PostgresEventRepository, PostgresViewRepository};
 use sqlx::PgPool;
 use std::sync::Arc;
 
-use crate::domain::shop::aggregate::ShopAggregate;
+use crate::domain::{errors::ShopDomainError, shop::aggregate::{ShopAggregate, ShopCommand}};
 use crate::domain::user::{
     account_aggregate::UserAccountAggregate, client_profile_aggregate::ClientProfileAggregate,
 };
@@ -76,16 +76,103 @@ pub fn create_cqrs_framework(
 pub type ShopEventStore = PersistedEventStore<PostgresEventRepository, ShopAggregate>;
 pub type ShopCqrsFramework = CqrsFramework<ShopAggregate, ShopEventStore>;
 
+#[derive(Debug, thiserror::Error)]
+pub enum ShopProjectionRecoveryError {
+    #[error("shop event store could not load the event stream: {0}")]
+    EventStore(#[source] AggregateError<ShopDomainError>),
+    #[error("shop projection could not be replayed or verified: {0}")]
+    Projection(#[from] sqlx::Error),
+}
+
+/// The command framework and replay reader share the same durable event table.
+/// The replay reader is separate because CqrsFramework intentionally hides its
+/// EventStore and Query collections.
+pub struct ShopCqrs {
+    framework: ShopCqrsFramework,
+    replay_store: ShopEventStore,
+    projection: Arc<PgShopProjectionQuery>,
+}
+
+impl ShopCqrs {
+    pub async fn execute(
+        &self,
+        aggregate_id: &str,
+        command: ShopCommand,
+    ) -> Result<(), AggregateError<ShopDomainError>> {
+        self.framework.execute(aggregate_id, command).await
+    }
+
+    pub async fn load_events(
+        &self,
+        aggregate_id: &str,
+    ) -> Result<Vec<EventEnvelope<ShopAggregate>>, AggregateError<ShopDomainError>> {
+        self.replay_store.load_events(aggregate_id).await
+    }
+
+    /// Replays the full event stream in sequence order and verifies that every
+    /// committed event has exactly one audit projection. Safe to call after a
+    /// failed dispatch, after a process restart, or repeatedly.
+    pub async fn replay_projection(
+        &self,
+        aggregate_id: &str,
+    ) -> Result<usize, ShopProjectionRecoveryError> {
+        let events = self
+            .replay_store
+            .load_events(aggregate_id)
+            .await
+            .map_err(ShopProjectionRecoveryError::EventStore)?;
+
+        self.projection
+            .project_events(aggregate_id, &events)
+            .await?;
+
+        let shop_id = uuid::Uuid::parse_str(aggregate_id).map_err(|error| {
+            sqlx::Error::Protocol(format!("invalid Shop aggregate ID for projection replay: {error}"))
+        })?;
+        let expected_event_count = i64::try_from(events.len()).map_err(|error| {
+            sqlx::Error::Protocol(format!("Shop event count exceeds BIGINT: {error}"))
+        })?;
+        let expected_last_sequence = events
+            .last()
+            .map(|event| {
+                i64::try_from(event.sequence).map_err(|error| {
+                    sqlx::Error::Protocol(format!("Shop event sequence exceeds BIGINT: {error}"))
+                })
+            })
+            .transpose()?;
+
+        if !self
+            .projection
+            .is_current(shop_id, expected_event_count, expected_last_sequence)
+            .await?
+        {
+            return Err(ShopProjectionRecoveryError::Projection(
+                sqlx::Error::Protocol(format!(
+                    "Shop projection for {shop_id} is behind its event stream"
+                )),
+            ));
+        }
+
+        Ok(events.len())
+    }
+}
+
 /// Shops use one event stream per shop. The relational tables are projections
 /// used by the operational/read and PostGIS discovery paths.
-pub fn create_shop_cqrs(pool: PgPool) -> Arc<ShopCqrsFramework> {
-    let event_repository = PostgresEventRepository::new(pool.clone());
-    let event_store = PersistedEventStore::new_event_store(event_repository);
-    let projection = PgShopProjectionQuery::new(pool);
-
-    Arc::new(CqrsFramework::new(
-        event_store,
-        vec![Box::new(projection)],
+pub fn create_shop_cqrs(pool: PgPool) -> Arc<ShopCqrs> {
+    let command_store =
+        PersistedEventStore::new_event_store(PostgresEventRepository::new(pool.clone()));
+    let replay_store =
+        PersistedEventStore::new_event_store(PostgresEventRepository::new(pool.clone()));
+    let framework = CqrsFramework::new(
+        command_store,
+        vec![Box::new(PgShopProjectionQuery::new(pool.clone()))],
         (),
-    ))
+    );
+
+    Arc::new(ShopCqrs {
+        framework,
+        replay_store,
+        projection: Arc::new(PgShopProjectionQuery::new(pool)),
+    })
 }
