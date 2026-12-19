@@ -365,12 +365,13 @@ impl Aggregate for ShopAggregate {
                 {
                     return Err(ShopDomainError::MembershipRequestNotPending);
                 }
+                let applicant_user_id = request.user_id;
 
                 if approved {
                     sink.write(
                         ShopEvent::ShopJoinRequestApproved {
                             membership_id,
-                            applicant_user_id: request.user_id,
+                            applicant_user_id,
                             actor_user_id,
                             decided_at: Utc::now(),
                         },
@@ -725,6 +726,216 @@ mod tests {
             store.load_events(&shop_id.to_string()).await.unwrap().len(),
             2
         );
+    }
+
+    #[tokio::test]
+    async fn barber_join_request_is_pending_until_the_owner_approves_it() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let applicant_id = Uuid::new_v4();
+        let membership_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: applicant_id,
+                membership_id,
+            },
+        )
+        .await
+        .unwrap();
+
+        let pending = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        let membership = pending
+            .aggregate
+            .memberships
+            .iter()
+            .find(|membership| membership.membership_id == membership_id)
+            .unwrap();
+        assert_eq!(membership.status, super::ShopMembershipStatus::PendingApproval);
+        assert_eq!(membership.role, super::ShopMembershipRole::Barber);
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideJoinRequest {
+                actor_user_id: owner_id,
+                membership_id,
+                approved: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        let active = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        let membership = active
+            .aggregate
+            .memberships
+            .iter()
+            .find(|membership| membership.membership_id == membership_id)
+            .unwrap();
+        assert_eq!(membership.status, super::ShopMembershipStatus::Active);
+
+        let duplicate = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::RequestToJoin {
+                    applicant_user_id: applicant_id,
+                    membership_id: Uuid::new_v4(),
+                },
+            )
+            .await;
+        assert!(matches!(
+            duplicate,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::MembershipAlreadyActive
+            ))
+        ));
+    }
+
+    #[tokio::test]
+    async fn only_the_applicant_can_withdraw_and_only_the_owner_can_review_a_request() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let applicant_id = Uuid::new_v4();
+        let outsider_id = Uuid::new_v4();
+        let membership_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: applicant_id,
+                membership_id,
+            },
+        )
+        .await
+        .unwrap();
+
+        let unauthorized_review = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideJoinRequest {
+                    actor_user_id: outsider_id,
+                    membership_id,
+                    approved: true,
+                },
+            )
+            .await;
+        assert!(unauthorized_review.is_err());
+
+        let unauthorized_withdrawal = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::WithdrawJoinRequest {
+                    actor_user_id: outsider_id,
+                    membership_id,
+                },
+            )
+            .await;
+        assert!(unauthorized_withdrawal.is_err());
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::WithdrawJoinRequest {
+                actor_user_id: applicant_id,
+                membership_id,
+            },
+        )
+        .await
+        .unwrap();
+
+        let loaded = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        let membership = loaded
+            .aggregate
+            .memberships
+            .iter()
+            .find(|membership| membership.membership_id == membership_id)
+            .unwrap();
+        assert_eq!(membership.status, super::ShopMembershipStatus::Withdrawn);
+
+        // A withdrawn request is retained; rejoining creates a new membership row.
+        let new_membership_id = Uuid::new_v4();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: applicant_id,
+                membership_id: new_membership_id,
+            },
+        )
+        .await
+        .unwrap();
+        let loaded = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        assert_eq!(
+            loaded
+                .aggregate
+                .memberships
+                .iter()
+                .filter(|membership| membership.user_id == applicant_id)
+                .count(),
+            2
+        );
+    }
+
+    #[tokio::test]
+    async fn owner_can_reject_a_join_request_and_the_terminal_request_cannot_be_reused() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let applicant_id = Uuid::new_v4();
+        let membership_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: applicant_id,
+                membership_id,
+            },
+        )
+        .await
+        .unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideJoinRequest {
+                actor_user_id: owner_id,
+                membership_id,
+                approved: false,
+            },
+        )
+        .await
+        .unwrap();
+
+        let repeated_review = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideJoinRequest {
+                    actor_user_id: owner_id,
+                    membership_id,
+                    approved: true,
+                },
+            )
+            .await;
+        assert!(matches!(
+            repeated_review,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::MembershipRequestNotPending
+            ))
+        ));
+
+        let loaded = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        let membership = loaded
+            .aggregate
+            .memberships
+            .iter()
+            .find(|membership| membership.membership_id == membership_id)
+            .unwrap();
+        assert_eq!(membership.status, super::ShopMembershipStatus::Rejected);
     }
 
     #[tokio::test]
