@@ -4,7 +4,7 @@
 **Main HEAD after integration:** `36293f3816f6978f50876e3d90fe53a7d0905443`  
 **Merged implementation PRs:** #17–#23  
 **Merged documentation PR:** #24  
-**Current implementation branch:** `feat/b2-shop-domain-foundation`  
+**Current implementation branch:** `feat/b2-shop-domain-foundation` (latest checked HEAD `da22b40571365986b354dd41a97b3b7c13090ce6`)  
 **Current milestone:** **B2 — Shops, memberships, branches, mobile coverage**  
 **B2 work in progress:** [PR #25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft; not merged  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
@@ -23,7 +23,7 @@ The latest PR #23 Android fixes still need the user's focused device retest:
 - [Refresh the client projection on workspace return](https://github.com/ELHouGC/barberaus/commit/eb0293b7becb808003062af4a1fe6736b387f9fb)
 - [Refresh the client projection after onboarding](https://github.com/ELHouGC/barberaus/commit/cab63b70ed7733a2c52d97852147675ee5586d5b)
 
-Before B2, the user reported 100 Rust tests passing. On the B2.1 branch, the user later reported 107 tests passing before the latest legacy cleanup; that latest cleanup still needs a rerun. These backend tests do not verify the later PR #23 Android UI fixes, which still need focused device retesting.
+Before B2, the user reported 100 Rust tests passing. On B2.1, the user reported 106 regular tests passing after cleanup/formatting at `efc09cf`. The separate PostgreSQL/PostGIS shop projection E2E test then passed at `da22b40` (1 passed, 0 failed). These backend tests do not verify the later PR #23 Android UI fixes, which still need focused device retesting.
 
 ## Current implementation
 
@@ -36,7 +36,7 @@ Before B2, the user reported 100 Rust tests passing. On the B2.1 branch, the use
 | Barber discovery and follows | Implemented on main | Normalized `barber_profiles` and client follow projection; existing direct location search still needs the B2 branch/mobile paths. |
 | Capability/workspace separation | Merged in PR #22 | Canonical barber ownership, typed workspace context and protected switching. |
 | Initial barber onboarding | Merged in PR #23 | Owned barber profile creation, specialties and minimal Barber workspace. Latest focused Android fixes still need retest. |
-| B2 shop foundation | In progress on `feat/b2-shop-domain-foundation` | Initial migration, Shop aggregate/events, relational projections, application service, authenticated shop/branch endpoints and focused tests are pushed. User-reported `cargo test` passed 107/107 before the latest small cleanup; rerun is pending. Clean-database migrations and projection integration remain unverified. |
+| B2 shop foundation | In progress on `feat/b2-shop-domain-foundation` | Initial migration, Shop aggregate/events, relational projections, application service, authenticated shop/branch endpoints and focused tests are pushed. User-reported regular test suite: 106/106 after cleanup/formatting. Dedicated PostgreSQL/PostGIS projection E2E test: 1/1 passed; full migration sequence, lifecycle projection and transaction rollback failure injection verified on the test database. |
 | B2 membership lifecycle | Not implemented | Join requests, shop invitations, manager permissions, transfer, departure and termination remain future B2 work. |
 | B2 barber-to-branch assignments | Not implemented | Approval/rejection, eligible barber rules and discovery visibility remain future B2 work. |
 | B2 mobile coverage | Not implemented | Worldwide Nominatim/OSM administrative-object and boundary contract remains to be inspected/extended. |
@@ -75,8 +75,9 @@ The current custom CQRS query projection logs persistent database projection fai
 
 ## Verification and working rules
 
-- User ran `cargo test` on the B2 branch: **107 passed, 0 failed**, prior to the latest removal of legacy barber-capability state and unused-code cleanup. Re-run after pulling the newest commit.
-- No B2 migration has been applied to a fresh disposable database yet; PostGIS projection integration remains unverified.
+- User-reported regular suite: **106 passed, 0 failed** after cleanup/formatting at `efc09cf`.
+- User-reported PostgreSQL/PostGIS projection E2E: **1 passed, 0 failed** at `da22b40`. The test applied the migration sequence to its dedicated test database and verified shop lifecycle projection, PostGIS geometry, audit ordering and rollback after an injected projection failure.
+- Durable replay/recovery after a projection failure is not implemented; the E2E intentionally demonstrated that the event remains committed while the relational projection is empty.
 - Do not add GitHub Actions workflows; local verification is preferred.
 - Report implementation and verification separately.
 - No PR is merged without Ahmed's explicit approval.
