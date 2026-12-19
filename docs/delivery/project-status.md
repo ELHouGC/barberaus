@@ -4,11 +4,11 @@
 **Main HEAD after integration:** `36293f3816f6978f50876e3d90fe53a7d0905443`  
 **Merged implementation PRs:** #17–#23  
 **Merged documentation PR:** #24  
-**Current implementation branch:** `feat/b2-shop-domain-foundation` (latest user-verified HEAD `8fbae02fa3fe3efbfd90df92ea437d2e7fa68553`)  
-**Current milestone:** **B2 — Shops, memberships, branches, mobile coverage**  
-**B2 work in progress:** [PR #25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft; not merged  
+**Current implementation branch:** `feat/b2-shop-domain-foundation`  
+**B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
+**Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
-**Deferred:** payments, cancellations, reviews, business analytics, Backoffice support workflows, community sharing
+**Deferred:** payments, cancellations, reviews, analytics, Backoffice support workflows and community sharing
 
 ## Recent integration
 
@@ -16,14 +16,12 @@
 |---|---|---|
 | [#22](https://github.com/ELHouGC/barberaus/pull/22) | Merged — `3fb423b` | Canonical barber ownership and workspace context/switching |
 | [#23](https://github.com/ELHouGC/barberaus/pull/23) | Merged — `c9c9fd8` | Owned barber-profile creation, specialties and initial Barber workspace |
-| [#24](https://github.com/ELHouGC/barberaus/pull/24) | Merged — `36293f3` | Product roadmap, worldwide location scope, account deletion rules and MapLibre/Stadia architecture documentation |
+| [#24](https://github.com/ELHouGC/barberaus/pull/24) | Merged — `36293f3` | Product roadmap, worldwide location scope, account-deletion rules and MapLibre/Stadia architecture |
 
-The latest PR #23 Android fixes still need the user's focused device retest:
-- [Use current barber capability in the client home card](https://github.com/ELHouGC/barberaus/commit/6762a97c4ed83ecf42f4ace3e23d062b72ef42d8)
-- [Refresh the client projection on workspace return](https://github.com/ELHouGC/barberaus/commit/eb0293b7becb808003062af4a1fe6736b387f9fb)
-- [Refresh the client projection after onboarding](https://github.com/ELHouGC/barberaus/commit/cab63b70ed7733a2c52d97852147675ee5586d5b)
-
-Before B2, the user reported 100 Rust tests passing. Latest B2.1 verification at `8fbae02`: regular `cargo test` **107 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS recovery E2E **1 passed, 0 failed**. These backend tests do not verify the later PR #23 Android UI fixes, which still need focused device retesting.
+The latest PR #23 Android feed fixes still need focused device retesting. These are separate from the B2 server work:
+- `6762a97` — use current barber capability in the client home card.
+- `eb0293b` — refresh client projection on workspace return.
+- `cab63b7` — refresh client projection after onboarding.
 
 ## Current implementation
 
@@ -31,52 +29,55 @@ Before B2, the user reported 100 Rust tests passing. Latest B2.1 verification at
 |---|---|---|
 | Authentication and recovery | Implemented on main | Signup, verification, sessions and profile recovery. Some worker restart/lease-recovery checks remain deferred. |
 | Client avatar lifecycle | Implemented on main | Cloudinary upload, replacement, crop metadata and cleanup workflow. User confirmed Android gallery save/re-crop flow. |
-| Style preferences | Implemented on main | Database-backed haircut inspiration catalogue; semantic preference tags are persisted. Asset licensing review remains. |
-| Location resolution | Implemented on main | Self-hosted Nominatim reverse lookup and text search; Android location-permission path integrated. iOS device verification remains. |
-| Barber discovery and follows | Implemented on main | Normalized `barber_profiles` and client follow projection; existing direct location search still needs the B2 branch/mobile paths. |
+| Style preferences | Implemented on main | Database-backed haircut inspiration catalogue; semantic preference tags persist. Asset licensing review remains. |
+| Location resolution | Implemented on main | Self-hosted Nominatim reverse lookup and text search; Android permission path integrated. iOS device verification remains. |
+| Barber discovery and follows | Implemented on main | Normalized barber profiles and client follow projection. Discovery still needs shop-branch and mobile-coverage paths. |
 | Capability/workspace separation | Merged in PR #22 | Canonical barber ownership, typed workspace context and protected switching. |
-| Initial barber onboarding | Merged in PR #23 | Owned barber profile creation, specialties and minimal Barber workspace. Latest focused Android fixes still need retest. |
-| B2 shop foundation | In progress on `feat/b2-shop-domain-foundation` | Initial migration, Shop aggregate/events, relational projections, application service, authenticated shop/branch endpoints and focused tests are pushed. Added retry-on-access projection replay/head verification, stable owner-scoped UUID idempotency for shop creation, and pre/post projection confirmation for branch mutations. User verified 107 regular tests (1 ignored) and the expanded PostgreSQL/PostGIS recovery E2E test (1/1 passed). |
-| B2 membership lifecycle | Not implemented | Join requests, shop invitations, manager permissions, transfer, departure and termination remain future B2 work. |
-| B2 barber-to-branch assignments | Not implemented | Approval/rejection, eligible barber rules and discovery visibility remain future B2 work. |
+| Initial barber onboarding | Merged in PR #23 | Owned barber-profile creation, specialties and minimal Barber workspace. Latest focused Android fixes still need retest. |
+| B2.1 shop foundation | Implemented on PR #25 branch | Shop aggregate/events, normalized PostGIS projection, application service and authenticated shop/branch routes. Projection replay, shop-create idempotency and branch projection checks were user-verified at code HEAD `8fbae02`: regular Cargo tests 107 passed / 0 failed / 1 ignored; dedicated PostgreSQL/PostGIS E2E 1 passed / 0 failed. |
+| B2.2 membership data model | Added to PR #25 branch; local migration verification pending | Migration `20261219100000_b2_membership_lifecycle.sql` adds cancellation status, manager-grant history and ownership-transfer proposals. ADR-0003 records the model. Aggregate commands/events, projections, authorization, endpoints and E2E assertions are not implemented yet. |
+| B2 barber-to-branch assignments | Not implemented | Explicit requests, approval/rejection, retained assignment history and eligibility-driven discovery remain future B2 work. |
 | B2 mobile coverage | Not implemented | Worldwide Nominatim/OSM administrative-object and boundary contract remains to be inspected/extended. |
 | B2 map UI | Not implemented | MapLibre GL JS and Stadia vector tiles are documented; no frontend map dependency or tile credentials have been added. |
 | Service catalogue | Not implemented; B3 | Specialties are not bookable services. |
-| Availability and schedules | Not implemented; B4 | No schedule/exception/slot model. `barber_profiles.available` is not an availability engine. |
+| Availability and schedules | Not implemented; B4 | No schedule/exception/slot model. |
 | Booking workflow | Not implemented; B5 | No reservation lifecycle or booking UX. |
 | Community sharing | Deferred | Product direction documented; no feed/publishing/sharing implementation. |
 
-## B2 foundation currently on the feature branch
+## B2.1 architecture and recovery
 
-- `shops`, `shop_memberships`, `shop_branches` and `shop_audit_events) migration, designed for a clean empty-development-database migration run.
-- `ShopAggregate` and versioned domain events for shop creation, branch addition, reversible deactivation and reactivation.
-- Shop event projection into normalized relational tables and the existing PostGIS `locations` table.
-- Shop read repository and application service. Initial shop creation is limited to accounts that own a barber profile.
-- Authenticated endpoints:
-  - `GET /api/v1/me/shops`
-  - `POST /api/v1/me/shops`
-  - `POST /api/v1/me/shops/{shop_id}/branches`
-  - `POST /api/v1/me/shops/{shop_id}/branches/{branch_id}/deactivate`
-  - `POST /api/v1/me/shops/{shop_id}/branches/{branch_id}/reactivate`
-- Current branch-management commands are owner-only. Manager permissions and the full membership/assignment workflows are not yet implemented.
-- Tests cover private draft creation, explicit pin confirmation, WGS84 validation, owner authorization, case-insensitive branch-name uniqueness, reversible deactivation and existing route validation. User reported 107 tests passing before the latest cleanup; rerun after pulling the newest commit.
+- Shop identity is separate from barber profile identity and account views.
+- `shops`, `shop_memberships`, `shop_branches` and `shop_audit_events` are normalized relational projections.
+- Branches reuse canonical PostGIS `locations`.
+- Shops use a custom `cqrs_es::Query<ShopAggregate>` because one event updates multiple relational tables and PostGIS in one transaction. `GenericQuery` remains for simple JSONB `AccountView` projections.
+- CQRS query dispatch does not return projection errors directly to command callers. Application-level event/projection head checks and ordered replay repair incomplete projections on access. This is retry-on-access recovery, not a background worker or durable retry queue.
+- Shop creation requires an owner-scoped UUID `Idempotency-Key`; same-intent retries resolve to stable IDs and different payloads conflict.
+- PR #25 remains draft and unmerged pending product-owner review.
 
-### Known implementation limitation
+## B2.2 membership model
 
-The CQRS query dispatch contract still does not return projection errors directly to command callers. The application now detects lag by comparing the `events` stream head with `shop_audit_events`, and replays the event stream when needed before returning success. This is retry-on-access recovery, not a continuously running worker or durable retry queue; an event remains committed if a projection error occurs and the retry also fails. The expanded E2E scenario exercises all shop lifecycle commands through `ShopApp` and verifies retry-based recovery/idempotency; it is still pending local execution.
+See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
+
+- `shop_memberships` records join request, invitation, active membership and retained terminal history. Rejoining uses a new membership ID.
+- `shop_manager_grants` models manager authority as a separate permission lifecycle linked to an existing barber membership.
+- `shop_ownership_transfers` records a two-party proposal to an existing active member.
+- Authentication identifies the caller; application authorization must load current persisted shop membership and manager authority for every operation.
+- Manager-grant revocation preserves the underlying membership and branch assignments. Membership termination/leave must end manager authority in the same transaction.
+- Assignment approval/discoverability, mobile coverage and map UI are separate later B2 slices.
 
 ## Geographic and map architecture
 
-- Barberaus is designed for worldwide availability. The current Algeria-only Nominatim development extract is a local storage/compute constraint, not a product limitation; re-import a suitable extract when required.
-- Nominatim/OSM is the existing geocoding and administrative-object source. Keep the mobile-area model country-neutral and persist canonical coverage geometry in application PostGIS where required.
+- Barberaus is designed for worldwide availability. The Algeria-only Nominatim development extract is a local storage/compute constraint, not a product limitation.
+- Nominatim/OSM is the current geocoding source. The mobile-area model remains country-neutral and should use canonical application PostGIS geometry where required.
 - Map renderer: MapLibre GL JS in the Vue/Tauri WebView. Initial hosted vector-tile provider target: Stadia Maps, replaceable by configuration.
-- Stadia native source zoom, provisional camera overzoom, client-local cache, no server tile proxy/cache, no prefetch/offline packs, attribution, credentials and credit alerts are recorded in ADR-0001.
-- Actual Android/iOS WebView WebGL2 verification and a production-safe credential strategy remain outstanding.
+- Stadia source zoom, provisional camera overzoom, client-local cache, no server tile proxy/cache, no prefetch/offline packs, attribution, credentials and credit alerts are recorded in ADR-0001.
+- Android/iOS WebView WebGL2 verification and a production-safe credential strategy remain outstanding.
 
 ## Verification and working rules
 
 - Latest user-reported regular suite at `8fbae02`: **107 passed, 0 failed, 1 ignored**.
 - Latest user-reported PostgreSQL/PostGIS recovery E2E at `8fbae02`: **1 passed, 0 failed**.
+- Those results precede the new B2.2 migration and do not verify it. Re-run the full migration sequence and tests after pulling the latest branch.
 - Do not add GitHub Actions workflows; local verification is preferred.
 - Report implementation and verification separately.
-- No PR is merged without Ahmed's explicit approval.
+- No PR is merged without explicit product-owner approval.
