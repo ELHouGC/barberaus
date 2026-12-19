@@ -122,10 +122,6 @@ impl ShopCqrs {
             .await
             .map_err(ShopProjectionRecoveryError::EventStore)?;
 
-        self.projection
-            .project_events(aggregate_id, &events)
-            .await?;
-
         let shop_id = uuid::Uuid::parse_str(aggregate_id).map_err(|error| {
             sqlx::Error::Protocol(format!("invalid Shop aggregate ID for projection replay: {error}"))
         })?;
@@ -140,6 +136,20 @@ impl ShopCqrs {
                 })
             })
             .transpose()?;
+
+        // The common path only checks the projection head. Full replay is
+        // reserved for a lagging/incomplete projection.
+        if self
+            .projection
+            .is_current(shop_id, expected_event_count, expected_last_sequence)
+            .await?
+        {
+            return Ok(events.len());
+        }
+
+        self.projection
+            .project_events(aggregate_id, &events)
+            .await?;
 
         if !self
             .projection
