@@ -1,12 +1,8 @@
 use std::{io, sync::Arc};
 
-use crate::{
-    application::{
-        error::{AppError, Resource},
-        ports::location_resolver::{
-            LocationResolver, LocationSuggestion, ResolvedLocation,
-        },
-    },
+use crate::application::{
+    error::{AppError, Resource},
+    ports::location_resolver::{LocationResolver, LocationSuggestion, ResolvedLocation},
 };
 
 pub struct LocationResolutionService {
@@ -59,9 +55,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::application::ports::location_resolver::{
-        LocationResolver, LocationResolverError,
-    };
+    use crate::application::ports::location_resolver::{LocationResolver, LocationResolverError};
 
     struct NoMatchResolver;
 

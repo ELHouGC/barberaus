@@ -11,7 +11,10 @@ use crate::{
 /// client submits selected photo IDs to the protected profile-preferences route.
 pub fn create_router(catalog: Arc<StylePhotoCatalogService>) -> Router {
     Router::new()
-        .route("/api/v1/style-photos/collections", get(get_style_collections))
+        .route(
+            "/api/v1/style-photos/collections",
+            get(get_style_collections),
+        )
         .route("/api/v1/style-photos", get(get_style_photos))
         .with_state(catalog)
 }
@@ -82,7 +85,9 @@ mod tests {
     }
 
     fn app() -> axum::Router {
-        create_router(Arc::new(StylePhotoCatalogService::new(Arc::new(FakeCatalog))))
+        create_router(Arc::new(StylePhotoCatalogService::new(Arc::new(
+            FakeCatalog,
+        ))))
     }
 
     async fn response_json(response: axum::response::Response) -> Value {
@@ -124,7 +129,10 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let json = response_json(response).await;
         assert_eq!(json["data"][0]["photo_id"], "gents-fade");
-        assert_eq!(json["data"][0]["image_url"], "https://example.test/fade.jpg");
+        assert_eq!(
+            json["data"][0]["image_url"],
+            "https://example.test/fade.jpg"
+        );
         assert_eq!(json["data"][0]["alt_text"]["fr"], "Coupe dégradée");
         assert_eq!(json["data"][0]["tag_keys"][0], "fade");
     }

@@ -16,10 +16,7 @@ use crate::{
 
 pub fn create_router(app_state: AppState) -> Router {
     Router::new()
-        .route(
-            "/api/v1/me/shops",
-            get(list_my_shops).post(create_my_shop),
-        )
+        .route("/api/v1/me/shops", get(list_my_shops).post(create_my_shop))
         .route(
             "/api/v1/me/shops/{shop_id}/branches",
             post(create_shop_branch),

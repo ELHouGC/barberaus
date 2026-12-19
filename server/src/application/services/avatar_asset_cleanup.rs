@@ -6,9 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     application::{
-        ports::avatar_asset_cleanup_outbox::{
-            AvatarAssetCleanupJob, AvatarAssetCleanupOutbox,
-        },
+        ports::avatar_asset_cleanup_outbox::{AvatarAssetCleanupJob, AvatarAssetCleanupOutbox},
         services::cloudinary_service::CloudinaryService,
     },
     transport::dto::avatar_url::{AvatarPolicy, AvatarUrl},
@@ -124,12 +122,7 @@ impl AvatarAssetCleanupService {
                 let available_at = Utc::now() + ChronoDuration::seconds(delay);
                 let rescheduled = self
                     .outbox
-                    .schedule_retry(
-                        job.id,
-                        lease_token,
-                        available_at,
-                        &error,
-                    )
+                    .schedule_retry(job.id, lease_token, available_at, &error)
                     .await
                     .map_err(|repo_error| repo_error.to_string())?;
 
@@ -217,9 +210,9 @@ impl AvatarAssetCleanupService {
             owner: job.user_id,
         };
         if let Err(error) = AvatarUrl::parse(&asset_url, &policy) {
-            tx.commit()
-                .await
-                .map_err(|commit_error| format!("could not finish invalid avatar cleanup check: {commit_error}"))?;
+            tx.commit().await.map_err(|commit_error| {
+                format!("could not finish invalid avatar cleanup check: {commit_error}")
+            })?;
             return Ok(CleanupOutcome::SkippedInvalidAsset(format!(
                 "stored avatar URL failed owner/cloud validation: {error}"
             )));
@@ -247,7 +240,7 @@ fn retry_delay_seconds(attempt_count: i32) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{retry_delay_seconds, CleanupOutcome};
+    use super::{CleanupOutcome, retry_delay_seconds};
 
     #[test]
     fn avatar_cleanup_retry_backoff_grows_and_is_capped() {

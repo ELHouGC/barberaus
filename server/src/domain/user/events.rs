@@ -90,7 +90,6 @@ fn default_registered_at() -> DateTime<Utc> {
     DateTime::from_timestamp(0, 0).unwrap_or_else(Utc::now)
 }
 
-
 #[cfg(test)]
 mod avatar_event_tests {
     use chrono::Utc;
@@ -103,7 +102,8 @@ mod avatar_event_tests {
         let asset_id = Uuid::new_v4();
         let event = ClientProfileEvent::AvatarUpdated {
             asset_id,
-            avatar_url: "https://res.cloudinary.com/demo/image/upload/avatars/user/new.jpg".to_string(),
+            avatar_url: "https://res.cloudinary.com/demo/image/upload/avatars/user/new.jpg"
+                .to_string(),
             crop_coordinates: crate::domain::user::value_objects::CropCoordinates {
                 x: 0,
                 y: 0,
@@ -113,11 +113,12 @@ mod avatar_event_tests {
         };
 
         let payload = serde_json::to_value(event).unwrap();
-        assert_eq!(
-            payload["AvatarUpdated"]["asset_id"],
-            asset_id.to_string()
+        assert_eq!(payload["AvatarUpdated"]["asset_id"], asset_id.to_string());
+        assert!(
+            payload["AvatarUpdated"]
+                .get("previous_avatar_url")
+                .is_none()
         );
-        assert!(payload["AvatarUpdated"].get("previous_avatar_url").is_none());
     }
 
     #[test]
@@ -129,9 +130,6 @@ mod avatar_event_tests {
         };
 
         let payload = serde_json::to_value(event).unwrap();
-        assert_eq!(
-            payload["AvatarRemoved"]["asset_id"],
-            asset_id.to_string()
-        );
+        assert_eq!(payload["AvatarRemoved"]["asset_id"], asset_id.to_string());
     }
 }

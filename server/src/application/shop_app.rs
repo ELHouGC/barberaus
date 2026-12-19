@@ -177,10 +177,10 @@ impl ShopApp {
         Ok(())
     }
 
-    pub async fn list_for_user(
-        &self,
-        user_id: Uuid,
-    ) -> Result<Vec<ShopSummaryRecord>, AppError> {
-        self.repository.list_for_user(user_id).await.map_err(Into::into)
+    pub async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<ShopSummaryRecord>, AppError> {
+        self.repository
+            .list_for_user(user_id)
+            .await
+            .map_err(Into::into)
     }
 }

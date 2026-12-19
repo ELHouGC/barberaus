@@ -1,5 +1,7 @@
 // application/error.rs
-use crate::domain::errors::{BarberDomainError, ClientDomainError, ShopDomainError, UserDomainError};
+use crate::domain::errors::{
+    BarberDomainError, ClientDomainError, ShopDomainError, UserDomainError,
+};
 use uuid::Uuid;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;

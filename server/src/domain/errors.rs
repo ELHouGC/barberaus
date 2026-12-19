@@ -83,7 +83,6 @@ pub enum BarberDomainError {
     InvalidAvatarUrl,
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq, Error, Serialize, Deserialize)]
 pub enum ShopDomainError {
     #[error("Shop already exists")]

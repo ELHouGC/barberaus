@@ -5,9 +5,7 @@ use uuid::Uuid;
 
 use crate::application::{
     error::{AppError, Violation},
-    ports::barber_profile_repository::{
-        BarberSpecialtyRecord, OwnedBarberProfileRecord,
-    },
+    ports::barber_profile_repository::{BarberSpecialtyRecord, OwnedBarberProfileRecord},
 };
 
 #[derive(Debug, Deserialize)]
