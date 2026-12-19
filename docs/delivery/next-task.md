@@ -30,20 +30,22 @@ Projection recovery is retry-on-access, not a background worker or durable retry
 
 ### B2.2 — Membership lifecycle and shop authorization
 
-**The first data-model slice has been added to the branch but has not yet been run locally.**
+**The first data-model slice has been added to the branch but has not yet been verified locally.**
 
 - Migration: `server/migrations/20261219100000_b2_membership_lifecycle.sql`.
 - ADR: [ADR-0003 — Shop membership, manager authority and ownership transfer](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 - Existing `shop_memberships` now admits an explicit `cancelled` terminal state and constrains pending states to their matching join origin.
 - `shop_manager_grants` represents manager invitation/acceptance/revocation separately from barber membership and branch assignment.
 - `shop_ownership_transfers` stores a two-party transfer proposal against two existing membership records.
-- The migration adds lifecycle timestamp checks, foreign keys and partial unique indexes for pending/current manager grants and unresolved ownership proposals.
+- `server/build.rs` now watches the migrations directory and existing SQL files. SQLx `migrate!()` embeds migrations at compile time; without a Cargo build-script watcher, adding a migration may not cause the embedded migrator to be rebuilt.
+
+The user first ran the PostgreSQL E2E after adding the migration and received `VersionMissing(20261219100000)`. That error means the database migration history contains a version absent from the currently compiled embedded migrator; it is not evidence of a failure inside the new SQL statements. The build-script watcher was added to force the package to rebuild its embedded migration list when migrations are added or edited. After pulling the watcher commit, rebuild the server test binary and rerun the E2E. Do not delete the migration history row or reset the database to work around this error.
 
 **Not implemented yet:** aggregate commands/events, transactional projection handlers, application authorization, repository queries, HTTP endpoints, notifications and integration tests for these B2.2 flows. Do not claim the migration is verified until it is applied against the dedicated PostgreSQL/PostGIS test database.
 
 ## Immediate next task
 
-Implement B2.2 incrementally, starting with the domain model and server-side authorization:
+First verify the migration rebuild fix and B2.2 schema. Then implement B2.2 incrementally, starting with the domain model and server-side authorization:
 
 1. Add membership lifecycle state to the existing per-shop aggregate: barber request, owner/manager decision, shop invitation, invitee acceptance/decline, withdrawal, termination and voluntary leave.
 2. Add current-state shop authorization. Authentication supplies the account identity only; every shop command must load persisted membership and manager authority. Do not trust the active-workspace JWT claim or client-supplied role.
