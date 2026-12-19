@@ -311,7 +311,7 @@ impl Aggregate for ShopAggregate {
                 applicant_user_id,
                 membership_id,
             } => {
-                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                let _shop_id = self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
                 self.ensure_open_for_management()?;
 
                 if self.memberships.iter().any(|membership| {
@@ -332,7 +332,11 @@ impl Aggregate for ShopAggregate {
                     return Err(ShopDomainError::MembershipAlreadyPending);
                 }
 
-                if self.memberships.iter().any(|membership| membership.membership_id == membership_id) {
+                if self
+                    .memberships
+                    .iter()
+                    .any(|membership| membership.membership_id == membership_id)
+                {
                     return Err(ShopDomainError::MembershipAlreadyExists);
                 }
 
@@ -382,7 +386,7 @@ impl Aggregate for ShopAggregate {
                     sink.write(
                         ShopEvent::ShopJoinRequestRejected {
                             membership_id,
-                            applicant_user_id: request.user_id,
+                            applicant_user_id,
                             actor_user_id,
                             decided_at: Utc::now(),
                         },
