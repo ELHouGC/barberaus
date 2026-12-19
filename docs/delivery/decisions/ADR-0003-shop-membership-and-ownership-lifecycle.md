@@ -77,18 +77,30 @@ The schema provides foreign keys, state/timestamp checks and unique pending/curr
 
 ## Implementation status (2026-12-19)
 
-The schema migration was applied successfully by the dedicated PostgreSQL/PostGIS E2E after the SQLx embedded-migration rebuild watcher was added.
+The schema migration `server/migrations/20261219100000_b2_membership_lifecycle.sql` and the first membership workflow are implemented and locally verified on branch HEAD `24ed7cd357d4b0e4f50010176ce145d9775e75ac`.
 
-The first workflow slice is implemented on the feature branch:
-- Barber-owned-profile check before submitting a join request.
-- Retained barber_request membership row in pending_approval.
-- Owner-only approval/rejection, with terminal outcomes retained as active / rejected.
-- Applicant-only withdrawal, retained as withdrawn.
-- Owner-filtered pending-request listing.
-- Aggregate events and transactionally updated membership/audit projections.
-- Domain and PostgreSQL E2E assertions added for the lifecycle and access boundaries.
+Implemented workflow:
+- The applicant must own a barber profile before submitting a request.
+- A barber request creates a retained `shop_memberships` row in `pending_approval`.
+- The shop owner can approve or reject the request. Approval activates the membership; rejection retains a terminal `rejected` record.
+- The applicant can withdraw their own pending request; the terminal `withdrawn` record is retained.
+- The owner can list pending requests; the query filters by the current owner identity.
+- Domain events and transactional projections update `shop_memberships` and `shop_audit_events`.
+- Duplicate pending/active requests are rejected, and a later rejoin uses a new membership ID.
 
-The new workflow code has not yet been user-verified locally. Until manager-grant commands and authorization reads are implemented, this first slice deliberately permits only the owner to review join requests. Shop invitation/acceptance, manager lifecycle, membership termination/leave and ownership transfer remain unimplemented.
+Authenticated routes implemented:
+- `POST /api/v1/shops/{shop_id}/join-requests`
+- `GET /api/v1/me/shops/{shop_id}/join-requests`
+- `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/approve`
+- `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/reject`
+- `POST /api/v1/shops/{shop_id}/join-requests/{membership_id}/withdraw`
+
+**Local verification at the stated branch HEAD (2026-12-19):**
+- `cargo test`: **111 passed, 0 failed, 1 ignored**.
+- Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**. The E2E applied the complete migration sequence and checked the join-request lifecycle and owner visibility.
+- The test build emitted non-failing dead-code warnings for currently unused `AppError::BarberProfile`, `AccessError::{TenantContextRequired, MembershipNotFound}` and `Resource::BarberProfile`.
+
+Review authorization is deliberately owner-only until manager-grant lifecycle and persisted manager authorization are implemented. Shop invitations/acceptance, manager invitation/acceptance/revocation, membership termination/voluntary leave and ownership transfer remain unimplemented. The product owner has paused further implementation; no next slice is authorized until explicitly resumed.
 
 ## Alternatives considered
 
