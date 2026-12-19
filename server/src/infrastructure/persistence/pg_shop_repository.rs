@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::application::ports::{
     repo_error::RepoError,
-    shop_repository::{ShopRepository, ShopSummaryRecord},
+    shop_repository::{PendingShopJoinRequestRecord, ShopRepository, ShopSummaryRecord},
 };
 
 pub struct PgShopRepository {
@@ -53,6 +53,38 @@ impl ShopRepository for PgShopRepository {
         .map_err(db_err("shop.list_for_user"))
         .map(|rows| rows.into_iter().map(Into::into).collect())
     }
+
+    async fn list_pending_join_requests(
+        &self,
+        shop_id: Uuid,
+        owner_user_id: Uuid,
+    ) -> Result<Vec<PendingShopJoinRequestRecord>, RepoError> {
+        sqlx::query_as::<_, PendingJoinRequestRow>(
+            r#"
+            SELECT
+                membership.membership_id,
+                barber.barber_id,
+                barber.display_name,
+                membership.created_at AS submitted_at
+            FROM shops AS shop
+            INNER JOIN shop_memberships AS membership
+                ON membership.shop_id = shop.shop_id
+               AND membership.membership_status = 'pending_approval'
+               AND membership.membership_origin = 'barber_request'
+            INNER JOIN barber_profiles AS barber
+                ON barber.user_id = membership.user_id
+            WHERE shop.shop_id = $1
+              AND shop.owner_user_id = $2
+            ORDER BY membership.created_at, membership.membership_id
+            "#,
+        )
+        .bind(shop_id)
+        .bind(owner_user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("shop.list_pending_join_requests"))
+        .map(|rows| rows.into_iter().map(Into::into).collect())
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -76,6 +108,25 @@ impl From<ShopSummaryRow> for ShopSummaryRecord {
             membership_role: row.membership_role,
             branch_count: row.branch_count,
             created_at: row.created_at,
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct PendingJoinRequestRow {
+    membership_id: Uuid,
+    barber_id: Uuid,
+    display_name: String,
+    submitted_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<PendingJoinRequestRow> for PendingShopJoinRequestRecord {
+    fn from(row: PendingJoinRequestRow) -> Self {
+        Self {
+            membership_id: row.membership_id,
+            barber_id: row.barber_id,
+            display_name: row.display_name,
+            submitted_at: row.submitted_at,
         }
     }
 }
