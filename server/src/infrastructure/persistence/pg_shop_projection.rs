@@ -31,6 +31,23 @@ impl PgShopProjectionQuery {
         Ok(())
     }
 
+    /// Returns the current event-store head for this Shop aggregate.
+    pub async fn event_stream_position(
+        &self,
+        aggregate_id: &str,
+    ) -> Result<(i64, Option<i64>), sqlx::Error> {
+        sqlx::query_as(
+            r#"
+            SELECT COUNT(*)::BIGINT, MAX(sequence)
+            FROM events
+            WHERE aggregate_type = 'Shop' AND aggregate_id = $1
+            "#,
+        )
+        .bind(aggregate_id)
+        .fetch_one(&self.pool)
+        .await
+    }
+
     /// Confirms that every event in the event stream has an audit projection.
     pub async fn is_current(
         &self,
