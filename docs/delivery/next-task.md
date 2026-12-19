@@ -2,12 +2,12 @@
 
 **Snapshot date:** 2026-12-19  
 **Repository:** `ELHouGC/barberaus`  
-**Latest implementation HEAD:** `8fbae02fa3fe3efbfd90df92ea437d2e7fa68553`  
+**Latest user-verified implementation HEAD:** `8fbae02fa3fe3efbfd90df92ea437d2e7fa68553`  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current B2 slice:** shop and initial branch persistence/domain foundation  
-**Implementation status:** B2.1 projection recovery, shop-create idempotency and branch projection checks are implemented on the feature branch. The user-reported 106-test suite and earlier 1-test projection E2E pass predate these latest changes; updated local verification is pending.
+**Implementation status:** B2.1 projection replay/recovery, shop-create idempotency and branch projection checks are implemented and locally verified by the user: 107 regular tests passed (1 ignored) and the expanded PostgreSQL/PostGIS E2E test passed.
 
 ## Merged prerequisites
 
@@ -37,34 +37,21 @@ The latest Android client-feed fixes on PR #23 still need focused device retesti
 - `GenericQuery` remains appropriate for `AccountView` JSONB projections. Shops use a custom `Query<ShopAggregate>` because one event updates multiple normalized relational rows and PostGIS location in one transaction; there is no measured performance benefit to replacing it with `GenericQuery`.
 - Authenticated routes currently expose shop listing/creation and branch add/deactivate/reactivate.
 - Current branch commands are owner-only. Manager authorization and other membership roles/flows are not implemented yet.
-- Domain and HTTP tests cover draft creation, explicit location confirmation, coordinate validation, owner authorization, branch-name uniqueness, reversible deactivation, and existing unauthenticated route behavior. Historical baseline before the recovery changes: the user reported `cargo test` **106 passed, 0 failed** after formatting at `efc09cf`, and the original PostgreSQL/PostGIS projection E2E test **1 passed, 0 failed** at `da22b40`. These results do not verify the newer replay/idempotency code or the expanded E2E scenario.
+- Domain and HTTP tests cover draft creation, explicit location confirmation, coordinate validation, owner authorization, branch-name uniqueness, reversible deactivation, and existing unauthenticated route behavior. Latest user verification at `8fbae02`: regular `cargo test` **107 passed, 0 failed, 1 ignored**; the ignored PostgreSQL/PostGIS projection E2E test **1 passed, 0 failed**. The three remaining compiler warnings are unused enum variants (`BarberProfile`, `TenantContextRequired`, `MembershipNotFound`, and `Resource::BarberProfile`); they do not fail the tests.
 
 ### Important implementation limitation
 
 The custom CQRS query projection currently logs database projection failures because the CQRS query dispatch API does not propagate them back to the command. Per-shop advisory locking and bounded retry of sequence gaps reduce a concurrent ordering race, but persistent projection failure/restart recovery is not durable yet. This must be addressed and tested before production acceptance. Branch mutation response/projection consistency also needs verification.
 
-## Immediate next task — verify projection recovery and idempotency
+## Immediate next task — B2.1 completion review
 
-Implementation has been added on the feature branch but has **not yet been verified locally**.
+The user verified the recovery implementation at `8fbae02`: regular `cargo test` reported **107 passed, 0 failed, 1 ignored**; the ignored PostgreSQL/PostGIS E2E test reported **1 passed, 0 failed**.
 
-The custom projection now exposes ordered replay and projection-head checks. Application commands compare the event-store head with the audit projection; when the projection is behind, they load and replay the event stream. The normal up-to-date path checks counts/sequence heads without loading the full event history.
+The E2E covers the real ShopApp create/add/deactivate/reactivate path, projection failure injection, projection replay after the failure is removed, repeated same-key shop creation, stable shop/branch/location IDs, no duplicate event/relational rows, and rejection of a different payload under the same key.
 
-Shop creation now requires a UUID `Idempotency-Key` header. The key is owner-scoped and derives stable IDs for the shop, owner membership, initial branch and location. Retrying an identical request should repair a missing projection and return the original IDs. Reusing the same key with a different payload returns `409 IDEMPOTENCY_KEY_REUSED`. Branch add/deactivate/reactivate also verify projection currency before and after executing.
+The current recovery behavior is retry-on-access. There is no background projection worker or durable retry queue. The remaining three compiler warnings are unused enum variants and are non-blocking; leave membership-related access variants available for B2.2 unless a source audit shows they are obsolete.
 
-Pull the latest branch and run from PowerShell:
-
-```powershell
-git pull origin feat/b2-shop-domain-foundation
-cd server
-cargo fmt --all
-cargo test
-$env:TEST_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/barberaus_shop_projection_test"
-cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture
-```
-
-The E2E test uses an empty, dedicated PostgreSQL database with PostGIS; it applies the migrations itself. It exercises create/add/deactivate/reactivate through `ShopApp`, then verifies that a failed `ShopCreated` projection can be repaired by retrying the same ShopApp request, that repeated retries do not duplicate rows/events, and that changing the payload under the same key conflicts. Do not point it at the normal development, shared or production database.
-
-The recovery is retry-on-access, not a background worker. Report regular Cargo tests and the updated database-backed E2E test separately. Do not add CI workflows or start B2.2 until both pass.
+Before starting B2.2, keep PR #25 draft and unmerged until the product owner reviews it. No additional recovery code is required for this slice unless review identifies a concrete gap. The next milestone slice is B2.2 membership lifecycle and shop authorization, beginning with the data model and authorization invariants rather than the full feature list at once.
 
 ## Next implementation slice after B2.1 verification
 
