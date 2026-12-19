@@ -70,6 +70,7 @@ pub enum ConflictKind {
     EmailExists,
     AccountAlreadyVerified,
     AvatarAssetPendingDeletion,
+    IdempotencyKeyReused,
 }
 
 /// One failing field: JSON pointer + i18n key.
