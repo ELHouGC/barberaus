@@ -24,7 +24,6 @@ pub struct UserAccountAggregate {
     pub date_of_birth: Option<NaiveDate>,
     pub gender: Option<Gender>,
     pub is_email_verified: bool,
-    pub has_barber_profile: bool,
 }
 
 // -----------------------------------------------------------------------------
@@ -42,7 +41,6 @@ pub enum UserAccountCommand {
     VerifyEmail,
     /// Recovery command: succeeds without appending when already verified.
     EnsureEmailVerified,
-    EnableBarberProfile,
 }
 
 // -----------------------------------------------------------------------------
@@ -121,25 +119,6 @@ impl Aggregate for UserAccountAggregate {
                     .await;
                 }
             }
-
-            UserAccountCommand::EnableBarberProfile => {
-                let user_id = self.user_id.ok_or(UserDomainError::UserNotFound)?;
-                if !self.is_email_verified {
-                    return Err(UserDomainError::UserNotVerified);
-                }
-                if self.has_barber_profile {
-                    return Err(UserDomainError::ProfileAlreadyExists);
-                }
-
-                sink.write(
-                    UserAccountEvent::BarberProfileEnabled {
-                        user_id,
-                        enabled_at: Utc::now(),
-                    },
-                    self,
-                )
-                .await;
-            }
         }
 
         Ok(())
@@ -161,15 +140,10 @@ impl Aggregate for UserAccountAggregate {
                 self.date_of_birth = date_of_birth;
                 self.gender = gender;
                 self.is_email_verified = false;
-                self.has_barber_profile = false;
             }
 
             UserAccountEvent::EmailVerified { .. } => {
                 self.is_email_verified = true;
-            }
-
-            UserAccountEvent::BarberProfileEnabled { .. } => {
-                self.has_barber_profile = true;
             }
         }
     }
