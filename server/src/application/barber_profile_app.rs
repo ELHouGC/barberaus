@@ -21,9 +21,7 @@ impl BarberProfileApp {
         Self { repository }
     }
 
-    pub async fn list_active_specialties(
-        &self,
-    ) -> Result<Vec<BarberSpecialtyRecord>, AppError> {
+    pub async fn list_active_specialties(&self) -> Result<Vec<BarberSpecialtyRecord>, AppError> {
         self.repository
             .list_active_specialties()
             .await

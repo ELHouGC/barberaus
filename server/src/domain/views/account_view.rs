@@ -76,10 +76,6 @@ impl View<UserAccountAggregate> for AccountView {
                 }
                 self.updated_at = Some(*verified_at);
             }
-
-            // Kept on the legacy account event stream for replay compatibility.
-            // Barber capability is now queried from barber_profiles.user_id.
-            UserAccountEvent::BarberProfileEnabled { .. } => {}
         }
     }
 }
@@ -117,7 +113,11 @@ impl View<ClientProfileAggregate> for AccountView {
                 removed_at,
             } => {
                 if let Some(profile) = &mut self.client_profile {
-                    if profile.avatar.as_ref().is_some_and(|avatar| avatar.asset_id == *asset_id) {
+                    if profile
+                        .avatar
+                        .as_ref()
+                        .is_some_and(|avatar| avatar.asset_id == *asset_id)
+                    {
                         profile.avatar = None;
                     }
                 }
@@ -172,9 +172,7 @@ mod tests {
 
     use super::{AccountView, ClientProfileViewSection, IdentityViewSection};
     use crate::domain::user::{
-        account_aggregate::UserAccountAggregate,
-        client_profile_aggregate::ClientProfileAggregate,
-        events::{ClientProfileEvent, UserAccountEvent},
+        client_profile_aggregate::ClientProfileAggregate, events::ClientProfileEvent,
     };
 
     #[test]
@@ -185,7 +183,9 @@ mod tests {
                 is_initialized: true,
                 avatar: Some(crate::domain::views::account_view::ClientProfileAvatar {
                     asset_id,
-                    avatar_url: Some("https://res.cloudinary.com/test/image/upload/avatar.jpg".to_string()),
+                    avatar_url: Some(
+                        "https://res.cloudinary.com/test/image/upload/avatar.jpg".to_string(),
+                    ),
                     crop_cordinate: Default::default(),
                 }),
                 ..Default::default()
@@ -296,26 +296,5 @@ mod tests {
         let payload = serde_json::to_value(view).unwrap();
         assert!(payload["identity"].get("has_client_profile").is_none());
         assert!(payload["identity"].get("has_barber_profile").is_none());
-    }
-
-    #[test]
-    fn legacy_barber_capability_event_does_not_project_an_ownership_flag() {
-        let user_id = Uuid::new_v4();
-        let mut view = AccountView::default();
-        let event = EventEnvelope::<UserAccountAggregate> {
-            aggregate_id: user_id.to_string(),
-            sequence: 2,
-            payload: UserAccountEvent::BarberProfileEnabled {
-                user_id,
-                enabled_at: Utc::now(),
-            },
-            metadata: HashMap::new(),
-        };
-
-        view.update(&event);
-
-        let payload = serde_json::to_value(view).unwrap();
-        assert!(payload["identity"].is_null());
-        assert!(payload.get("has_barber_profile").is_none());
     }
 }

@@ -1,0 +1,569 @@
+use chrono::Utc;
+use cqrs_es::{Aggregate, event_sink::EventSink};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::domain::errors::ShopDomainError;
+
+use super::events::{ShopBranchSnapshot, ShopEvent};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShopStatus {
+    Draft,
+    Published,
+    Closed,
+}
+
+impl Default for ShopStatus {
+    fn default() -> Self {
+        Self::Draft
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NewShopBranch {
+    pub branch_id: Uuid,
+    pub location_id: Uuid,
+    pub display_name: String,
+    pub address: Option<String>,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub location_confirmed: bool,
+}
+
+impl NewShopBranch {
+    fn validate(&self) -> Result<(), ShopDomainError> {
+        if self.display_name.trim().is_empty() {
+            return Err(ShopDomainError::InvalidBranchName);
+        }
+
+        if !self.location_confirmed {
+            return Err(ShopDomainError::LocationNotConfirmed);
+        }
+
+        if !self.latitude.is_finite()
+            || !(-90.0..=90.0).contains(&self.latitude)
+            || !self.longitude.is_finite()
+            || !(-180.0..=180.0).contains(&self.longitude)
+        {
+            return Err(ShopDomainError::InvalidCoordinates);
+        }
+
+        Ok(())
+    }
+
+    fn into_snapshot(self) -> ShopBranchSnapshot {
+        ShopBranchSnapshot {
+            branch_id: self.branch_id,
+            location_id: self.location_id,
+            display_name: self.display_name.trim().to_string(),
+            address: self
+                .address
+                .map(|address| address.trim().to_string())
+                .filter(|address| !address.is_empty()),
+            latitude: self.latitude,
+            longitude: self.longitude,
+            is_active: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum ShopCommand {
+    CreateShop {
+        shop_id: Uuid,
+        owner_user_id: Uuid,
+        owner_membership_id: Uuid,
+        name: String,
+        description: Option<String>,
+        first_branch: NewShopBranch,
+    },
+    AddBranch {
+        actor_user_id: Uuid,
+        branch: NewShopBranch,
+    },
+    DeactivateBranch {
+        actor_user_id: Uuid,
+        branch_id: Uuid,
+    },
+    ReactivateBranch {
+        actor_user_id: Uuid,
+        branch_id: Uuid,
+    },
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct ShopAggregate {
+    pub shop_id: Option<Uuid>,
+    pub owner_user_id: Option<Uuid>,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub status: ShopStatus,
+    /// Owner-controlled visibility preference. Draft shops remain private
+    /// regardless of this preference.
+    pub public_visibility_enabled: bool,
+    pub branches: Vec<ShopBranchSnapshot>,
+}
+
+impl ShopAggregate {
+    fn require_owner(&self, actor_user_id: Uuid) -> Result<(), ShopDomainError> {
+        if self.owner_user_id != Some(actor_user_id) {
+            return Err(ShopDomainError::Forbidden);
+        }
+
+        Ok(())
+    }
+
+    fn ensure_open_for_management(&self) -> Result<(), ShopDomainError> {
+        if self.status == ShopStatus::Closed {
+            return Err(ShopDomainError::ShopClosed);
+        }
+
+        Ok(())
+    }
+
+    fn validate_branch_name_unique(&self, name: &str) -> Result<(), ShopDomainError> {
+        let normalized = name.trim().to_lowercase();
+        if self
+            .branches
+            .iter()
+            .any(|branch| branch.display_name.trim().to_lowercase() == normalized)
+        {
+            return Err(ShopDomainError::BranchNameAlreadyExists);
+        }
+
+        Ok(())
+    }
+}
+
+impl Aggregate for ShopAggregate {
+    type Command = ShopCommand;
+    type Event = ShopEvent;
+    type Error = ShopDomainError;
+    type Services = ();
+
+    const TYPE: &'static str = "Shop";
+
+    async fn handle(
+        &mut self,
+        command: Self::Command,
+        _services: &Self::Services,
+        sink: &EventSink<Self>,
+    ) -> Result<(), Self::Error> {
+        match command {
+            ShopCommand::CreateShop {
+                shop_id,
+                owner_user_id,
+                owner_membership_id,
+                name,
+                description,
+                first_branch,
+            } => {
+                if self.shop_id.is_some() {
+                    return Err(ShopDomainError::ShopAlreadyExists);
+                }
+
+                let name = name.trim().to_string();
+                if name.is_empty() {
+                    return Err(ShopDomainError::InvalidShopName);
+                }
+
+                first_branch.validate()?;
+                let first_branch = first_branch.into_snapshot();
+
+                sink.write(
+                    ShopEvent::ShopCreated {
+                        shop_id,
+                        owner_user_id,
+                        owner_membership_id,
+                        name,
+                        description: description
+                            .map(|value| value.trim().to_string())
+                            .filter(|value| !value.is_empty()),
+                        first_branch,
+                        created_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
+            ShopCommand::AddBranch {
+                actor_user_id,
+                branch,
+            } => {
+                let shop_id = self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                self.require_owner(actor_user_id)?;
+                self.ensure_open_for_management()?;
+                branch.validate()?;
+                self.validate_branch_name_unique(&branch.display_name)?;
+
+                sink.write(
+                    ShopEvent::ShopBranchAdded {
+                        shop_id,
+                        branch: branch.into_snapshot(),
+                        actor_user_id,
+                        created_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
+            ShopCommand::DeactivateBranch {
+                actor_user_id,
+                branch_id,
+            } => {
+                self.require_owner(actor_user_id)?;
+                self.ensure_open_for_management()?;
+
+                let branch = self
+                    .branches
+                    .iter()
+                    .find(|branch| branch.branch_id == branch_id)
+                    .ok_or(ShopDomainError::BranchNotFound)?;
+
+                // A repeated deactivation already satisfies the requested state.
+                if branch.is_active {
+                    sink.write(
+                        ShopEvent::ShopBranchDeactivated {
+                            branch_id,
+                            actor_user_id,
+                            changed_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
+            }
+            ShopCommand::ReactivateBranch {
+                actor_user_id,
+                branch_id,
+            } => {
+                self.require_owner(actor_user_id)?;
+                self.ensure_open_for_management()?;
+
+                let branch = self
+                    .branches
+                    .iter()
+                    .find(|branch| branch.branch_id == branch_id)
+                    .ok_or(ShopDomainError::BranchNotFound)?;
+
+                // A repeated reactivation is also a no-op.
+                if !branch.is_active {
+                    sink.write(
+                        ShopEvent::ShopBranchReactivated {
+                            branch_id,
+                            actor_user_id,
+                            changed_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn apply(&mut self, event: Self::Event) {
+        match event {
+            ShopEvent::ShopCreated {
+                shop_id,
+                owner_user_id,
+                name,
+                description,
+                first_branch,
+                ..
+            } => {
+                self.shop_id = Some(shop_id);
+                self.owner_user_id = Some(owner_user_id);
+                self.name = Some(name);
+                self.description = description;
+                self.status = ShopStatus::Draft;
+                self.public_visibility_enabled = true;
+                self.branches.push(first_branch);
+            }
+            ShopEvent::ShopBranchAdded { branch, .. } => {
+                self.branches.push(branch);
+            }
+            ShopEvent::ShopBranchDeactivated { branch_id, .. } => {
+                if let Some(branch) = self
+                    .branches
+                    .iter_mut()
+                    .find(|branch| branch.branch_id == branch_id)
+                {
+                    branch.is_active = false;
+                }
+            }
+            ShopEvent::ShopBranchReactivated { branch_id, .. } => {
+                if let Some(branch) = self
+                    .branches
+                    .iter_mut()
+                    .find(|branch| branch.branch_id == branch_id)
+                {
+                    branch.is_active = true;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cqrs_es::{CqrsFramework, EventStore, mem_store::MemStore};
+    use uuid::Uuid;
+
+    use super::{NewShopBranch, ShopAggregate, ShopCommand, ShopStatus};
+    use crate::domain::shop::events::ShopEvent;
+
+    fn branch(name: &str, confirmed: bool) -> NewShopBranch {
+        NewShopBranch {
+            branch_id: Uuid::new_v4(),
+            location_id: Uuid::new_v4(),
+            display_name: name.to_string(),
+            address: Some("12 Market Street".to_string()),
+            latitude: 51.5072,
+            longitude: -0.1276,
+            location_confirmed: confirmed,
+        }
+    }
+
+    async fn create_shop(
+        cqrs: &CqrsFramework<ShopAggregate, MemStore<ShopAggregate>>,
+        shop_id: Uuid,
+        owner_id: Uuid,
+    ) {
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::CreateShop {
+                shop_id,
+                owner_user_id: owner_id,
+                owner_membership_id: Uuid::new_v4(),
+                name: "  Northside Studio  ".to_string(),
+                description: Some("  Independent barber studio  ".to_string()),
+                first_branch: branch("Central", true),
+            },
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn create_shop_starts_private_as_a_draft_and_keeps_one_confirmed_branch() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        let loaded = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        assert_eq!(loaded.aggregate.shop_id, Some(shop_id));
+        assert_eq!(loaded.aggregate.owner_user_id, Some(owner_id));
+        assert_eq!(loaded.aggregate.name.as_deref(), Some("Northside Studio"));
+        assert_eq!(loaded.aggregate.status, ShopStatus::Draft);
+        assert!(loaded.aggregate.public_visibility_enabled);
+        assert_eq!(loaded.aggregate.branches.len(), 1);
+        assert!(loaded.aggregate.branches[0].is_active);
+        assert_eq!(loaded.aggregate.branches[0].display_name, "Central");
+
+        let events = store.load_events(&shop_id.to_string()).await.unwrap();
+        assert_eq!(events.len(), 1);
+        assert!(matches!(&events[0].payload, ShopEvent::ShopCreated { .. }));
+    }
+
+    #[tokio::test]
+    async fn shop_creation_requires_explicit_location_confirmation() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+
+        let result = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::CreateShop {
+                    shop_id,
+                    owner_user_id: owner_id,
+                    owner_membership_id: Uuid::new_v4(),
+                    name: "Northside Studio".to_string(),
+                    description: None,
+                    first_branch: branch("Central", false),
+                },
+            )
+            .await;
+
+        assert!(result.is_err());
+        assert!(
+            store
+                .load_events(&shop_id.to_string())
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn shop_creation_rejects_non_finite_and_out_of_range_coordinates() {
+        for (latitude, longitude) in [(f64::NAN, 0.0), (91.0, 0.0), (0.0, 181.0)] {
+            let shop_id = Uuid::new_v4();
+            let owner_id = Uuid::new_v4();
+            let store = MemStore::<ShopAggregate>::default();
+            let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+
+            let mut invalid_branch = branch("Central", true);
+            invalid_branch.latitude = latitude;
+            invalid_branch.longitude = longitude;
+
+            let result = cqrs
+                .execute(
+                    &shop_id.to_string(),
+                    ShopCommand::CreateShop {
+                        shop_id,
+                        owner_user_id: owner_id,
+                        owner_membership_id: Uuid::new_v4(),
+                        name: "Northside Studio".to_string(),
+                        description: None,
+                        first_branch: invalid_branch,
+                    },
+                )
+                .await;
+
+            assert!(result.is_err());
+            assert!(
+                store
+                    .load_events(&shop_id.to_string())
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn only_the_owner_can_add_or_deactivate_a_branch() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+
+        create_shop(&cqrs, shop_id, owner_id).await;
+        let outsider_id = Uuid::new_v4();
+        let add_result = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::AddBranch {
+                    actor_user_id: outsider_id,
+                    branch: branch("West", true),
+                },
+            )
+            .await;
+        assert!(add_result.is_err());
+
+        let branch_id = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate
+            .branches[0]
+            .branch_id;
+        let deactivate_result = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DeactivateBranch {
+                    actor_user_id: outsider_id,
+                    branch_id,
+                },
+            )
+            .await;
+        assert!(deactivate_result.is_err());
+
+        assert_eq!(
+            store.load_events(&shop_id.to_string()).await.unwrap().len(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn branch_display_names_are_unique_without_case_sensitivity() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+
+        create_shop(&cqrs, shop_id, owner_id).await;
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::AddBranch {
+                actor_user_id: owner_id,
+                branch: branch("West", true),
+            },
+        )
+        .await
+        .unwrap();
+
+        let result = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::AddBranch {
+                    actor_user_id: owner_id,
+                    branch: branch("  wEST  ", true),
+                },
+            )
+            .await;
+
+        assert!(result.is_err());
+        assert_eq!(
+            store.load_events(&shop_id.to_string()).await.unwrap().len(),
+            2
+        );
+    }
+
+    #[tokio::test]
+    async fn branch_deactivation_is_reversible_and_preserves_the_branch() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        let branch_id = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate
+            .branches[0]
+            .branch_id;
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DeactivateBranch {
+                actor_user_id: owner_id,
+                branch_id,
+            },
+        )
+        .await
+        .unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::ReactivateBranch {
+                actor_user_id: owner_id,
+                branch_id,
+            },
+        )
+        .await
+        .unwrap();
+
+        let aggregate = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
+        assert_eq!(aggregate.branches.len(), 1);
+        assert!(aggregate.branches[0].is_active);
+        assert_eq!(
+            store.load_events(&shop_id.to_string()).await.unwrap().len(),
+            3
+        );
+    }
+}

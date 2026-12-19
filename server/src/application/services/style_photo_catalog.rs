@@ -3,12 +3,10 @@ use std::{
     sync::Arc,
 };
 
-use crate::{
-    application::{
-        error::{AppError, Violation},
-        ports::style_photo_catalog_repository::{
-            StyleCollection, StylePhoto, StylePhotoCatalogRepository,
-        },
+use crate::application::{
+    error::{AppError, Violation},
+    ports::style_photo_catalog_repository::{
+        StyleCollection, StylePhoto, StylePhotoCatalogRepository,
     },
 };
 
@@ -202,7 +200,6 @@ mod tests {
         assert_eq!(errors[0].key, "validation.unknown_style_photo_id");
     }
 
-
     #[tokio::test]
     async fn photo_without_active_semantic_tags_is_not_selectable() {
         let ids = vec!["untagged-photo".to_string()];
@@ -215,7 +212,8 @@ mod tests {
 
     #[tokio::test]
     async fn inactive_collections_are_reported_as_validation_errors() {
-        let Err(AppError::Validation(errors)) = service().list_active_photos("retired").await else {
+        let Err(AppError::Validation(errors)) = service().list_active_photos("retired").await
+        else {
             panic!("expected a validation error");
         };
         assert_eq!(errors[0].pointer, "/category");

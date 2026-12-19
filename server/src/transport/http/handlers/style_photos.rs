@@ -6,10 +6,7 @@ use axum::{
 };
 
 use crate::{
-    application::{
-        error::AppError,
-        services::style_photo_catalog::StylePhotoCatalogService,
-    },
+    application::{error::AppError, services::style_photo_catalog::StylePhotoCatalogService},
     transport::{
         dto::style_photos::{
             StyleCollectionResponse, StylePhotoResponse, collection_key_from_query,

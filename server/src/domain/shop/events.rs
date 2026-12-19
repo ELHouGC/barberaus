@@ -1,0 +1,59 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShopBranchSnapshot {
+    pub branch_id: Uuid,
+    pub location_id: Uuid,
+    pub display_name: String,
+    pub address: Option<String>,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum ShopEvent {
+    ShopCreated {
+        shop_id: Uuid,
+        owner_user_id: Uuid,
+        owner_membership_id: Uuid,
+        name: String,
+        description: Option<String>,
+        first_branch: ShopBranchSnapshot,
+        created_at: DateTime<Utc>,
+    },
+    ShopBranchAdded {
+        shop_id: Uuid,
+        branch: ShopBranchSnapshot,
+        actor_user_id: Uuid,
+        created_at: DateTime<Utc>,
+    },
+    ShopBranchDeactivated {
+        branch_id: Uuid,
+        actor_user_id: Uuid,
+        changed_at: DateTime<Utc>,
+    },
+    ShopBranchReactivated {
+        branch_id: Uuid,
+        actor_user_id: Uuid,
+        changed_at: DateTime<Utc>,
+    },
+}
+
+impl cqrs_es::DomainEvent for ShopEvent {
+    fn event_type(&self) -> String {
+        match self {
+            Self::ShopCreated { .. } => "ShopCreated",
+            Self::ShopBranchAdded { .. } => "ShopBranchAdded",
+            Self::ShopBranchDeactivated { .. } => "ShopBranchDeactivated",
+            Self::ShopBranchReactivated { .. } => "ShopBranchReactivated",
+        }
+        .to_string()
+    }
+
+    fn event_version(&self) -> String {
+        "1.0".to_string()
+    }
+}

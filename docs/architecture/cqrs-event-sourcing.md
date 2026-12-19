@@ -2,34 +2,29 @@
 
 ## Current implementation
 
-The backend depends on cqrs-es and postgres-es.
+The backend uses `cqrs-es 0.5` and `postgres-es 0.5`.
 
-- `UserAccountAggregate` handles account registration and email verification. Its barber-capability event is legacy compatibility state; client capability is implicit for every account.
-- `ClientProfileAggregate` handles client profile initialization, avatar changes, style-preference additions and barber follows.
-- The actual client profile lifecycle is represented by `ClientProfileAggregate` and its `ClientProfileInitialized` event. There is no separate client signup-capability flag or account event.
-- Both event streams are persisted in PostgreSQL.
-- Both the account and client-profile projections use the same `UnifiedUserView` Rust type and physical `user_views` JSONB table.
-- An email-verification recovery workflow initializes the client profile after email verification.
-- Barber public profile data is also copied into `user_views` by a database trigger from the normalized `barber_profiles` table.
+- `UserAccountAggregate` handles account registration and email verification only.
+- Barber capability is derived from the canonical nullable-unique ownership relation `barber_profiles.user_id`; there is no account-level barber boolean, command, or event.
+- `ClientProfileAggregate` handles client-profile initialization, avatar changes, style-preference additions and barber follows.
+- Client-profile initialization after email verification is driven by the durable verification-recovery workflow.
+- Both account and client-profile events are persisted in PostgreSQL. Their JSONB read projections use `AccountView` and the shared `account_views` table, keyed by the account ID.
+- `barber_profiles` remains the canonical public barber profile, keyed by `barber_id`; repository queries use `user_id` only to resolve account ownership.
+- `ShopAggregate` stores one event stream per `shop_id`. A custom `Query<ShopAggregate>` projects committed events atomically into the normalized shop, membership, branch and audit tables, and the existing PostGIS `locations` table.
 
-The current projection model has a key-boundary mismatch: account/client projections are keyed by `user_id`, while the SQL trigger inserts barber-profile data using `barber_id`. With distinct IDs, these do not represent one unified account row. Barber discovery and follow-target validation currently read the barber section through this mixed projection.
+## GenericQuery versus custom Query
 
-Shop and appointment source directories do not establish complete booking or shop features; inspect migrations, registered routes and connected use cases before treating a domain module as implemented.
+Use `GenericQuery` with `PostgresViewRepository` for serialized materialized views such as `AccountView`. This is the standard adapter for a `ViewRepository` and one view record.
 
-## Recommended read-model boundary
+The shop projection has different requirements: one shop event must update multiple normalized relational tables and may insert/update PostGIS data in the same transaction. A custom implementation of the `cqrs_es::Query<ShopAggregate>` trait is appropriate here. Replacing it with `GenericQuery` would not automatically improve performance; it would move the data toward a serialized view and make relational constraints/spatial querying less direct. Keep the relational projection unless measured workload later justifies an additional purpose-built read model.
 
-A targeted refactor is recommended before extending the directory with barbershops and work arrangements:
+The custom query dispatch contract returns `()`, so projection failures cannot be returned directly through aggregate command execution. The current shop projection logs failures, uses a per-shop advisory transaction lock and bounded sequence-gap retries. This is not durable recovery. Add failure tracking/replay or another explicit repair mechanism, and verify mutation-response consistency, before production acceptance.
 
-1. Replace `user_views` with `account_views`, keyed by `user_id`, for identity and client-profile projections.
-2. Keep `barber_profiles` as the canonical barber profile data source, keyed by `barber_id`. Use barber-scoped repository/query ports for profile reads, discovery and follow-target validation.
-3. Repoint discovery and follow validation away from `user_views.barber_profile`, then stop the SQL trigger from writing barber rows into the account view.
-4. Rename the Rust projection type to `AccountView` and use the physical table name `account_views`. The current development database can be recreated, so we do not need to preserve the flawed `user_views` table name.
-5. Keep normalized shop, membership, branch and mobile-area data outside the account view. Add a separate shop read projection only if later query needs justify it.
-6. Compute profile completion from canonical barber and arrangement data. A dedicated cached barber read model is optional only if measured query cost warrants it.
+## Event compatibility
 
-Do not rewrite the event store or put all domain entities in one JSONB document. Do not remove legacy event fields until persisted-event compatibility and API consumers have been reviewed.
+The current development database is disposable and can be recreated from empty migrations. On that basis, the unused legacy `BarberProfileEnabled` account event, its command and aggregate boolean have been removed; barber ownership is resolved only from `barber_profiles.user_id`.
 
-See [read-model boundaries](read-models.md) for the verified schema/code findings, migration rename and phased compatibility plan.
+Do not apply this cleanup to a shared or production event store without an explicit event migration/upcasting strategy. Persisted event names and payloads are contracts whenever existing event data must remain readable.
 
 ## Rules for changes
 

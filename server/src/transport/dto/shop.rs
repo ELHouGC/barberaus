@@ -1,0 +1,176 @@
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    application::{
+        error::{AppError, Violation},
+        ports::shop_repository::ShopSummaryRecord,
+        shop_app::{CreatedBranchRecord, CreatedShopRecord},
+    },
+    domain::shop::aggregate::NewShopBranch,
+};
+
+#[derive(Debug, Deserialize)]
+pub struct CreateShopBranchRequest {
+    pub display_name: String,
+    pub address: Option<String>,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub location_confirmed: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateShopRequest {
+    pub name: String,
+    pub description: Option<String>,
+    pub first_branch: CreateShopBranchRequest,
+}
+
+impl CreateShopBranchRequest {
+    pub fn validate(&self) -> Result<(), AppError> {
+        let mut violations = Vec::new();
+
+        if self.display_name.trim().is_empty() {
+            violations.push(Violation {
+                pointer: "/display_name".to_string(),
+                key: "validation.required",
+            });
+        }
+        if !self.location_confirmed {
+            violations.push(Violation {
+                pointer: "/location_confirmed".to_string(),
+                key: "validation.location_confirmation_required",
+            });
+        }
+        if !self.latitude.is_finite() || !(-90.0..=90.0).contains(&self.latitude) {
+            violations.push(Violation {
+                pointer: "/latitude".to_string(),
+                key: "validation.invalid_latitude",
+            });
+        }
+        if !self.longitude.is_finite() || !(-180.0..=180.0).contains(&self.longitude) {
+            violations.push(Violation {
+                pointer: "/longitude".to_string(),
+                key: "validation.invalid_longitude",
+            });
+        }
+
+        if violations.is_empty() {
+            Ok(())
+        } else {
+            Err(AppError::Validation(violations))
+        }
+    }
+
+    pub fn into_domain(self) -> NewShopBranch {
+        NewShopBranch {
+            branch_id: Uuid::new_v4(),
+            location_id: Uuid::new_v4(),
+            display_name: self.display_name.trim().to_string(),
+            address: self.address,
+            latitude: self.latitude,
+            longitude: self.longitude,
+            location_confirmed: self.location_confirmed,
+        }
+    }
+}
+
+impl CreateShopRequest {
+    pub fn validate(&self) -> Result<(), AppError> {
+        let mut violations = Vec::new();
+
+        if self.name.trim().is_empty() {
+            violations.push(Violation {
+                pointer: "/name".to_string(),
+                key: "validation.required",
+            });
+        }
+        if let Err(AppError::Validation(branch_violations)) = self.first_branch.validate() {
+            violations.extend(branch_violations.into_iter().map(|mut violation| {
+                violation.pointer = format!("/first_branch{}", violation.pointer);
+                violation
+            }));
+        }
+
+        if violations.is_empty() {
+            Ok(())
+        } else {
+            Err(AppError::Validation(violations))
+        }
+    }
+
+    pub fn into_first_branch(self) -> (String, Option<String>, NewShopBranch) {
+        (
+            self.name.trim().to_string(),
+            self.description
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty()),
+            self.first_branch.into_domain(),
+        )
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ShopCreatedResponse {
+    pub shop_id: Uuid,
+    pub name: String,
+    pub status: &'static str,
+    pub first_branch_id: Uuid,
+    pub first_location_id: Uuid,
+}
+
+impl From<CreatedShopRecord> for ShopCreatedResponse {
+    fn from(shop: CreatedShopRecord) -> Self {
+        Self {
+            shop_id: shop.shop_id,
+            name: shop.name,
+            status: "draft",
+            first_branch_id: shop.branch_id,
+            first_location_id: shop.location_id,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ShopSummaryResponse {
+    pub shop_id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub status: String,
+    pub membership_role: String,
+    pub branch_count: i64,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<ShopSummaryRecord> for ShopSummaryResponse {
+    fn from(shop: ShopSummaryRecord) -> Self {
+        Self {
+            shop_id: shop.shop_id,
+            name: shop.name,
+            description: shop.description,
+            status: shop.status,
+            membership_role: shop.membership_role,
+            branch_count: shop.branch_count,
+            created_at: shop.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct BranchCreatedResponse {
+    pub shop_id: Uuid,
+    pub branch_id: Uuid,
+    pub location_id: Uuid,
+    pub display_name: String,
+}
+
+impl From<(Uuid, CreatedBranchRecord)> for BranchCreatedResponse {
+    fn from((shop_id, branch): (Uuid, CreatedBranchRecord)) -> Self {
+        Self {
+            shop_id,
+            branch_id: branch.branch_id,
+            location_id: branch.location_id,
+            display_name: branch.display_name,
+        }
+    }
+}

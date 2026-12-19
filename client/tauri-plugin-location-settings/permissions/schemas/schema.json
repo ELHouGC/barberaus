@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the is_location_services_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-is-location-services-enabled",
+          "markdownDescription": "Enables the is_location_services_enabled command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the is_location_services_enabled command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-is-location-services-enabled",
+          "markdownDescription": "Denies the is_location_services_enabled command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_location_settings command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-location-settings",
@@ -307,10 +319,22 @@
           "markdownDescription": "Denies the open_location_settings command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-open-location-settings`",
+          "description": "Enables the request_location_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-request-location-permission",
+          "markdownDescription": "Enables the request_location_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the request_location_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-request-location-permission",
+          "markdownDescription": "Denies the request_location_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-open-location-settings`\n- `allow-request-location-permission`\n- `allow-is-location-services-enabled`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-open-location-settings`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-open-location-settings`\n- `allow-request-location-permission`\n- `allow-is-location-services-enabled`"
         }
       ]
     }

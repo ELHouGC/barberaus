@@ -1,0 +1,417 @@
+use async_trait::async_trait;
+use cqrs_es::{EventEnvelope, Query};
+use serde_json::json;
+use sqlx::{PgPool, Postgres, Transaction};
+use uuid::Uuid;
+
+use crate::domain::shop::{
+    aggregate::ShopAggregate,
+    events::{ShopBranchSnapshot, ShopEvent},
+};
+
+pub struct PgShopProjectionQuery {
+    pool: PgPool,
+}
+
+impl PgShopProjectionQuery {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    /// Replays events in stream order. Already-projected events are skipped by
+    /// their audit sequence, making this operation safe to repeat.
+    pub async fn project_events(
+        &self,
+        aggregate_id: &str,
+        events: &[EventEnvelope<ShopAggregate>],
+    ) -> Result<(), sqlx::Error> {
+        for event in events {
+            self.apply_event_with_retry(aggregate_id, event).await?;
+        }
+        Ok(())
+    }
+
+    /// Returns the current event-store head for this Shop aggregate.
+    pub async fn event_stream_position(
+        &self,
+        aggregate_id: &str,
+    ) -> Result<(i64, Option<i64>), sqlx::Error> {
+        sqlx::query_as(
+            r#"
+            SELECT COUNT(*)::BIGINT, MAX(sequence)
+            FROM events
+            WHERE aggregate_type = 'Shop' AND aggregate_id = $1
+            "#,
+        )
+        .bind(aggregate_id)
+        .fetch_one(&self.pool)
+        .await
+    }
+
+    /// Confirms that every event in the event stream has an audit projection.
+    pub async fn is_current(
+        &self,
+        shop_id: Uuid,
+        expected_event_count: i64,
+        expected_last_sequence: Option<i64>,
+    ) -> Result<bool, sqlx::Error> {
+        let (event_count, last_sequence): (i64, Option<i64>) = sqlx::query_as(
+            r#"
+            SELECT COUNT(*)::BIGINT, MAX(event_sequence)
+            FROM shop_audit_events
+            WHERE shop_id = $1
+            "#,
+        )
+        .bind(shop_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(event_count == expected_event_count && last_sequence == expected_last_sequence)
+    }
+
+    async fn apply_event_with_retry(
+        &self,
+        aggregate_id: &str,
+        event: &EventEnvelope<ShopAggregate>,
+    ) -> Result<(), sqlx::Error> {
+        let mut attempts = 0_u32;
+
+        loop {
+            match self.apply_event(aggregate_id, event).await {
+                Ok(()) => return Ok(()),
+                Err(sqlx::Error::Protocol(message))
+                    if message.contains("sequence gap") && attempts < 5 =>
+                {
+                    // A later command may reach the projection before an
+                    // earlier event. Release the advisory lock and retry.
+                    let delay_ms = 10_u64.saturating_mul(2_u64.pow(attempts));
+                    attempts += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    async fn apply_event(
+        &self,
+        aggregate_id: &str,
+        envelope: &EventEnvelope<ShopAggregate>,
+    ) -> Result<(), sqlx::Error> {
+        let aggregate_shop_id = Uuid::parse_str(aggregate_id).map_err(|error| {
+            sqlx::Error::Protocol(format!("invalid Shop aggregate ID: {error}"))
+        })?;
+        let event_sequence = i64::try_from(envelope.sequence).map_err(|error| {
+            sqlx::Error::Protocol(format!("Shop event sequence exceeds BIGINT: {error}"))
+        })?;
+
+        let mut tx = self.pool.begin().await?;
+
+        // Serialize projection writes per shop. Concurrent commands can commit
+        // sequential event-store versions but enter their asynchronous query
+        // dispatches in a different order.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(aggregate_shop_id.to_string())
+            .execute(&mut *tx)
+            .await?;
+
+        let last_sequence = sqlx::query_scalar::<_, Option<i64>>(
+            "SELECT MAX(event_sequence) FROM shop_audit_events WHERE shop_id = $1",
+        )
+        .bind(aggregate_shop_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        match last_sequence {
+            Some(last_sequence) if event_sequence <= last_sequence => {
+                let already_projected: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM shop_audit_events WHERE shop_id = $1 AND event_sequence = $2)",
+                )
+                .bind(aggregate_shop_id)
+                .bind(event_sequence)
+                .fetch_one(&mut *tx)
+                .await?;
+
+                if already_projected {
+                    tx.rollback().await?;
+                    return Ok(());
+                }
+
+                return Err(sqlx::Error::Protocol(format!(
+                    "Shop projection sequence gap: event {event_sequence} is missing before projected sequence {last_sequence} for {aggregate_shop_id}"
+                )));
+            }
+            Some(last_sequence) if event_sequence != last_sequence + 1 => {
+                return Err(sqlx::Error::Protocol(format!(
+                    "Shop projection sequence gap for {aggregate_shop_id}: expected {}, received {event_sequence}",
+                    last_sequence + 1
+                )));
+            }
+            None if event_sequence != 1 => {
+                return Err(sqlx::Error::Protocol(format!(
+                    "Shop projection sequence gap for {aggregate_shop_id}: expected 1, received {event_sequence}"
+                )));
+            }
+            _ => {}
+        }
+
+        let (event_type, actor_user_id, occurred_at, audit_payload) = match &envelope.payload {
+            ShopEvent::ShopCreated {
+                shop_id,
+                owner_user_id,
+                owner_membership_id,
+                name,
+                description,
+                first_branch,
+                created_at,
+            } => {
+                if *shop_id != aggregate_shop_id {
+                    return Err(sqlx::Error::Protocol(
+                        "ShopCreated shop_id does not match aggregate ID".to_string(),
+                    ));
+                }
+
+                insert_branch_location(&mut tx, first_branch).await?;
+                sqlx::query(
+                    r#"
+                        INSERT INTO shops (
+                            shop_id, owner_user_id, owner_membership_id, name, description, status,
+                            public_visibility_enabled, created_at, updated_at
+                        )
+                        VALUES ($1, $2, $3, $4, $5, 'draft', TRUE, $6, $6)
+                        "#,
+                )
+                .bind(shop_id)
+                .bind(owner_user_id)
+                .bind(owner_membership_id)
+                .bind(name)
+                .bind(description)
+                .bind(created_at)
+                .execute(&mut *tx)
+                .await?;
+
+                sqlx::query(
+                    r#"
+                        INSERT INTO shop_memberships (
+                            membership_id, shop_id, user_id, membership_origin,
+                            membership_status, member_role, created_by_user_id,
+                            created_at, decided_at
+                        )
+                        VALUES ($1, $2, $3, 'owner_created', 'active', 'owner', $3, $4, $4)
+                        "#,
+                )
+                .bind(owner_membership_id)
+                .bind(shop_id)
+                .bind(owner_user_id)
+                .bind(created_at)
+                .execute(&mut *tx)
+                .await?;
+
+                insert_branch(&mut tx, *shop_id, first_branch, created_at).await?;
+
+                (
+                    "ShopCreated",
+                    Some(*owner_user_id),
+                    *created_at,
+                    json!({
+                        "shop_id": shop_id,
+                        "owner_membership_id": owner_membership_id,
+                        "name": name,
+                        "description": description,
+                        "first_branch": {
+                            "branch_id": first_branch.branch_id,
+                            "location_id": first_branch.location_id,
+                            "display_name": first_branch.display_name,
+                            "address": first_branch.address,
+                            "latitude": first_branch.latitude,
+                            "longitude": first_branch.longitude
+                        }
+                    }),
+                )
+            }
+            ShopEvent::ShopBranchAdded {
+                shop_id,
+                branch,
+                actor_user_id,
+                created_at,
+            } => {
+                if *shop_id != aggregate_shop_id {
+                    return Err(sqlx::Error::Protocol(
+                        "ShopBranchAdded shop_id does not match aggregate ID".to_string(),
+                    ));
+                }
+                insert_branch_location(&mut tx, branch).await?;
+                insert_branch(&mut tx, *shop_id, branch, created_at).await?;
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(shop_id)
+                    .bind(created_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopBranchAdded",
+                    Some(*actor_user_id),
+                    *created_at,
+                    json!({
+                        "shop_id": shop_id,
+                        "branch_id": branch.branch_id,
+                        "location_id": branch.location_id,
+                        "display_name": branch.display_name,
+                        "address": branch.address,
+                        "latitude": branch.latitude,
+                        "longitude": branch.longitude
+                    }),
+                )
+            }
+            ShopEvent::ShopBranchDeactivated {
+                branch_id,
+                actor_user_id,
+                changed_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                        UPDATE shop_branches
+                        SET status = 'deactivated', updated_at = $3
+                        WHERE branch_id = $1 AND shop_id = $2
+                        "#,
+                )
+                .bind(branch_id)
+                .bind(aggregate_shop_id)
+                .bind(changed_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(changed_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopBranchDeactivated",
+                    Some(*actor_user_id),
+                    *changed_at,
+                    json!({ "shop_id": aggregate_shop_id, "branch_id": branch_id }),
+                )
+            }
+            ShopEvent::ShopBranchReactivated {
+                branch_id,
+                actor_user_id,
+                changed_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                        UPDATE shop_branches
+                        SET status = 'active', updated_at = $3
+                        WHERE branch_id = $1 AND shop_id = $2
+                        "#,
+                )
+                .bind(branch_id)
+                .bind(aggregate_shop_id)
+                .bind(changed_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(changed_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopBranchReactivated",
+                    Some(*actor_user_id),
+                    *changed_at,
+                    json!({ "shop_id": aggregate_shop_id, "branch_id": branch_id }),
+                )
+            }
+        };
+
+        sqlx::query(
+            r#"
+            INSERT INTO shop_audit_events (
+                shop_id, event_sequence, event_type, actor_user_id, event_payload, occurred_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6)
+            "#,
+        )
+        .bind(aggregate_shop_id)
+        .bind(event_sequence)
+        .bind(event_type)
+        .bind(actor_user_id)
+        .bind(audit_payload)
+        .bind(occurred_at)
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await
+    }
+}
+
+async fn insert_branch_location(
+    tx: &mut Transaction<'_, Postgres>,
+    branch: &ShopBranchSnapshot,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"
+        INSERT INTO locations (location_id, name, address, location)
+        VALUES (
+            $1,
+            $2,
+            $3,
+            ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography
+        )
+        "#,
+    )
+    .bind(branch.location_id)
+    .bind(&branch.display_name)
+    .bind(&branch.address)
+    .bind(branch.longitude)
+    .bind(branch.latitude)
+    .execute(&mut **tx)
+    .await?;
+
+    Ok(())
+}
+
+async fn insert_branch(
+    tx: &mut Transaction<'_, Postgres>,
+    shop_id: Uuid,
+    branch: &ShopBranchSnapshot,
+    created_at: &chrono::DateTime<chrono::Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"
+        INSERT INTO shop_branches (
+            branch_id, shop_id, display_name, location_id, status, created_at, updated_at
+        )
+        VALUES ($1, $2, $3, $4, 'active', $5, $5)
+        "#,
+    )
+    .bind(branch.branch_id)
+    .bind(shop_id)
+    .bind(&branch.display_name)
+    .bind(branch.location_id)
+    .bind(created_at)
+    .execute(&mut **tx)
+    .await?;
+
+    Ok(())
+}
+
+#[async_trait]
+impl Query<ShopAggregate> for PgShopProjectionQuery {
+    async fn dispatch(&self, aggregate_id: &str, events: &[EventEnvelope<ShopAggregate>]) {
+        if let Err(error) = self.project_events(aggregate_id, events).await {
+            tracing::error!(
+                aggregate_id,
+                error = ?error,
+                "shop projection update failed"
+            );
+        }
+    }
+}

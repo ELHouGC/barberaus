@@ -82,3 +82,27 @@ pub enum BarberDomainError {
     #[error("Invalid avatar URL provided")]
     InvalidAvatarUrl,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Error, Serialize, Deserialize)]
+pub enum ShopDomainError {
+    #[error("Shop already exists")]
+    ShopAlreadyExists,
+    #[error("Shop was not found")]
+    ShopNotFound,
+    #[error("Shop name is required")]
+    InvalidShopName,
+    #[error("Branch display name is required")]
+    InvalidBranchName,
+    #[error("Branch location must be explicitly confirmed")]
+    LocationNotConfirmed,
+    #[error("Branch coordinates must be valid WGS84 values")]
+    InvalidCoordinates,
+    #[error("The actor is not authorized to manage this shop")]
+    Forbidden,
+    #[error("A branch with this display name already exists in the shop")]
+    BranchNameAlreadyExists,
+    #[error("Branch was not found")]
+    BranchNotFound,
+    #[error("A closed shop cannot be modified")]
+    ShopClosed,
+}

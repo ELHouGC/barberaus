@@ -84,11 +84,7 @@ impl CloudinaryService {
     /// The caller passes the original validated delivery URL, never a URL
     /// supplied independently by the client. invalidate=true asks Cloudinary
     /// to invalidate cached original and transformed CDN copies.
-    pub async fn destroy_avatar(
-        &self,
-        asset_url: &str,
-        owner: Uuid,
-    ) -> Result<(), String> {
+    pub async fn destroy_avatar(&self, asset_url: &str, owner: Uuid) -> Result<(), String> {
         let policy = AvatarPolicy {
             cloud_name: &self.cloud_name,
             owner,
@@ -106,12 +102,8 @@ impl CloudinaryService {
 
         let invalidate = "true";
         let timestamp_text = timestamp.to_string();
-        let signature = sign_destroy_request(
-            &public_id,
-            invalidate,
-            &timestamp_text,
-            &self.api_secret,
-        );
+        let signature =
+            sign_destroy_request(&public_id, invalidate, &timestamp_text, &self.api_secret);
 
         let endpoint = format!(
             "https://api.cloudinary.com/v1_1/{}/image/destroy",
@@ -171,9 +163,8 @@ fn sign_destroy_request(
     timestamp: &str,
     api_secret: &str,
 ) -> String {
-    let string_to_sign = format!(
-        "invalidate={invalidate}&public_id={public_id}&timestamp={timestamp}{api_secret}"
-    );
+    let string_to_sign =
+        format!("invalidate={invalidate}&public_id={public_id}&timestamp={timestamp}{api_secret}");
     sha256_hex(string_to_sign.as_bytes())
 }
 

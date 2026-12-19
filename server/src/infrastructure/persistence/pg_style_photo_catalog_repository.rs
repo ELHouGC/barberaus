@@ -1,13 +1,10 @@
 use async_trait::async_trait;
 use sqlx::{PgPool, types::Json};
 
-use crate::{
-    application::ports::{
-        repo_error::RepoError,
-        style_photo_catalog_repository::{
-            LocalizedText, ResolvedPhotoTags, StyleCollection, StylePhoto,
-            StylePhotoCatalogRepository,
-        },
+use crate::application::ports::{
+    repo_error::RepoError,
+    style_photo_catalog_repository::{
+        LocalizedText, ResolvedPhotoTags, StyleCollection, StylePhoto, StylePhotoCatalogRepository,
     },
 };
 

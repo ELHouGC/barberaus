@@ -1,7 +1,4 @@
-use axum::{
-    Router, middleware,
-    routing::{get, post},
-};
+use axum::{Router, middleware, routing::get};
 
 use crate::{
     state::AppState,
@@ -14,8 +11,10 @@ use crate::{
 };
 
 pub fn create_router(app_state: AppState) -> Router {
-    let public_routes = Router::new()
-        .route("/api/v1/catalog/barber-specialties", get(list_barber_specialties));
+    let public_routes = Router::new().route(
+        "/api/v1/catalog/barber-specialties",
+        get(list_barber_specialties),
+    );
 
     let protected_routes = Router::new()
         .route(
