@@ -4,8 +4,8 @@ use uuid::Uuid;
 use crate::{
     application::{
         error::{AppError, Violation},
-        ports::shop_repository::ShopSummaryRecord,
-        shop_app::{CreatedBranchRecord, CreatedShopRecord},
+        ports::shop_repository::{PendingShopJoinRequestRecord, ShopSummaryRecord},
+        shop_app::{CreatedBranchRecord, CreatedShopRecord, MembershipRequestRecord},
     },
     domain::shop::aggregate::NewShopBranch,
 };
@@ -127,6 +127,42 @@ impl From<CreatedShopRecord> for ShopCreatedResponse {
             status: "draft",
             first_branch_id: shop.branch_id,
             first_location_id: shop.location_id,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct MembershipRequestResponse {
+    pub shop_id: Uuid,
+    pub membership_id: Uuid,
+    pub status: &'static str,
+}
+
+impl From<MembershipRequestRecord> for MembershipRequestResponse {
+    fn from(request: MembershipRequestRecord) -> Self {
+        Self {
+            shop_id: request.shop_id,
+            membership_id: request.membership_id,
+            status: request.status,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct PendingShopJoinRequestResponse {
+    pub membership_id: Uuid,
+    pub barber_id: Uuid,
+    pub display_name: String,
+    pub submitted_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<PendingShopJoinRequestRecord> for PendingShopJoinRequestResponse {
+    fn from(request: PendingShopJoinRequestRecord) -> Self {
+        Self {
+            membership_id: request.membership_id,
+            barber_id: request.barber_id,
+            display_name: request.display_name,
+            submitted_at: request.submitted_at,
         }
     }
 }
