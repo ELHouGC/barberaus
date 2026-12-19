@@ -55,6 +55,18 @@ async fn seed_owner(pool: &PgPool, owner_id: Uuid) {
     .expect("seed test owner");
 }
 
+async fn seed_barber(pool: &PgPool, user_id: Uuid, display_name: &str) {
+    seed_owner(pool, user_id).await;
+    sqlx::query(
+        "INSERT INTO barber_profiles (user_id, display_name, is_listed) VALUES ($1, $2, TRUE)",
+    )
+    .bind(user_id)
+    .bind(display_name)
+    .execute(pool)
+    .await
+    .expect("seed test barber profile");
+}
+
 /// Exercises the real PostgreSQL event store, CQRS dispatch, relational
 /// projection and PostGIS location writes. It also injects a failure at the
 /// final audit insert to prove the preceding projection writes roll back as
@@ -258,6 +270,105 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     for pair in audit_events.windows(2) {
         assert_eq!(pair[1].0, pair[0].0 + 1, "audit sequence must be contiguous");
     }
+
+    // Exercise the new retained membership-request lifecycle through
+    // ShopApp and the real PostgreSQL event projection.
+    let applicant_one = Uuid::new_v4();
+    let applicant_two = Uuid::new_v4();
+    let applicant_three = Uuid::new_v4();
+    seed_barber(&pool, applicant_one, "Join Request Applicant One").await;
+    seed_barber(&pool, applicant_two, "Join Request Applicant Two").await;
+    seed_barber(&pool, applicant_three, "Join Request Applicant Three").await;
+
+    let approved_request = shop_app
+        .request_to_join(applicant_one, shop_id)
+        .await
+        .expect("barber can submit a join request");
+    assert_eq!(approved_request.status, "pending_approval");
+
+    let pending_requests = shop_app
+        .list_pending_join_requests(owner_id, shop_id)
+        .await
+        .expect("shop owner can list pending join requests");
+    assert_eq!(pending_requests.len(), 1);
+    assert_eq!(pending_requests[0].membership_id, approved_request.membership_id);
+    assert_eq!(pending_requests[0].display_name, "Join Request Applicant One");
+
+    shop_app
+        .decide_join_request(
+            owner_id,
+            shop_id,
+            approved_request.membership_id,
+            true,
+        )
+        .await
+        .expect("shop owner can approve a pending join request");
+
+    let rejected_request = shop_app
+        .request_to_join(applicant_two, shop_id)
+        .await
+        .expect("another barber can submit a join request");
+    shop_app
+        .decide_join_request(
+            owner_id,
+            shop_id,
+            rejected_request.membership_id,
+            false,
+        )
+        .await
+        .expect("shop owner can reject a pending join request");
+
+    let withdrawn_request = shop_app
+        .request_to_join(applicant_three, shop_id)
+        .await
+        .expect("a third barber can submit a join request");
+    shop_app
+        .withdraw_join_request(
+            applicant_three,
+            shop_id,
+            withdrawn_request.membership_id,
+        )
+        .await
+        .expect("applicant can withdraw their own pending request");
+
+    let membership_states: Vec<(Uuid, String)> = sqlx::query_as(
+        r#"
+        SELECT membership_id, membership_status
+        FROM shop_memberships
+        WHERE shop_id = $1
+          AND membership_id = ANY($2)
+        ORDER BY membership_id
+        "#,
+    )
+    .bind(shop_id)
+    .bind(vec![
+        approved_request.membership_id,
+        rejected_request.membership_id,
+        withdrawn_request.membership_id,
+    ])
+    .fetch_all(&pool)
+    .await
+    .expect("read projected join-request lifecycle states");
+
+    let states_by_id = membership_states.into_iter().collect::<std::collections::HashMap<_, _>>();
+    assert_eq!(
+        states_by_id.get(&approved_request.membership_id).map(String::as_str),
+        Some("active")
+    );
+    assert_eq!(
+        states_by_id.get(&rejected_request.membership_id).map(String::as_str),
+        Some("rejected")
+    );
+    assert_eq!(
+        states_by_id.get(&withdrawn_request.membership_id).map(String::as_str),
+        Some("withdrawn")
+    );
+
+    let pending_after_decisions = shop_app
+        .list_pending_join_requests(owner_id, shop_id)
+        .await
+        .expect("pending request list reflects decisions");
+    assert!(pending_after_decisions.is_empty());
 
     // Force the last step of ShopCreated projection to fail. The location,
     // shop, membership and branch inserts must all roll back together.
@@ -478,15 +589,16 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .execute(&mut *cleanup)
         .await
         .expect("delete test event streams");
-    sqlx::query("DELETE FROM barber_profiles WHERE user_id = $1")
-        .bind(owner_id)
+    let test_user_ids = vec![owner_id, applicant_one, applicant_two, applicant_three];
+    sqlx::query("DELETE FROM barber_profiles WHERE user_id = ANY($1)")
+        .bind(&test_user_ids)
         .execute(&mut *cleanup)
         .await
-        .expect("delete test barber profile");
-    sqlx::query("DELETE FROM user_credentials WHERE user_id = $1")
-        .bind(owner_id)
+        .expect("delete test barber profiles");
+    sqlx::query("DELETE FROM user_credentials WHERE user_id = ANY($1)")
+        .bind(&test_user_ids)
         .execute(&mut *cleanup)
         .await
-        .expect("delete test owner credential");
+        .expect("delete test user credentials");
     cleanup.commit().await.expect("commit test cleanup");
 }
