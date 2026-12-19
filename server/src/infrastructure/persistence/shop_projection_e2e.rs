@@ -350,6 +350,39 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("drop the test-only failure injection function");
 
+    // Replaying the now-unblocked event stream repairs the missing
+    // relational/PostGIS projection. Repeating the replay must not duplicate
+    // the shop, owner membership, branch, location or audit event.
+    assert_eq!(
+        cqrs.replay_projection(&failed_shop_id.to_string())
+            .await
+            .expect("replay the previously failed ShopCreated event"),
+        1
+    );
+    assert_eq!(
+        cqrs.replay_projection(&failed_shop_id.to_string())
+            .await
+            .expect("replaying the same event stream is idempotent"),
+        1
+    );
+
+    let repaired_projection_counts: (i64, i64, i64, i64, i64) = sqlx::query_as(
+        r#"
+        SELECT
+            (SELECT COUNT(*) FROM shops WHERE shop_id = $1),
+            (SELECT COUNT(*) FROM shop_memberships WHERE shop_id = $1),
+            (SELECT COUNT(*) FROM shop_branches WHERE shop_id = $1),
+            (SELECT COUNT(*) FROM locations WHERE location_id = $2),
+            (SELECT COUNT(*) FROM shop_audit_events WHERE shop_id = $1)
+        "#,
+    )
+    .bind(failed_shop_id)
+    .bind(failed_location_id)
+    .fetch_one(&pool)
+    .await
+    .expect("verify the failed projection was repaired exactly once");
+    assert_eq!(repaired_projection_counts, (1, 1, 1, 1, 1));
+
     // Keep the dedicated test database tidy between repeated runs.
     let shop_ids = vec![shop_id, failed_shop_id];
     let aggregate_ids = shop_ids
