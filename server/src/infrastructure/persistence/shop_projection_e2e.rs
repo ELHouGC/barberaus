@@ -5,7 +5,7 @@ use crate::{
         shop_app::ShopApp,
     },
     cqrs::create_shop_cqrs,
-    domain::shop::aggregate::{NewShopBranch, ShopCommand},
+    domain::shop::aggregate::NewShopBranch,
     infrastructure::persistence::{
         pg_barber_profile_repository::PgBarberProfileRepository,
         pg_shop_repository::PgShopRepository,
