@@ -130,9 +130,9 @@ impl PgShopProjectionQuery {
                     last_sequence + 1
                 )));
             }
-            None if event_sequence != 0 => {
+            None if event_sequence != 1 => {
                 return Err(sqlx::Error::Protocol(format!(
-                    "Shop projection sequence gap for {aggregate_shop_id}: expected 0, received {event_sequence}"
+                    "Shop projection sequence gap for {aggregate_shop_id}: expected 1, received {event_sequence}"
                 )));
             }
             _ => {}
