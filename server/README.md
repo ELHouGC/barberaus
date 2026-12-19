@@ -285,24 +285,25 @@ Account activation updates `email_verifications` and `user_credentials` in one t
 
 ## Testing
 
-```sh
+The regular suite contains database-independent unit and route tests:
+
+```powershell
 cd server
 cargo test
 ```
 
-Tests live next to the modules they cover. They exercise:
+The PostgreSQL-backed shop projection E2E test is kept ignored in the regular suite because it requires a dedicated PostgreSQL database with PostGIS. It applies the complete migration sequence itself, executes shop commands through the real PostgreSQL event store and CQRS projection, then verifies the shop, owner membership, branches, audit events and spatial coordinates.
 
-- avatar URL policy and Cloudinary signature generation
-- style catalog parsing and ID resolution
-- aggregate state transitions and replay
-- account-view projection
-- refresh-token extraction
-- route validation
-- unauthenticated access to protected preferences
+Create an **empty, disposable test database** on the PostGIS instance. Do not point this test at the development database, shared environments or production. From PowerShell:
 
-Some route tests use a lazy PostgreSQL pool, so this is not a full database-backed integration suite. There is no dedicated test directory and no frontend test suite.
+```powershell
+$env:TEST_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/barberaus_shop_projection_test"
+cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture
+```
 
-Projection tests cover account identity and client-profile state, including avatar, style-preference and follow updates. Run the complete suite after applying the renamed migrations; no verification result is claimed for the account-view refactor in this branch.
+The test also injects a failure at the final audit-projection step and verifies that the relational/PostGIS transaction leaves no partial rows, while the domain event remains committed in the event store. This demonstrates the current projection boundary; it does not yet provide automatic replay or durable recovery.
+
+Tests live next to the modules they cover. Do not add CI workflows.
 
 ## Known limitations
 
