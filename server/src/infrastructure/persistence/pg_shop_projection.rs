@@ -18,6 +18,64 @@ impl PgShopProjectionQuery {
         Self { pool }
     }
 
+    /// Replays events in stream order. Already-projected events are skipped by
+    /// their audit sequence, making this operation safe to repeat.
+    pub async fn project_events(
+        &self,
+        aggregate_id: &str,
+        events: &[EventEnvelope<ShopAggregate>],
+    ) -> Result<(), sqlx::Error> {
+        for event in events {
+            self.apply_event_with_retry(aggregate_id, event).await?;
+        }
+        Ok(())
+    }
+
+    /// Confirms that every event in the event stream has an audit projection.
+    pub async fn is_current(
+        &self,
+        shop_id: Uuid,
+        expected_event_count: i64,
+        expected_last_sequence: Option<i64>,
+    ) -> Result<bool, sqlx::Error> {
+        let (event_count, last_sequence): (i64, Option<i64>) = sqlx::query_as(
+            r#"
+            SELECT COUNT(*)::BIGINT, MAX(event_sequence)
+            FROM shop_audit_events
+            WHERE shop_id = $1
+            "#,
+        )
+        .bind(shop_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(event_count == expected_event_count && last_sequence == expected_last_sequence)
+    }
+
+    async fn apply_event_with_retry(
+        &self,
+        aggregate_id: &str,
+        event: &EventEnvelope<ShopAggregate>,
+    ) -> Result<(), sqlx::Error> {
+        let mut attempts = 0_u32;
+
+        loop {
+            match self.apply_event(aggregate_id, event).await {
+                Ok(()) => return Ok(()),
+                Err(sqlx::Error::Protocol(message))
+                    if message.contains("sequence gap") && attempts < 5 =>
+                {
+                    // A later command may reach the projection before an
+                    // earlier event. Release the advisory lock and retry.
+                    let delay_ms = 10_u64.saturating_mul(2_u64.pow(attempts));
+                    attempts += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
     async fn apply_event(
         &self,
         aggregate_id: &str,
@@ -47,17 +105,37 @@ impl PgShopProjectionQuery {
         .fetch_one(&mut *tx)
         .await?;
 
-        if let Some(last_sequence) = last_sequence {
-            if event_sequence <= last_sequence {
-                tx.rollback().await?;
-                return Ok(());
+        match last_sequence {
+            Some(last_sequence) if event_sequence <= last_sequence => {
+                let already_projected: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM shop_audit_events WHERE shop_id = $1 AND event_sequence = $2)",
+                )
+                .bind(aggregate_shop_id)
+                .bind(event_sequence)
+                .fetch_one(&mut *tx)
+                .await?;
+
+                if already_projected {
+                    tx.rollback().await?;
+                    return Ok(());
+                }
+
+                return Err(sqlx::Error::Protocol(format!(
+                    "Shop projection sequence gap: event {event_sequence} is missing before projected sequence {last_sequence} for {aggregate_shop_id}"
+                )));
             }
-            if event_sequence != last_sequence + 1 {
+            Some(last_sequence) if event_sequence != last_sequence + 1 => {
                 return Err(sqlx::Error::Protocol(format!(
                     "Shop projection sequence gap for {aggregate_shop_id}: expected {}, received {event_sequence}",
                     last_sequence + 1
                 )));
             }
+            None if event_sequence != 0 => {
+                return Err(sqlx::Error::Protocol(format!(
+                    "Shop projection sequence gap for {aggregate_shop_id}: expected 0, received {event_sequence}"
+                )));
+            }
+            _ => {}
         }
 
         let (event_type, actor_user_id, occurred_at, audit_payload) = match &envelope.payload {
@@ -311,33 +389,12 @@ async fn insert_branch(
 #[async_trait]
 impl Query<ShopAggregate> for PgShopProjectionQuery {
     async fn dispatch(&self, aggregate_id: &str, events: &[EventEnvelope<ShopAggregate>]) {
-        for event in events {
-            let mut attempts = 0_u32;
-
-            loop {
-                match self.apply_event(aggregate_id, event).await {
-                    Ok(()) => break,
-                    Err(sqlx::Error::Protocol(message))
-                        if message.contains("sequence gap") && attempts < 5 =>
-                    {
-                        // A later command's projection may run before the prior
-                        // command's projection finishes. Retry briefly after
-                        // releasing the per-shop advisory transaction lock.
-                        let delay_ms = 10_u64.saturating_mul(2_u64.pow(attempts));
-                        attempts += 1;
-                        tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
-                    }
-                    Err(error) => {
-                        tracing::error!(
-                            aggregate_id,
-                            sequence = event.sequence,
-                            error = ?error,
-                            "shop projection update failed"
-                        );
-                        return;
-                    }
-                }
-            }
+        if let Err(error) = self.project_events(aggregate_id, events).await {
+            tracing::error!(
+                aggregate_id,
+                error = ?error,
+                "shop projection update failed"
+            );
         }
     }
 }
