@@ -1,6 +1,6 @@
 # Barberaus — Project Status
 
-**Snapshot date:** 2026-12-18  
+**Snapshot date:** 2026-12-19  
 **Main HEAD after integration:** `36293f3816f6978f50876e3d90fe53a7d0905443`  
 **Merged implementation PRs:** #17–#23  
 **Merged documentation PR:** #24  
@@ -36,7 +36,7 @@ The user previously reported 100 Rust tests passing before the latest B2 branch 
 | Barber discovery and follows | Implemented on main | Normalized `barber_profiles` and client follow projection; existing direct location search still needs the B2 branch/mobile paths. |
 | Capability/workspace separation | Merged in PR #22 | Canonical barber ownership, typed workspace context and protected switching. |
 | Initial barber onboarding | Merged in PR #23 | Owned barber profile creation, specialties and minimal Barber workspace. Latest focused Android fixes still need retest. |
-| B2 shop foundation | In progress on `feat/b2-shop-domain-foundation` | Initial migration, Shop aggregate/events, relational projections, application service, authenticated shop/branch endpoints and focused domain tests have been added. No local build/test/migration execution has been recorded yet. |
+| B2 shop foundation | In progress on `feat/b2-shop-domain-foundation` | Initial migration, Shop aggregate/events, relational projections, application service, authenticated shop/branch endpoints and focused tests are pushed. User-reported `cargo test` passed 107/107 before the latest small cleanup; rerun is pending. Clean-database migrations and projection integration remain unverified. |
 | B2 membership lifecycle | Not implemented | Join requests, shop invitations, manager permissions, transfer, departure and termination remain future B2 work. |
 | B2 barber-to-branch assignments | Not implemented | Approval/rejection, eligible barber rules and discovery visibility remain future B2 work. |
 | B2 mobile coverage | Not implemented | Worldwide Nominatim/OSM administrative-object and boundary contract remains to be inspected/extended. |
@@ -59,7 +59,7 @@ The user previously reported 100 Rust tests passing before the latest B2 branch 
   - `POST /api/v1/me/shops/{shop_id}/branches/{branch_id}/deactivate`
   - `POST /api/v1/me/shops/{shop_id}/branches/{branch_id}/reactivate`
 - Current branch-management commands are owner-only. Manager permissions and the full membership/assignment workflows are not yet implemented.
-- Domain tests cover private draft creation, explicit pin confirmation, WGS84 validation, owner authorization, case-insensitive branch-name uniqueness and reversible deactivation. Tests are written but have not been run in this environment.
+- Tests cover private draft creation, explicit pin confirmation, WGS84 validation, owner authorization, case-insensitive branch-name uniqueness, reversible deactivation and existing route validation. User reported 107 tests passing before the latest cleanup; rerun after pulling the newest commit.
 
 ### Known implementation limitation
 
@@ -75,8 +75,8 @@ The current custom CQRS query projection logs persistent database projection fai
 
 ## Verification and working rules
 
-- No B2 migration has been applied and no B2 Cargo tests/build have been run in the current environment.
-- Do not attribute previous test results to the new B2 branch.
+- User ran `cargo test` on the B2 branch: **107 passed, 0 failed**, prior to the latest removal of legacy barber-capability state and unused-code cleanup. Re-run after pulling the newest commit.
+- No B2 migration has been applied to a fresh disposable database yet; PostGIS projection integration remains unverified.
 - Do not add GitHub Actions workflows; local verification is preferred.
 - Report implementation and verification separately.
 - No PR is merged without Ahmed's explicit approval.
