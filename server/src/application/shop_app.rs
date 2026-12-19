@@ -6,11 +6,14 @@ use crate::{
         error::{AccessError, AppError, ConflictKind},
         ports::{
             barber_profile_repository::BarberProfileRepository,
-            shop_repository::{ShopRepository, ShopSummaryRecord},
+            shop_repository::{PendingShopJoinRequestRecord, ShopRepository, ShopSummaryRecord},
         },
     },
     cqrs::{ShopCqrs, ShopProjectionRecoveryError},
-    domain::shop::{aggregate::{NewShopBranch, ShopCommand}, events::ShopEvent},
+    domain::{
+        errors::UserDomainError,
+        shop::{aggregate::{NewShopBranch, ShopCommand}, events::ShopEvent},
+    },
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +29,13 @@ pub struct CreatedBranchRecord {
     pub branch_id: Uuid,
     pub location_id: Uuid,
     pub display_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MembershipRequestRecord {
+    pub shop_id: Uuid,
+    pub membership_id: Uuid,
+    pub status: &'static str,
 }
 
 fn existing_shop_creation(
@@ -297,6 +307,97 @@ impl ShopApp {
             .await?;
         self.ensure_projection_current(shop_id).await?;
         Ok(())
+    }
+
+    /// A barber may request membership once per shop while no active or
+    /// pending membership exists. The target account must own a barber profile.
+    pub async fn request_to_join(
+        &self,
+        applicant_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<MembershipRequestRecord, AppError> {
+        if self
+            .barber_profiles
+            .get_owned_profile(applicant_user_id)
+            .await?
+            .is_none()
+        {
+            return Err(AppError::User(UserDomainError::NotABarber));
+        }
+
+        self.ensure_projection_current(shop_id).await?;
+        let membership_id = Uuid::new_v4();
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::RequestToJoin {
+                    applicant_user_id,
+                    membership_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+
+        Ok(MembershipRequestRecord {
+            shop_id,
+            membership_id,
+            status: "pending_approval",
+        })
+    }
+
+    /// Until manager-grant lifecycle commands are available, only the shop
+    /// owner can review a barber's pending request.
+    pub async fn decide_join_request(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        membership_id: Uuid,
+        approved: bool,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideJoinRequest {
+                    actor_user_id,
+                    membership_id,
+                    approved,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    pub async fn withdraw_join_request(
+        &self,
+        applicant_user_id: Uuid,
+        shop_id: Uuid,
+        membership_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::WithdrawJoinRequest {
+                    actor_user_id: applicant_user_id,
+                    membership_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    pub async fn list_pending_join_requests(
+        &self,
+        owner_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<Vec<PendingShopJoinRequestRecord>, AppError> {
+        self.repository
+            .list_pending_join_requests(shop_id, owner_user_id)
+            .await
+            .map_err(Into::into)
     }
 
     pub async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<ShopSummaryRecord>, AppError> {
