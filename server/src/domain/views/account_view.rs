@@ -6,7 +6,6 @@ use uuid::Uuid;
 use crate::domain::user::account_aggregate::{Gender, UserAccountAggregate};
 use crate::domain::user::client_profile_aggregate::ClientProfileAggregate;
 use crate::domain::user::events::ClientProfileEvent;
-use crate::domain::user::events::UserAccountEvent;
 use crate::domain::user::value_objects::CropCoordinates;
 
 // -----------------------------------------------------------------------------
@@ -76,10 +75,6 @@ impl View<UserAccountAggregate> for AccountView {
                 }
                 self.updated_at = Some(*verified_at);
             }
-
-            // Kept on the legacy account event stream for replay compatibility.
-            // Barber capability is now queried from barber_profiles.user_id.
-            UserAccountEvent::BarberProfileEnabled { .. } => {}
         }
     }
 }
@@ -176,9 +171,8 @@ mod tests {
 
     use super::{AccountView, ClientProfileViewSection, IdentityViewSection};
     use crate::domain::user::{
-        account_aggregate::UserAccountAggregate,
         client_profile_aggregate::ClientProfileAggregate,
-        events::{ClientProfileEvent, UserAccountEvent},
+        events::ClientProfileEvent,
     };
 
     #[test]
@@ -302,26 +296,5 @@ mod tests {
         let payload = serde_json::to_value(view).unwrap();
         assert!(payload["identity"].get("has_client_profile").is_none());
         assert!(payload["identity"].get("has_barber_profile").is_none());
-    }
-
-    #[test]
-    fn legacy_barber_capability_event_does_not_project_an_ownership_flag() {
-        let user_id = Uuid::new_v4();
-        let mut view = AccountView::default();
-        let event = EventEnvelope::<UserAccountAggregate> {
-            aggregate_id: user_id.to_string(),
-            sequence: 2,
-            payload: UserAccountEvent::BarberProfileEnabled {
-                user_id,
-                enabled_at: Utc::now(),
-            },
-            metadata: HashMap::new(),
-        };
-
-        view.update(&event);
-
-        let payload = serde_json::to_value(view).unwrap();
-        assert!(payload["identity"].is_null());
-        assert!(payload.get("has_barber_profile").is_none());
     }
 }
