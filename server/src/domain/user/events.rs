@@ -25,10 +25,6 @@ pub enum UserAccountEvent {
         user_id: Uuid,
         verified_at: DateTime<Utc>,
     },
-    BarberProfileEnabled {
-        user_id: Uuid,
-        enabled_at: DateTime<Utc>,
-    },
 }
 
 impl DomainEvent for UserAccountEvent {
@@ -36,7 +32,6 @@ impl DomainEvent for UserAccountEvent {
         match self {
             UserAccountEvent::UserRegistered { .. } => "UserRegistered".to_string(),
             UserAccountEvent::EmailVerified { .. } => "EmailVerified".to_string(),
-            UserAccountEvent::BarberProfileEnabled { .. } => "BarberProfileEnabled".to_string(),
         }
     }
 
@@ -44,7 +39,6 @@ impl DomainEvent for UserAccountEvent {
         match self {
             UserAccountEvent::UserRegistered { .. } => "1.0".to_string(),
             UserAccountEvent::EmailVerified { .. } => "1.0".to_string(),
-            UserAccountEvent::BarberProfileEnabled { .. } => "1.0".to_string(),
         }
     }
 }
