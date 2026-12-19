@@ -75,6 +75,21 @@ Migration: `server/migrations/20261219100000_b2_membership_lifecycle.sql`.
 
 The schema provides foreign keys, state/timestamp checks and unique pending/current indexes. Domain commands and transactional projections remain responsible for checking membership status/role, current ownership, inviter authority and atomic multi-row updates. A persisted manager grant alone must never authorize a user whose membership is no longer active.
 
+## Implementation status (2026-12-19)
+
+The schema migration was applied successfully by the dedicated PostgreSQL/PostGIS E2E after the SQLx embedded-migration rebuild watcher was added.
+
+The first workflow slice is implemented on the feature branch:
+- Barber-owned-profile check before submitting a join request.
+- Retained barber_request membership row in pending_approval.
+- Owner-only approval/rejection, with terminal outcomes retained as active / rejected.
+- Applicant-only withdrawal, retained as withdrawn.
+- Owner-filtered pending-request listing.
+- Aggregate events and transactionally updated membership/audit projections.
+- Domain and PostgreSQL E2E assertions added for the lifecycle and access boundaries.
+
+The new workflow code has not yet been user-verified locally. Until manager-grant commands and authorization reads are implemented, this first slice deliberately permits only the owner to review join requests. Shop invitation/acceptance, manager lifecycle, membership termination/leave and ownership transfer remain unimplemented.
+
 ## Alternatives considered
 
 - **Make manager a membership role:** rejected because manager is an additional permission for an existing barber, and revoking it must preserve the barber's membership and branch assignments.
@@ -84,7 +99,7 @@ The schema provides foreign keys, state/timestamp checks and unique pending/curr
 
 ## Consequences and follow-up
 
-- B2.2 implementation must add aggregate commands/events and application authorization before exposing membership endpoints.
+- Remaining B2.2 implementation must add shop invitations, manager-grant lifecycle, membership termination/leave and ownership-transfer commands/events. Manager-authorized endpoints must wait until current persisted manager grants are checked.
 - Projection updates for membership end, manager grant end and ownership transfer must be in the same database transaction as the audit sequence.
 - Notifications are emitted only after successful state transitions; delivery retries/outbox integration are a separate concern and must not be mixed into domain authorization.
 - Branch-assignment requests, assignment approval, discoverability, mobile coverage, and discovery composition remain later B2 work.
@@ -95,5 +110,9 @@ The schema provides foreign keys, state/timestamp checks and unique pending/curr
 - `server/migrations/20261218190000_b2_shop_foundation.sql`
 - `server/migrations/20261219100000_b2_membership_lifecycle.sql`
 - `server/src/domain/shop/aggregate.rs`
+- `server/src/domain/shop/events.rs`
+- `server/src/application/shop_app.rs`
 - `server/src/infrastructure/persistence/pg_shop_projection.rs`
+- `server/src/infrastructure/persistence/shop_projection_e2e.rs`
+- `server/src/transport/http/router/shop.rs`
 - `docs/delivery/next-task.md`
