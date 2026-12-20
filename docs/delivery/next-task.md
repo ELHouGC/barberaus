@@ -6,7 +6,7 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest source/migration HEAD:** `736383715b5b92eb80cf2f222e38946d14749794`  
+**Latest source/migration HEAD:** `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`  
 **Latest user-verified B2 code HEAD:** `7bee38ff1add131c0627f49f0c185d12f82b4112`  
 **Current slice:** manager grants and delegated join-request review — implementation added; local verification pending
 
@@ -63,7 +63,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 ## Execution status
 
-**Current slice: B2.2 manager-grant lifecycle and manager-authorized join-request review.** Implemented on `feat/b2-shop-domain-foundation` through code HEAD `736383715b5b92eb80cf2f222e38946d14749794`; local verification is pending. The preceding barber join-request and shop-invitation workflows were verified at `7bee38ff1add131c0627f49f0c185d12f82b4112`.
+**Current slice: B2.2 manager-grant lifecycle and manager-authorized join-request review.** Implemented on `feat/b2-shop-domain-foundation` through code HEAD `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`; local verification is pending. The preceding barber join-request and shop-invitation workflows were verified at `7bee38ff1add131c0627f49f0c185d12f82b4112`.
 
 ### Implemented in this slice
 
@@ -120,7 +120,7 @@ At code HEAD `7bee38ff1add131c0627f49f0c185d12f82b4112`:
 
 ### Manager-grant verification required
 
-At code HEAD `736383715b5b92eb80cf2f222e38946d14749794`, the manager-grant tests and projection paths have been added but have not been run locally. After syncing, run from `server/`:
+At code HEAD `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`, the manager-grant tests and projection paths have been added but have not been run locally. After syncing, run from `server/`:
 - `cargo fmt`
 - `cargo test`
 - `cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture` against the dedicated PostgreSQL/PostGIS test database.
