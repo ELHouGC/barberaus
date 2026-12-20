@@ -318,6 +318,11 @@ fn shop(e: &ShopDomainError) -> Spec {
             "OWNER_MUST_TRANSFER_BEFORE_LEAVING",
             "Transfer shop ownership before leaving the shop",
         ),
+        OwnershipTransferAlreadyPending => spec(S::CONFLICT, "OWNERSHIP_TRANSFER_ALREADY_PENDING", "An ownership transfer is already pending"),
+        OwnershipTransferTargetNotEligible => spec(S::CONFLICT, "OWNERSHIP_TRANSFER_TARGET_NOT_ELIGIBLE", "The proposed owner must be an active barber member"),
+        OwnershipTransferAlreadyExists => spec(S::CONFLICT, "OWNERSHIP_TRANSFER_ALREADY_EXISTS", "Ownership transfer ID already exists"),
+        OwnershipTransferNotFound => spec(S::NOT_FOUND, "OWNERSHIP_TRANSFER_NOT_FOUND", "Ownership transfer was not found"),
+        OwnershipTransferNotPending => spec(S::CONFLICT, "OWNERSHIP_TRANSFER_NOT_PENDING", "Ownership transfer is no longer pending"),
     }
 }
 
