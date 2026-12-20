@@ -262,6 +262,29 @@ pub async fn withdraw_shop_join_request(
     Ok(Json(ApiResponse::success(())))
 }
 
+pub async fn terminate_shop_membership(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .terminate_membership(auth.user_id(), shop_id, membership_id)
+        .await?;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn leave_shop(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state.shop_app.leave_shop(auth.user_id(), shop_id).await?;
+
+    Ok(Json(ApiResponse::success(())))
+}
+
 pub async fn create_my_shop(
     State(state): State<AppState>,
     auth: AuthContext,
