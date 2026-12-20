@@ -6,8 +6,8 @@ use crate::application::ports::{
     repo_error::RepoError,
     shop_repository::{
         PendingShopInvitationRecord, PendingShopJoinRequestRecord,
-        PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopRepository,
-        ShopSummaryRecord,
+        PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopMemberRecord,
+        ShopRepository, ShopSummaryRecord,
     },
 };
 
@@ -199,6 +199,63 @@ impl ShopRepository for PgShopRepository {
         .map_err(db_err("shop.list_manager_grants_for_owner"))
         .map(|rows| rows.into_iter().map(Into::into).collect())
     }
+
+    async fn list_active_members_for_manager(
+        &self,
+        shop_id: Uuid,
+        actor_user_id: Uuid,
+    ) -> Result<Vec<ShopMemberRecord>, RepoError> {
+        sqlx::query_as::<_, ShopMemberRow>(
+            r#"
+            SELECT
+                membership.membership_id,
+                membership.user_id,
+                barber.barber_id,
+                barber.display_name,
+                membership.member_role,
+                EXISTS (
+                    SELECT 1
+                    FROM shop_manager_grants AS manager_grant
+                    WHERE manager_grant.shop_id = membership.shop_id
+                      AND manager_grant.membership_id = membership.membership_id
+                      AND manager_grant.grant_status = 'active'
+                ) AS is_manager,
+                COALESCE(membership.decided_at, membership.created_at) AS joined_at
+            FROM shops AS shop
+            INNER JOIN shop_memberships AS membership
+                ON membership.shop_id = shop.shop_id
+               AND membership.membership_status = 'active'
+            INNER JOIN barber_profiles AS barber
+                ON barber.user_id = membership.user_id
+            WHERE shop.shop_id = $1
+              AND (
+                  shop.owner_user_id = $2
+                  OR EXISTS (
+                      SELECT 1
+                      FROM shop_manager_grants AS manager_grant
+                      INNER JOIN shop_memberships AS manager_membership
+                          ON manager_membership.shop_id = manager_grant.shop_id
+                         AND manager_membership.membership_id = manager_grant.membership_id
+                         AND manager_membership.user_id = $2
+                         AND manager_membership.membership_status = 'active'
+                         AND manager_membership.member_role = 'barber'
+                      WHERE manager_grant.shop_id = shop.shop_id
+                        AND manager_grant.grant_status = 'active'
+                  )
+              )
+            ORDER BY
+                CASE WHEN membership.member_role = 'owner' THEN 0 ELSE 1 END,
+                joined_at,
+                membership.membership_id
+            "#,
+        )
+        .bind(shop_id)
+        .bind(actor_user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("shop.list_active_members_for_manager"))
+        .map(|rows| rows.into_iter().map(Into::into).collect())
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -216,6 +273,31 @@ impl From<PendingShopManagerInvitationRow> for PendingShopManagerInvitationRecor
             shop_name: row.shop_name,
             manager_grant_id: row.manager_grant_id,
             invited_at: row.invited_at,
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct ShopMemberRow {
+    membership_id: Uuid,
+    user_id: Uuid,
+    barber_id: Uuid,
+    display_name: String,
+    member_role: String,
+    is_manager: bool,
+    joined_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<ShopMemberRow> for ShopMemberRecord {
+    fn from(row: ShopMemberRow) -> Self {
+        Self {
+            membership_id: row.membership_id,
+            user_id: row.user_id,
+            barber_id: row.barber_id,
+            display_name: row.display_name,
+            member_role: row.member_role,
+            is_manager: row.is_manager,
+            joined_at: row.joined_at,
         }
     }
 }
