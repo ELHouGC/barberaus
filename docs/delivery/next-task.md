@@ -1,12 +1,12 @@
 # Delivery Handoff — B2 Work Arrangements
 
-**Snapshot date:** 2026-12-19  
+**Snapshot date:** 2026-12-20  
 **Repository:** `ELHouGC/barberaus`  
 **Implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest implementation HEAD:** `eee311ccb45f353057289ad06a1b6277992bc47d`  
+**Latest source/migration HEAD:** `8074f4564332cc9d5bc40422f44bd9670739655c`  
 **Latest user-verified B2 code HEAD:** `24ed7cd357d4b0e4f50010176ce145d9775e75ac`  
 **Current slice:** shop invitations and barber acceptance/decline — implementation added; local verification pending
 
@@ -34,7 +34,7 @@ Projection recovery is retry-on-access, not a background worker or durable retry
 
 **The B2.2 schema and first membership-request workflow are implemented and locally verified at `24ed7cd357d4b0e4f50010176ce145d9775e75ac`.**
 
-- Migration: `server/migrations/20261219100000_b2_membership_lifecycle.sql`.
+- Migrations: `server/migrations/20261219100000_b2_membership_lifecycle.sql` and `server/migrations/20261220120000_b2_shop_invitation_inbox_index.sql` (user-leading partial index for pending inbox reads).
 - ADR: [ADR-0003 — Shop membership, manager authority and ownership transfer](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 - Existing `shop_memberships` now admits an explicit `cancelled` terminal state and constrains pending states to their matching join origin.
 - `shop_manager_grants` represents manager invitation/acceptance/revocation separately from barber membership and branch assignment.
@@ -70,6 +70,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Shop owner can invite an existing account-owned barber profile by its public `barber_id`. The server resolves the profile to its account and does not accept a client-supplied `user_id`.
 - Invitation creates a retained `shop_invitation` membership row in `pending_acceptance`, with the owner recorded as `created_by_user_id`.
 - Only the invited account can accept or decline. Acceptance changes the membership to `active`; decline is retained as `rejected` with terminal timestamps.
+- Added an authenticated pending-invitation inbox. It lists only pending invitations addressed to the current account, including the shop name and invitation timestamp; accepted/declined invitations disappear from the inbox.
 - A declined invitation can be reissued with a new membership ID; prior membership history remains.
 - Join requests and shop invitations share the active/pending membership uniqueness constraints.
 - Aggregate commands/events, transactional PostgreSQL/audit projections, HTTP DTOs/handlers/routes and error mappings are added.
@@ -77,6 +78,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 ### API added
 
+- `GET /api/v1/me/shop-invitations` — current account's pending invitations.
 - `POST /api/v1/me/shops/{shop_id}/invitations` — JSON body: `{ "barber_id": "..." }`.
 - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/accept`.
 - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/decline`.
@@ -84,7 +86,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 ### Tests added; local verification pending
 
 - Domain tests cover pending → active acceptance, owner-only invitation, invitee-only response, decline retention, repeated-response rejection, re-invitation with a new ID, duplicate active/pending prevention and cross-path uniqueness with barber join requests.
-- The dedicated PostgreSQL/PostGIS E2E now covers profile resolution, unknown barber IDs, authorization, invitation persistence, acceptance, decline, re-invitation, lifecycle timestamps and audit projection events.
+- The dedicated PostgreSQL/PostGIS E2E now covers profile resolution, unknown barber IDs, authorization, invitation persistence, recipient-only inbox visibility, inbox removal after acceptance, decline, re-invitation, lifecycle timestamps and audit projection events.
 - These new checks have not yet been run locally. Do not treat source/test additions as passing verification.
 
 ### Verification required
