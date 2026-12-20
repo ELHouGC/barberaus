@@ -116,7 +116,7 @@ Implemented and locally verified at code HEAD `7bee38ff1add131c0627f49f0c185d12f
 
 ### Manager-grant lifecycle — implemented on branch; local verification pending
 
-Added after the verified barber-invitation workflow, at code HEAD `736383715b5b92eb80cf2f222e38946d14749794`:
+Added after the verified barber-invitation workflow, at code HEAD `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`:
 
 - The owner can appoint an existing active barber member by inviting the member's public `barber_id`. The server resolves the account through the canonical barber profile and the aggregate checks for active membership in that shop.
 - Only the invited account may accept or decline. The owner may cancel a pending manager invitation or revoke an accepted manager grant.
