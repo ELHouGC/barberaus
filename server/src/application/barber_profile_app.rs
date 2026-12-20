@@ -10,7 +10,7 @@ use crate::{
     },
     cqrs::BarberProfileCqrs,
     domain::{
-        errors::{BarberDomainError, UserDomainError},
+        errors::UserDomainError,
         barber_profile::aggregate::{BarberProfileCommand, barber_profile_id_for_user},
     },
 };
