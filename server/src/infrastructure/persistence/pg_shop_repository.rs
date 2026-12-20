@@ -6,7 +6,7 @@ use crate::application::ports::{
     repo_error::RepoError,
     shop_repository::{
         PendingShopInvitationRecord, PendingShopJoinRequestRecord,
-        PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopMemberRecord,
+        PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord, ShopManagerGrantRecord, ShopMemberRecord,
         ShopRepository, ShopSummaryRecord,
     },
 };
@@ -200,6 +200,21 @@ impl ShopRepository for PgShopRepository {
         .map(|rows| rows.into_iter().map(Into::into).collect())
     }
 
+    async fn list_pending_ownership_transfers_for_user(
+        &self, user_id: Uuid,
+    ) -> Result<Vec<PendingShopOwnershipTransferRecord>, RepoError> {
+        sqlx::query_as::<_, PendingOwnershipTransferRow>(
+            r#"SELECT transfer.shop_id, shop.name AS shop_name, transfer.transfer_id,
+                      transfer.previous_owner_user_id, transfer.previous_owner_role, transfer.created_at AS proposed_at
+               FROM shop_ownership_transfers AS transfer
+               INNER JOIN shops AS shop ON shop.shop_id=transfer.shop_id
+               WHERE transfer.proposed_owner_user_id=$1 AND transfer.transfer_status='pending_acceptance'
+               ORDER BY transfer.created_at, transfer.transfer_id"#,
+        ).bind(user_id).fetch_all(&self.pool).await
+            .map_err(db_err("shop.list_pending_ownership_transfers"))
+            .map(|rows| rows.into_iter().map(Into::into).collect())
+    }
+
     async fn list_active_members_for_manager(
         &self,
         shop_id: Uuid,
@@ -274,6 +289,23 @@ impl From<PendingShopManagerInvitationRow> for PendingShopManagerInvitationRecor
             manager_grant_id: row.manager_grant_id,
             invited_at: row.invited_at,
         }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct PendingOwnershipTransferRow {
+    shop_id: Uuid,
+    shop_name: String,
+    transfer_id: Uuid,
+    previous_owner_user_id: Uuid,
+    previous_owner_role: String,
+    proposed_at: chrono::DateTime<chrono::Utc>,
+}
+impl From<PendingOwnershipTransferRow> for PendingShopOwnershipTransferRecord {
+    fn from(row: PendingOwnershipTransferRow) -> Self {
+        Self { shop_id: row.shop_id, shop_name: row.shop_name, transfer_id: row.transfer_id,
+            previous_owner_user_id: row.previous_owner_user_id,
+            previous_owner_role: row.previous_owner_role, proposed_at: row.proposed_at }
     }
 }
 
