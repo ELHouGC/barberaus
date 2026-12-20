@@ -71,7 +71,7 @@ The test build reports non-failing dead-code warnings for currently unused appli
 ## Consequences and follow-up
 
 - Discovery must query shop branches through `shop_branches → locations` and barber assignments; direct `barber_location_assignments` is not by itself the new shop relationship.
-- Membership and branch-assignment authorization must be added before inviting/accepting/assigning users.
+- Persisted manager authorization and branch-assignment authorization must be added before enabling manager operations or branch assignments. Owner-issued shop invitations and invitee responses are implemented in the current B2.2 slice.
 - The existing map/location provider decisions are recorded separately in [ADR-0001](ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
 - The complete migration sequence through the first join-request workflow was verified at branch HEAD `24ed7cd357d4b0e4f50010176ce145d9775e75ac`: regular Cargo suite **111 passed, 0 failed, 1 ignored**; dedicated E2E **1 passed, 0 failed**. The later invitation and recipient-inbox changes, including migration `20261220120000_b2_shop_invitation_inbox_index.sql`, are implemented but have not yet been run locally.
 
