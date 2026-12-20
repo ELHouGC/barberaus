@@ -919,7 +919,7 @@ impl PgShopProjectionQuery {
                 let new = sqlx::query("UPDATE shop_memberships SET member_role='owner' WHERE shop_id=$1 AND membership_id=$2 AND user_id=$3 AND member_role='barber' AND membership_status='active'")
                     .bind(aggregate_shop_id).bind(proposed_owner_membership_id).bind(proposed_owner_user_id).execute(&mut *tx).await?;
                 if old.rows_affected()!=1 || new.rows_affected()!=1 { return Err(sqlx::Error::RowNotFound); }
-                sqlx::query("UPDATE shop_manager_grants SET grant_status='revoked', ended_at=$3 WHERE shop_id=$1 AND membership_id=$2 AND grant_status='active'")
+                sqlx::query("UPDATE shop_manager_grants SET grant_status='revoked', decided_at=$3, ended_at=$3 WHERE shop_id=$1 AND membership_id=$2 AND grant_status='active'")
                     .bind(aggregate_shop_id).bind(proposed_owner_membership_id).bind(accepted_at).execute(&mut *tx).await?;
                 sqlx::query("UPDATE shops SET owner_user_id=$2, updated_at=$3 WHERE shop_id=$1")
                     .bind(aggregate_shop_id).bind(proposed_owner_user_id).bind(accepted_at).execute(&mut *tx).await?;
@@ -927,7 +927,7 @@ impl PgShopProjectionQuery {
                     sqlx::query("INSERT INTO shop_manager_grants (manager_grant_id,shop_id,membership_id,grant_origin,grant_status,granted_by_user_id,created_at,decided_at) VALUES ($1,$2,$3,'ownership_transfer','active',$4,$5,$5)")
                         .bind(grant_id).bind(aggregate_shop_id).bind(from_membership_id).bind(proposed_owner_user_id).bind(accepted_at).execute(&mut *tx).await?;
                 } else {
-                    sqlx::query("UPDATE shop_manager_grants SET grant_status='revoked', ended_at=$3 WHERE shop_id=$1 AND membership_id=$2 AND grant_status='active'")
+                    sqlx::query("UPDATE shop_manager_grants SET grant_status='revoked', decided_at=$3, ended_at=$3 WHERE shop_id=$1 AND membership_id=$2 AND grant_status='active'")
                         .bind(aggregate_shop_id).bind(from_membership_id).bind(accepted_at).execute(&mut *tx).await?;
                 }
                 ("ShopOwnershipTransferAccepted", Some(*proposed_owner_user_id), *accepted_at,
