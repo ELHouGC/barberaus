@@ -18,7 +18,7 @@ use crate::{
         errors::UserDomainError,
         shop::{
             aggregate::{NewShopBranch, ShopCommand},
-            events::ShopEvent,
+            events::{FormerOwnerRole, ShopEvent},
         },
     },
 };
@@ -616,6 +616,41 @@ impl ShopApp {
                 },
             )
             .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    pub async fn propose_ownership_transfer(
+        &self, owner_user_id: Uuid, shop_id: Uuid, proposed_owner_membership_id: Uuid,
+        previous_owner_role: FormerOwnerRole,
+    ) -> Result<Uuid, AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        let transfer_id = Uuid::new_v4();
+        self.cqrs.execute(&shop_id.to_string(), ShopCommand::ProposeOwnershipTransfer {
+            actor_user_id: owner_user_id, transfer_id, proposed_owner_membership_id, previous_owner_role,
+        }).await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(transfer_id)
+    }
+
+    pub async fn decide_ownership_transfer(
+        &self, actor_user_id: Uuid, shop_id: Uuid, transfer_id: Uuid, accepted: bool,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs.execute(&shop_id.to_string(), ShopCommand::DecideOwnershipTransfer {
+            actor_user_id, transfer_id, accepted, previous_owner_manager_grant_id: Uuid::new_v4(),
+        }).await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    pub async fn withdraw_ownership_transfer(
+        &self, owner_user_id: Uuid, shop_id: Uuid, transfer_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs.execute(&shop_id.to_string(), ShopCommand::WithdrawOwnershipTransfer {
+            actor_user_id: owner_user_id, transfer_id,
+        }).await?;
         self.ensure_projection_current(shop_id).await?;
         Ok(())
     }
