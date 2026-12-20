@@ -9,12 +9,13 @@ use crate::{
     state::AppState,
     transport::{
         dto::shop::{
-            BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest, OwnershipTransferResponse, ProposeOwnershipTransferRequest,
+            BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest,
             InviteShopBarberRequest, InviteShopManagerRequest, MembershipRequestResponse,
-            PendingShopInvitationResponse, PendingShopJoinRequestResponse,
-            PendingShopManagerInvitationResponse, PendingShopOwnershipTransferResponse, ShopCreatedResponse, ShopInvitationResponse,
-            ShopManagerGrantResponse, ShopManagerInvitationResponse, ShopMemberResponse,
-            ShopSummaryResponse,
+            OwnershipTransferResponse, PendingShopInvitationResponse,
+            PendingShopJoinRequestResponse, PendingShopManagerInvitationResponse,
+            PendingShopOwnershipTransferResponse, ProposeOwnershipTransferRequest,
+            ShopCreatedResponse, ShopInvitationResponse, ShopManagerGrantResponse,
+            ShopManagerInvitationResponse, ShopMemberResponse, ShopSummaryResponse,
         },
         http::extractors::auth_context::AuthContext,
         response::ApiResponse,
@@ -303,10 +304,16 @@ pub async fn leave_shop(
 }
 
 pub async fn list_my_pending_ownership_transfers(
-    State(state): State<AppState>, auth: AuthContext,
+    State(state): State<AppState>,
+    auth: AuthContext,
 ) -> Result<Json<ApiResponse<Vec<PendingShopOwnershipTransferResponse>>>, AppError> {
-    let transfers = state.shop_app.list_pending_ownership_transfers(auth.user_id()).await?
-        .into_iter().map(Into::into).collect();
+    let transfers = state
+        .shop_app
+        .list_pending_ownership_transfers(auth.user_id())
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
     Ok(Json(ApiResponse::success(transfers)))
 }
 
@@ -316,36 +323,60 @@ pub async fn propose_shop_ownership_transfer(
     Path(shop_id): Path<uuid::Uuid>,
     payload: Result<Json<ProposeOwnershipTransferRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<OwnershipTransferResponse>>, AppError> {
-    let Json(payload) = payload.map_err(|_| AppError::Validation(vec![Violation {
-        pointer: "/".to_string(), key: "validation.invalid_json",
-    }]))?;
-    let transfer_id = state.shop_app.propose_ownership_transfer(
-        auth.user_id(), shop_id, payload.proposed_owner_membership_id, payload.previous_owner_role,
-    ).await?;
-    Ok(Json(ApiResponse::success(OwnershipTransferResponse { transfer_id, status: "pending_acceptance" })))
+    let Json(payload) = payload.map_err(|_| {
+        AppError::Validation(vec![Violation {
+            pointer: "/".to_string(),
+            key: "validation.invalid_json",
+        }])
+    })?;
+    let transfer_id = state
+        .shop_app
+        .propose_ownership_transfer(
+            auth.user_id(),
+            shop_id,
+            payload.proposed_owner_membership_id,
+            payload.previous_owner_role,
+        )
+        .await?;
+    Ok(Json(ApiResponse::success(OwnershipTransferResponse {
+        transfer_id,
+        status: "pending_acceptance",
+    })))
 }
 
 pub async fn accept_shop_ownership_transfer(
-    State(state): State<AppState>, auth: AuthContext,
+    State(state): State<AppState>,
+    auth: AuthContext,
     Path((shop_id, transfer_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
-    state.shop_app.decide_ownership_transfer(auth.user_id(), shop_id, transfer_id, true).await?;
+    state
+        .shop_app
+        .decide_ownership_transfer(auth.user_id(), shop_id, transfer_id, true)
+        .await?;
     Ok(Json(ApiResponse::success(())))
 }
 
 pub async fn reject_shop_ownership_transfer(
-    State(state): State<AppState>, auth: AuthContext,
+    State(state): State<AppState>,
+    auth: AuthContext,
     Path((shop_id, transfer_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
-    state.shop_app.decide_ownership_transfer(auth.user_id(), shop_id, transfer_id, false).await?;
+    state
+        .shop_app
+        .decide_ownership_transfer(auth.user_id(), shop_id, transfer_id, false)
+        .await?;
     Ok(Json(ApiResponse::success(())))
 }
 
 pub async fn withdraw_shop_ownership_transfer(
-    State(state): State<AppState>, auth: AuthContext,
+    State(state): State<AppState>,
+    auth: AuthContext,
     Path((shop_id, transfer_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
-    state.shop_app.withdraw_ownership_transfer(auth.user_id(), shop_id, transfer_id).await?;
+    state
+        .shop_app
+        .withdraw_ownership_transfer(auth.user_id(), shop_id, transfer_id)
+        .await?;
     Ok(Json(ApiResponse::success(())))
 }
 

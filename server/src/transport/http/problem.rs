@@ -318,11 +318,31 @@ fn shop(e: &ShopDomainError) -> Spec {
             "OWNER_MUST_TRANSFER_BEFORE_LEAVING",
             "Transfer shop ownership before leaving the shop",
         ),
-        OwnershipTransferAlreadyPending => spec(S::CONFLICT, "OWNERSHIP_TRANSFER_ALREADY_PENDING", "An ownership transfer is already pending"),
-        OwnershipTransferTargetNotEligible => spec(S::CONFLICT, "OWNERSHIP_TRANSFER_TARGET_NOT_ELIGIBLE", "The proposed owner must be an active barber member"),
-        OwnershipTransferAlreadyExists => spec(S::CONFLICT, "OWNERSHIP_TRANSFER_ALREADY_EXISTS", "Ownership transfer ID already exists"),
-        OwnershipTransferNotFound => spec(S::NOT_FOUND, "OWNERSHIP_TRANSFER_NOT_FOUND", "Ownership transfer was not found"),
-        OwnershipTransferNotPending => spec(S::CONFLICT, "OWNERSHIP_TRANSFER_NOT_PENDING", "Ownership transfer is no longer pending"),
+        OwnershipTransferAlreadyPending => spec(
+            S::CONFLICT,
+            "OWNERSHIP_TRANSFER_ALREADY_PENDING",
+            "An ownership transfer is already pending",
+        ),
+        OwnershipTransferTargetNotEligible => spec(
+            S::CONFLICT,
+            "OWNERSHIP_TRANSFER_TARGET_NOT_ELIGIBLE",
+            "The proposed owner must be an active barber member",
+        ),
+        OwnershipTransferAlreadyExists => spec(
+            S::CONFLICT,
+            "OWNERSHIP_TRANSFER_ALREADY_EXISTS",
+            "Ownership transfer ID already exists",
+        ),
+        OwnershipTransferNotFound => spec(
+            S::NOT_FOUND,
+            "OWNERSHIP_TRANSFER_NOT_FOUND",
+            "Ownership transfer was not found",
+        ),
+        OwnershipTransferNotPending => spec(
+            S::CONFLICT,
+            "OWNERSHIP_TRANSFER_NOT_PENDING",
+            "Ownership transfer is no longer pending",
+        ),
     }
 }
 
@@ -439,8 +459,7 @@ mod tests {
         let membership_inactive = AppError::Shop(ShopDomainError::MembershipNotActive);
         let cannot_terminate_owner = AppError::Shop(ShopDomainError::CannotTerminateOwner);
         let cannot_terminate_manager = AppError::Shop(ShopDomainError::CannotTerminateManager);
-        let owner_must_transfer =
-            AppError::Shop(ShopDomainError::OwnerMustTransferBeforeLeaving);
+        let owner_must_transfer = AppError::Shop(ShopDomainError::OwnerMustTransferBeforeLeaving);
 
         assert_eq!(classify(&already_active).status, S::CONFLICT);
         assert_eq!(classify(&already_active).code, "MEMBERSHIP_ALREADY_ACTIVE");
@@ -452,13 +471,25 @@ mod tests {
         assert_eq!(classify(&missing).status, S::NOT_FOUND);
         assert_eq!(classify(&missing).code, "MEMBERSHIP_REQUEST_NOT_FOUND");
         assert_eq!(classify(&membership_missing).status, S::NOT_FOUND);
-        assert_eq!(classify(&membership_missing).code, "SHOP_MEMBERSHIP_NOT_FOUND");
+        assert_eq!(
+            classify(&membership_missing).code,
+            "SHOP_MEMBERSHIP_NOT_FOUND"
+        );
         assert_eq!(classify(&membership_inactive).status, S::CONFLICT);
-        assert_eq!(classify(&membership_inactive).code, "SHOP_MEMBERSHIP_NOT_ACTIVE");
+        assert_eq!(
+            classify(&membership_inactive).code,
+            "SHOP_MEMBERSHIP_NOT_ACTIVE"
+        );
         assert_eq!(classify(&cannot_terminate_owner).status, S::CONFLICT);
-        assert_eq!(classify(&cannot_terminate_owner).code, "CANNOT_TERMINATE_SHOP_OWNER");
+        assert_eq!(
+            classify(&cannot_terminate_owner).code,
+            "CANNOT_TERMINATE_SHOP_OWNER"
+        );
         assert_eq!(classify(&cannot_terminate_manager).status, S::FORBIDDEN);
-        assert_eq!(classify(&cannot_terminate_manager).code, "CANNOT_TERMINATE_MANAGER");
+        assert_eq!(
+            classify(&cannot_terminate_manager).code,
+            "CANNOT_TERMINATE_MANAGER"
+        );
         assert_eq!(classify(&owner_must_transfer).status, S::CONFLICT);
         assert_eq!(
             classify(&owner_must_transfer).code,

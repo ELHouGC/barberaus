@@ -103,7 +103,10 @@ pub trait ShopRepository: Send + Sync {
         owner_user_id: Uuid,
     ) -> Result<Vec<ShopManagerGrantRecord>, RepoError>;
 
-    async fn list_pending_ownership_transfers_for_user(&self, user_id: Uuid) -> Result<Vec<PendingShopOwnershipTransferRecord>, RepoError>;
+    async fn list_pending_ownership_transfers_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<PendingShopOwnershipTransferRecord>, RepoError>;
 
     /// Lists active shop members for the owner or an active manager.
     async fn list_active_members_for_manager(

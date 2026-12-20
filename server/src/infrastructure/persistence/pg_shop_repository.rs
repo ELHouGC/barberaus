@@ -6,8 +6,8 @@ use crate::application::ports::{
     repo_error::RepoError,
     shop_repository::{
         PendingShopInvitationRecord, PendingShopJoinRequestRecord,
-        PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord, ShopManagerGrantRecord, ShopMemberRecord,
-        ShopRepository, ShopSummaryRecord,
+        PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
+        ShopManagerGrantRecord, ShopMemberRecord, ShopRepository, ShopSummaryRecord,
     },
 };
 
@@ -201,7 +201,8 @@ impl ShopRepository for PgShopRepository {
     }
 
     async fn list_pending_ownership_transfers_for_user(
-        &self, user_id: Uuid,
+        &self,
+        user_id: Uuid,
     ) -> Result<Vec<PendingShopOwnershipTransferRecord>, RepoError> {
         sqlx::query_as::<_, PendingOwnershipTransferRow>(
             r#"SELECT transfer.shop_id, shop.name AS shop_name, transfer.transfer_id,
@@ -303,9 +304,14 @@ struct PendingOwnershipTransferRow {
 }
 impl From<PendingOwnershipTransferRow> for PendingShopOwnershipTransferRecord {
     fn from(row: PendingOwnershipTransferRow) -> Self {
-        Self { shop_id: row.shop_id, shop_name: row.shop_name, transfer_id: row.transfer_id,
+        Self {
+            shop_id: row.shop_id,
+            shop_name: row.shop_name,
+            transfer_id: row.transfer_id,
             previous_owner_user_id: row.previous_owner_user_id,
-            previous_owner_role: row.previous_owner_role, proposed_at: row.proposed_at }
+            previous_owner_role: row.previous_owner_role,
+            proposed_at: row.proposed_at,
+        }
     }
 }
 
