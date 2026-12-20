@@ -13,6 +13,12 @@ pub struct ShopBranchSnapshot {
     pub is_active: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShopMembershipTerminationKind {
+    RemovedByShop,
+    VoluntaryLeave,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ShopEvent {
     ShopCreated {
@@ -111,6 +117,15 @@ pub enum ShopEvent {
         revoked_by_user_id: Uuid,
         revoked_at: DateTime<Utc>,
     },
+    ShopMembershipTerminated {
+        membership_id: Uuid,
+        member_user_id: Uuid,
+        actor_user_id: Uuid,
+        kind: ShopMembershipTerminationKind,
+        cancelled_manager_grant_ids: Vec<Uuid>,
+        revoked_manager_grant_ids: Vec<Uuid>,
+        terminated_at: DateTime<Utc>,
+    },
 }
 
 impl cqrs_es::DomainEvent for ShopEvent {
@@ -132,6 +147,7 @@ impl cqrs_es::DomainEvent for ShopEvent {
             Self::ShopManagerInvitationDeclined { .. } => "ShopManagerInvitationDeclined",
             Self::ShopManagerInvitationCancelled { .. } => "ShopManagerInvitationCancelled",
             Self::ShopManagerGrantRevoked { .. } => "ShopManagerGrantRevoked",
+            Self::ShopMembershipTerminated { .. } => "ShopMembershipTerminated",
         }
         .to_string()
     }
