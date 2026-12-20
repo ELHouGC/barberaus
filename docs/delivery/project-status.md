@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest B2 source HEAD (locally verified):** `ff0e8daf86dc89742a9f40d7b6bef64941072011`  
+**Latest B2 source HEAD (verification pending):** `7d7888df455618e3a042bc4a26f64eeb0af17f2d`  
 **Latest user-verified B2 code HEAD:** `ff0e8daf86dc89742a9f40d7b6bef64941072011`  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
@@ -35,7 +35,8 @@ The latest PR #23 Android feed fixes still need focused device retesting. These 
 | Location resolution | Implemented on main | Self-hosted Nominatim reverse lookup and text search; Android permission path integrated. iOS device verification remains. |
 | Barber discovery and follows | Implemented on main | Normalized barber profiles and client follow projection. Discovery still needs shop-branch and mobile-coverage paths. |
 | Capability/workspace separation | Merged in PR #22 | Canonical barber ownership, typed workspace context and protected switching. |
-| Initial barber onboarding | Merged in PR #23 | Owned barber-profile creation, specialties and minimal Barber workspace. Latest focused Android fixes still need retest. |
+| Initial barber onboarding | Merged in PR #23; backend architecture correction on PR #25 branch | The original direct-SQL create path has been replaced by BarberProfileAggregate and a transactional profile/audit projection. Profile ownership is now mandatory. The new backend correction is pending local verification; latest Android fixes still need retest. |
+| B2 BarberProfile lifecycle | Implemented on PR #25 branch; local verification pending | New BarberProfileAggregate is keyed by deterministic barber_id; BarberProfileCreated is persisted in events; barber_profiles and barber_profile_audit_events are transactionally projected. barber_profiles.user_id is NOT NULL and UNIQUE, no accountless/manual profiles. ShopApp uses the shared BarberProfileApp to resolve profile ownership. New ignored PostgreSQL E2E covers event persistence, failure rollback and replay recovery. Awaiting clean-database migration, cargo and E2E verification. |
 | B2.1 shop foundation | Implemented on PR #25 branch | Shop aggregate/events, normalized PostGIS projection, application service and authenticated shop/branch routes. Projection replay, shop-create idempotency and branch projection checks were user-verified at code HEAD `8fbae02`: regular Cargo tests 107 passed / 0 failed / 1 ignored; dedicated PostgreSQL/PostGIS E2E 1 passed / 0 failed. |
 | B2.2 membership lifecycle | Implemented and locally verified on PR #25 branch | At HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`, the user ran `cargo fmt`, then `cargo test`: **122 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**. Coverage includes join requests, shop invitations, manager grants, membership termination/voluntary leave, the active roster, two-party ownership transfer, and atomic cancellation of a pending transfer when the proposed owner leaves or is terminated. |
 | B2 barber-to-branch assignments | Not implemented | Explicit requests, owner/manager approval or rejection, retained assignment history and eligibility-driven discovery remain backend work. |
