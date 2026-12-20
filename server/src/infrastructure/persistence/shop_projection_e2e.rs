@@ -744,6 +744,34 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     assert_eq!(member_summary[0].membership_role, "barber");
     assert!(member_summary[0].is_manager);
 
+    let owner_roster = shop_app
+        .list_active_members(owner_id, shop_id)
+        .await
+        .expect("owner can list the active shop roster");
+    assert_eq!(owner_roster.len(), 4);
+    assert_eq!(owner_roster[0].member_role, "owner");
+    assert_eq!(owner_roster[0].user_id, owner_id);
+    let roster_manager = owner_roster
+        .iter()
+        .find(|member| member.user_id == applicant_two)
+        .expect("roster includes active manager");
+    assert!(roster_manager.is_manager);
+    assert_eq!(roster_manager.membership_id, accepted_invitation.membership_id);
+
+    let manager_roster = shop_app
+        .list_active_members(applicant_two, shop_id)
+        .await
+        .expect("active manager can list the active shop roster");
+    assert_eq!(manager_roster.len(), 4);
+    assert!(manager_roster.iter().any(|member| member.user_id == owner_id));
+
+    let ordinary_member_roster = shop_app
+        .list_active_members(applicant_one, shop_id)
+        .await
+        .expect("ordinary barber cannot read management roster");
+    assert!(ordinary_member_roster.is_empty());
+
+
     let manager_cannot_appoint_another_manager = shop_app
         .invite_manager(applicant_two, shop_id, applicant_three_barber_id)
         .await;
