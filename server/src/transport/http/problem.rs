@@ -77,6 +77,11 @@ fn classify(err: &AppError) -> Spec {
         AppError::NotFound(Resource::Location) => {
             spec(S::NOT_FOUND, "LOCATION_NOT_FOUND", "Location not found")
         }
+        AppError::NotFound(Resource::BarberProfile) => spec(
+            S::NOT_FOUND,
+            "BARBER_PROFILE_NOT_FOUND",
+            "Barber profile not found",
+        ),
         AppError::NotFound(_) => spec(S::NOT_FOUND, "USER_NOT_FOUND", "User not found"),
         AppError::Conflict(k) => match k {
             ConflictKind::EmailExists => {
@@ -243,6 +248,16 @@ fn shop(e: &ShopDomainError) -> Spec {
             "MEMBERSHIP_REQUEST_NOT_PENDING",
             "Membership request is no longer pending",
         ),
+        MembershipInvitationNotFound => spec(
+            S::NOT_FOUND,
+            "MEMBERSHIP_INVITATION_NOT_FOUND",
+            "Membership invitation not found",
+        ),
+        MembershipInvitationNotPending => spec(
+            S::CONFLICT,
+            "MEMBERSHIP_INVITATION_NOT_PENDING",
+            "Membership invitation is no longer pending",
+        ),
     }
 }
 
@@ -362,6 +377,20 @@ mod tests {
         assert_eq!(classify(&not_pending).code, "MEMBERSHIP_REQUEST_NOT_PENDING");
         assert_eq!(classify(&missing).status, S::NOT_FOUND);
         assert_eq!(classify(&missing).code, "MEMBERSHIP_REQUEST_NOT_FOUND");
+    }
+
+    #[test]
+    fn shop_invitation_errors_have_specific_public_problem_codes() {
+        let missing = AppError::Shop(ShopDomainError::MembershipInvitationNotFound);
+        let not_pending = AppError::Shop(ShopDomainError::MembershipInvitationNotPending);
+        let missing_barber = AppError::NotFound(Resource::BarberProfile);
+
+        assert_eq!(classify(&missing).status, S::NOT_FOUND);
+        assert_eq!(classify(&missing).code, "MEMBERSHIP_INVITATION_NOT_FOUND");
+        assert_eq!(classify(&not_pending).status, S::CONFLICT);
+        assert_eq!(classify(&not_pending).code, "MEMBERSHIP_INVITATION_NOT_PENDING");
+        assert_eq!(classify(&missing_barber).status, S::NOT_FOUND);
+        assert_eq!(classify(&missing_barber).code, "BARBER_PROFILE_NOT_FOUND");
     }
 
     #[test]
