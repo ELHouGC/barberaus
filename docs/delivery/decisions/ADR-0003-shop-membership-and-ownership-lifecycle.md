@@ -133,7 +133,7 @@ Membership termination/voluntary leave and two-party ownership transfer have bee
 
 ### Membership termination and voluntary leave — implemented; local verification pending
 
-The current branch adds `TerminateMembership` and `LeaveShop` commands and a single `ShopMembershipTerminated` event. The event retains the membership row and ends any pending manager invitation (cancelled) or active manager grant (revoked) as part of one transactional projection/audit update.
+The current branch adds `TerminateMembership` and `LeaveShop` commands and a single `ShopMembershipTerminated` event. The event retains the membership row, ends any pending manager invitation (cancelled) or active manager grant (revoked), and cancels any pending ownership transfer targeting that member as part of one transactional projection/audit update. The added transfer-ID list has a serde default so previously stored membership-termination events remain readable.
 
 - The owner or an active manager can terminate an active barber membership.
 - A manager cannot terminate the owner or another active manager. The owner may terminate a manager; the active grant is revoked atomically with the membership.
@@ -148,7 +148,7 @@ The current branch adds `TerminateMembership` and `LeaveShop` commands and a sin
 - The proposed owner receives a recipient-scoped inbox entry and alone may accept or reject; the current owner may withdraw while pending.
 - Acceptance promotes the target's existing membership, demotes the previous owner's existing membership, and updates both `shops.owner_user_id` and `shops.owner_membership_id` in the same projection transaction.
 - The previous owner becomes a barber or receives a manager grant as selected by the proposal. Any pending or active manager grant held by the promoted owner is cancelled or revoked during the same acceptance transaction.
-- Rejected and withdrawn proposals remain in `shop_ownership_transfers` history; a new proposal receives a new transfer ID.
+- Rejected, withdrawn and membership-exit-cancelled proposals remain in `shop_ownership_transfers` history; a new proposal receives a new transfer ID. If the proposed owner leaves or is terminated before accepting, the pending transfer is cancelled in the same membership-termination projection transaction.
 - Local aggregate and PostgreSQL/PostGIS E2E verification is pending.
 
 ## Alternatives considered
@@ -160,7 +160,7 @@ The current branch adds `TerminateMembership` and `LeaveShop` commands and a sin
 
 ## Consequences and follow-up
 
-- Remaining B2.2 implementation must add ownership-transfer commands/events. Membership termination/leave commands now exist on the branch but require local verification; termination must end pending/active manager grants in the same shop event/projection transaction. Manager-grant and delegated join-request review are locally verified.
+- Ownership transfer, membership termination/leave and roster implementation are present on the branch but require local verification. Termination must end manager grants and cancel a pending transfer targeting the exiting member in the same shop event/projection transaction. Manager-grant and delegated join-request review are locally verified.
 - Projection updates for membership end, manager grant end and ownership transfer must be in the same database transaction as the audit sequence.
 - Notifications are emitted only after successful state transitions; delivery retries/outbox integration are a separate concern and must not be mixed into domain authorization.
 - Branch-assignment requests, assignment approval, discoverability, mobile coverage, and discovery composition remain later B2 work.
