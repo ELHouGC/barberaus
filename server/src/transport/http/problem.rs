@@ -293,6 +293,31 @@ fn shop(e: &ShopDomainError) -> Spec {
             "MANAGER_GRANT_NOT_ACTIVE",
             "Manager grant is not active",
         ),
+        MembershipNotFound => spec(
+            S::NOT_FOUND,
+            "SHOP_MEMBERSHIP_NOT_FOUND",
+            "Shop membership not found",
+        ),
+        MembershipNotActive => spec(
+            S::CONFLICT,
+            "SHOP_MEMBERSHIP_NOT_ACTIVE",
+            "Shop membership is not active",
+        ),
+        CannotTerminateOwner => spec(
+            S::CONFLICT,
+            "CANNOT_TERMINATE_SHOP_OWNER",
+            "The shop owner cannot be removed as a member",
+        ),
+        CannotTerminateManager => spec(
+            S::FORBIDDEN,
+            "CANNOT_TERMINATE_MANAGER",
+            "A manager cannot terminate another manager's membership",
+        ),
+        OwnerMustTransferBeforeLeaving => spec(
+            S::CONFLICT,
+            "OWNER_MUST_TRANSFER_BEFORE_LEAVING",
+            "Transfer shop ownership before leaving the shop",
+        ),
     }
 }
 
