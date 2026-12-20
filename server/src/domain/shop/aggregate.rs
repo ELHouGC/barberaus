@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::domain::errors::ShopDomainError;
 
-use super::events::{ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind};
+use super::events::{FormerOwnerRole, ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind, ShopOwnershipTransferSnapshot, ShopOwnershipTransferStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShopMembershipOrigin {
@@ -194,6 +194,22 @@ pub enum ShopCommand {
     LeaveShop {
         actor_user_id: Uuid,
     },
+    ProposeOwnershipTransfer {
+        actor_user_id: Uuid,
+        transfer_id: Uuid,
+        proposed_owner_membership_id: Uuid,
+        previous_owner_role: FormerOwnerRole,
+    },
+    DecideOwnershipTransfer {
+        actor_user_id: Uuid,
+        transfer_id: Uuid,
+        accepted: bool,
+        previous_owner_manager_grant_id: Uuid,
+    },
+    WithdrawOwnershipTransfer {
+        actor_user_id: Uuid,
+        transfer_id: Uuid,
+    },
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -209,6 +225,7 @@ pub struct ShopAggregate {
     pub branches: Vec<ShopBranchSnapshot>,
     pub memberships: Vec<ShopMembershipSnapshot>,
     pub manager_grants: Vec<ShopManagerGrantSnapshot>,
+    pub ownership_transfers: Vec<ShopOwnershipTransferSnapshot>,
 }
 
 impl ShopAggregate {
@@ -854,6 +871,84 @@ impl Aggregate for ShopAggregate {
                 )
                 .await;
             }
+            ShopCommand::ProposeOwnershipTransfer {
+                actor_user_id,
+                transfer_id,
+                proposed_owner_membership_id,
+                previous_owner_role,
+            } => {
+                self.require_owner(actor_user_id)?;
+                self.ensure_open_for_management()?;
+                if self.ownership_transfers.iter().any(|transfer| transfer.status == ShopOwnershipTransferStatus::PendingAcceptance) {
+                    return Err(ShopDomainError::OwnershipTransferAlreadyPending);
+                }
+                let current_owner = self.memberships.iter().find(|m| m.user_id == actor_user_id && m.role == ShopMembershipRole::Owner && m.status == ShopMembershipStatus::Active).ok_or(ShopDomainError::MembershipNotActive)?;
+                let target = self.memberships.iter().find(|m| m.membership_id == proposed_owner_membership_id).ok_or(ShopDomainError::MembershipNotFound)?;
+                if target.status != ShopMembershipStatus::Active || target.role != ShopMembershipRole::Barber || target.membership_id == current_owner.membership_id {
+                    return Err(ShopDomainError::OwnershipTransferTargetNotEligible);
+                }
+                if self.ownership_transfers.iter().any(|t| t.transfer_id == transfer_id) {
+                    return Err(ShopDomainError::OwnershipTransferAlreadyExists);
+                }
+                sink.write(ShopEvent::ShopOwnershipTransferProposed {
+                    transfer_id,
+                    from_membership_id: current_owner.membership_id,
+                    proposed_owner_membership_id,
+                    previous_owner_user_id: actor_user_id,
+                    proposed_owner_user_id: target.user_id,
+                    previous_owner_role,
+                    proposed_at: Utc::now(),
+                }, self).await;
+            }
+            ShopCommand::DecideOwnershipTransfer { actor_user_id, transfer_id, accepted, previous_owner_manager_grant_id } => {
+                let transfer = self.ownership_transfers.iter().find(|t| t.transfer_id == transfer_id).ok_or(ShopDomainError::OwnershipTransferNotFound)?;
+                if transfer.status != ShopOwnershipTransferStatus::PendingAcceptance {
+                    return Err(ShopDomainError::OwnershipTransferNotPending);
+                }
+                if transfer.proposed_owner_user_id != actor_user_id {
+                    return Err(ShopDomainError::Forbidden);
+                }
+                let target = self.memberships.iter().find(|m| m.membership_id == transfer.proposed_owner_membership_id).ok_or(ShopDomainError::MembershipNotFound)?;
+                if target.status != ShopMembershipStatus::Active || target.role != ShopMembershipRole::Barber {
+                    return Err(ShopDomainError::OwnershipTransferTargetNotEligible);
+                }
+                if accepted {
+                    let previous_owner_grant_id = match transfer.previous_owner_role {
+                        FormerOwnerRole::Manager => Some(previous_owner_manager_grant_id),
+                        FormerOwnerRole::Barber => None,
+                    };
+                    sink.write(ShopEvent::ShopOwnershipTransferAccepted {
+                        transfer_id,
+                        from_membership_id: transfer.from_membership_id,
+                        proposed_owner_membership_id: transfer.proposed_owner_membership_id,
+                        previous_owner_user_id: transfer.previous_owner_user_id,
+                        proposed_owner_user_id: transfer.proposed_owner_user_id,
+                        previous_owner_role: transfer.previous_owner_role,
+                        previous_owner_manager_grant_id: previous_owner_grant_id,
+                        accepted_at: Utc::now(),
+                    }, self).await;
+                } else {
+                    sink.write(ShopEvent::ShopOwnershipTransferRejected {
+                        transfer_id,
+                        proposed_owner_user_id: actor_user_id,
+                        rejected_at: Utc::now(),
+                    }, self).await;
+                }
+            }
+            ShopCommand::WithdrawOwnershipTransfer { actor_user_id, transfer_id } => {
+                let transfer = self.ownership_transfers.iter().find(|t| t.transfer_id == transfer_id).ok_or(ShopDomainError::OwnershipTransferNotFound)?;
+                if transfer.previous_owner_user_id != actor_user_id {
+                    return Err(ShopDomainError::Forbidden);
+                }
+                if transfer.status != ShopOwnershipTransferStatus::PendingAcceptance {
+                    return Err(ShopDomainError::OwnershipTransferNotPending);
+                }
+                sink.write(ShopEvent::ShopOwnershipTransferWithdrawn {
+                    transfer_id,
+                    previous_owner_user_id: actor_user_id,
+                    withdrawn_at: Utc::now(),
+                }, self).await;
+            }
         }
 
         Ok(())
@@ -1032,6 +1127,30 @@ impl Aggregate for ShopAggregate {
                 {
                     grant.status = ShopManagerGrantStatus::Revoked;
                 }
+            }
+            ShopEvent::ShopOwnershipTransferProposed { transfer_id, from_membership_id, proposed_owner_membership_id, previous_owner_user_id, proposed_owner_user_id, previous_owner_role, .. } => {
+                self.ownership_transfers.push(ShopOwnershipTransferSnapshot {
+                    transfer_id, from_membership_id, proposed_owner_membership_id, previous_owner_user_id, proposed_owner_user_id, previous_owner_role, status: ShopOwnershipTransferStatus::PendingAcceptance
+                });
+            }
+            ShopEvent::ShopOwnershipTransferAccepted { transfer_id, from_membership_id, proposed_owner_membership_id, previous_owner_user_id, proposed_owner_user_id, previous_owner_role, previous_owner_manager_grant_id, .. } => {
+                if let Some(previous) = self.memberships.iter_mut().find(|m| m.membership_id == from_membership_id) { previous.role = ShopMembershipRole::Barber; }
+                if let Some(next) = self.memberships.iter_mut().find(|m| m.membership_id == proposed_owner_membership_id) { next.role = ShopMembershipRole::Owner; }
+                self.owner_user_id = Some(proposed_owner_user_id);
+                if let Some(grant_id) = previous_owner_manager_grant_id {
+                    self.manager_grants.push(ShopManagerGrantSnapshot { manager_grant_id: grant_id, membership_id: from_membership_id, origin: ShopManagerGrantOrigin::OwnershipTransfer, status: ShopManagerGrantStatus::Active });
+                } else {
+                    for grant in self.manager_grants.iter_mut().filter(|g| g.membership_id == from_membership_id && g.status == ShopManagerGrantStatus::Active) { grant.status = ShopManagerGrantStatus::Revoked; }
+                }
+                if let Some(transfer) = self.ownership_transfers.iter_mut().find(|t| t.transfer_id == transfer_id) { transfer.status = ShopOwnershipTransferStatus::Accepted; }
+                let _ = previous_owner_user_id;
+                let _ = previous_owner_role;
+            }
+            ShopEvent::ShopOwnershipTransferRejected { transfer_id, .. } => {
+                if let Some(t) = self.ownership_transfers.iter_mut().find(|t| t.transfer_id == transfer_id) { t.status = ShopOwnershipTransferStatus::Rejected; }
+            }
+            ShopEvent::ShopOwnershipTransferWithdrawn { transfer_id, .. } => {
+                if let Some(t) = self.ownership_transfers.iter_mut().find(|t| t.transfer_id == transfer_id) { t.status = ShopOwnershipTransferStatus::Withdrawn; }
             }
             ShopEvent::ShopMembershipTerminated {
                 membership_id,
