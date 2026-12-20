@@ -276,11 +276,13 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     let applicant_two = Uuid::new_v4();
     let applicant_three = Uuid::new_v4();
     let applicant_six = Uuid::new_v4();
+    let applicant_seven = Uuid::new_v4();
     let non_barber_user = Uuid::new_v4();
     seed_barber(&pool, applicant_one, "Join Request Applicant One").await;
     seed_barber(&pool, applicant_two, "Join Request Applicant Two").await;
     seed_barber(&pool, applicant_three, "Join Request Applicant Three").await;
     seed_barber(&pool, applicant_six, "Ownership Transfer Exit Applicant").await;
+    seed_barber(&pool, applicant_seven, "Ownership Transfer Termination Applicant").await;
     seed_owner(&pool, non_barber_user).await;
 
     let non_barber_request = shop_app.request_to_join(non_barber_user, shop_id).await;
@@ -1222,6 +1224,46 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             .expect("cancelled transfer is removed from the recipient inbox")
             .is_empty()
     );
+    // The owner-driven termination path must cancel the same pending
+    // transfer lifecycle, not just the voluntary-leave path above.
+    let termination_membership = shop_app
+        .request_to_join(applicant_seven, shop_id)
+        .await
+        .expect("another barber can request to join");
+    shop_app
+        .decide_join_request(owner_id, shop_id, termination_membership.membership_id, true)
+        .await
+        .expect("owner can approve the second additional barber");
+    let cancelled_by_termination = shop_app
+        .propose_ownership_transfer(
+            owner_id,
+            shop_id,
+            termination_membership.membership_id,
+            FormerOwnerRole::Barber,
+        )
+        .await
+        .expect("owner can propose transfer to the second additional barber");
+    shop_app
+        .terminate_membership(owner_id, shop_id, termination_membership.membership_id)
+        .await
+        .expect("owner can terminate the proposed owner before acceptance");
+    let terminated_target_transfer_status: String = sqlx::query_scalar(
+        "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2",
+    )
+    .bind(shop_id)
+    .bind(cancelled_by_termination)
+    .fetch_one(&pool)
+    .await
+    .expect("read transfer cancelled by owner termination");
+    assert_eq!(terminated_target_transfer_status, "cancelled");
+    assert!(
+        shop_app
+            .list_pending_ownership_transfers(applicant_seven)
+            .await
+            .expect("terminated proposed owner no longer sees the transfer")
+            .is_empty()
+    );
+
     let transfer_after_member_exit = shop_app
         .propose_ownership_transfer(
             owner_id,
@@ -1565,6 +1607,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         applicant_four,
         applicant_five,
         applicant_six,
+        applicant_seven,
         non_barber_user,
     ];
     sqlx::query("DELETE FROM barber_profiles WHERE user_id = ANY($1)")
