@@ -423,7 +423,6 @@ impl ShopApp {
     }
 
     /// Until manager-grant lifecycle commands are available, only the shop
-    /// owner can review a barber's pending request.    /// Until manager-grant lifecycle commands are available, only the shop
     /// owner can review a barber's pending request.
     pub async fn decide_join_request(
         &self,
