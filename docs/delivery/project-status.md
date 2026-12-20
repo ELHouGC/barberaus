@@ -63,7 +63,7 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 - `shop_memberships` records join requests, invitations, active membership and retained terminal history. Rejoining uses a new membership ID.
 - `shop_manager_grants` models manager authority as a separate permission lifecycle linked to an existing barber membership.
 - `shop_ownership_transfers` records a two-party proposal to an existing active member.
-- Implemented on the branch: barber join request, owner approval/rejection, applicant withdrawal, owner-filtered pending-request list, aggregate membership state, events and transactional projections.
+- Implemented on the branch: barber join request, owner approval/rejection, applicant withdrawal, owner/active-manager-filtered pending-request list, aggregate membership state, events and transactional projections.
 - The request workflow checks that applicants own a barber profile. Join-request review is owner- or active-manager-authorized; manager authority is read from the current grant plus active barber membership. The applicant alone can withdraw their pending request.
 - New domain tests and the expanded PostgreSQL/PostGIS E2E cover the first workflow. The user verified branch HEAD `24ed7cd357d4b0e4f50010176ce145d9775e75ac`: regular suite **111 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. The E2E applied the complete migration sequence and exercised request submission, approval, rejection, withdrawal and visibility/eligibility guards.
 - Authentication identifies the caller; shop role is checked by the aggregate or an explicit server-side repository query, never from client-supplied role data.
