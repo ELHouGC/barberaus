@@ -165,6 +165,11 @@ fn client_profile(e: &ClientDomainError) -> Spec {
 fn barber_profile(e: &BarberDomainError) -> Spec {
     use BarberDomainError::*;
     match e {
+        InvalidDisplayName | InvalidSpecialties => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "INVALID_BARBER_PROFILE",
+            "Invalid barber profile details",
+        ),
         AlreadyInitialized => spec(
             S::CONFLICT,
             "BARBER_PROFILE_ALREADY_INITIALIZED",
