@@ -6,9 +6,9 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest B2 branch HEAD:** `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`  
+**Latest B2 documentation branch HEAD:** `746481eb92e58620943908c83c5892e747320971`  
 **Latest user-verified B2 code HEAD:** `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`  
-**Current slice:** manager-grant lifecycle and delegated join-request review — implemented and locally verified; next B2 slice requires separate product-owner scope selection
+**Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
 
 ## Current state
 
@@ -59,11 +59,11 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-**Not implemented yet:** membership termination/voluntary leave, ownership transfer and notifications/outbox integration. Manager grants and delegated join-request review are implemented and locally verified. Do not start the next lifecycle slice until its scope is selected.
+**Remaining B2 backend scope:** membership termination/voluntary leave; two-party ownership transfer; shop publication, visibility, close/reopen; barber-to-branch assignment lifecycle; worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The product owner has selected the sequence: finish these backend capabilities first, then perform the frontend integration pass, then begin B3.
 
 ## Execution status
 
-**Current slice: B2.2 manager-grant lifecycle and manager-authorized join-request review.** Implemented and locally verified on `feat/b2-shop-domain-foundation` at branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`. The complete suite reported **119 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E reported **1 passed, 0 failed**.
+**Next implementation slice: membership termination and voluntary leave.** Inspect the current aggregate, projections, repository queries, API routes, manager-grant constraints and ADR-0003 before making changes. Implement owner/active-manager termination of an ordinary barber membership and applicant/member-initiated voluntary leave. Keep membership history, end pending/active manager grants in the same shop event/projection transaction, and enforce the owner/manager restrictions already agreed in ADR-0003. The branch baseline is `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`; the previous B2.2 foundation passed **119 tests, 0 failed, 1 ignored**, plus the dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. Do not start ownership transfer in the same slice.
 
 ### Implemented in this slice
 
@@ -125,7 +125,7 @@ At branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the user confirmed:
 - Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
 - A formatting-only commit, `(style): apply code formating`, was pushed after restoring the stashed formatting changes.
 
-The earlier two compiler warnings remain deferred for later review, as requested. This manager-grant slice is complete. Stop before implementing membership termination/voluntary leave or ownership transfer; those require a separate product-owner scope decision. B3 services, B4 schedules and B5 booking remain out of scope.
+The earlier two compiler warnings remain deferred for later review, as requested. After membership termination/voluntary leave passes local verification, implement two-party ownership transfer as a separate backend slice. Then complete shop publication/visibility/closure, branch assignments, mobile coverage, unified discovery and required lifecycle notifications/account-deletion integration. Only after the B2 backend acceptance criteria are met should frontend integration begin. B3 starts after that integration pass; B4 and B5 remain later.
 
 ## Source and architecture facts
 
