@@ -34,9 +34,6 @@ pub fn create_router(app_state: AppState) -> Router {
         .route(
             "/api/v1/me/shops/{shop_id}/invitations",
             post(invite_shop_barber),
-        )        .route(
-            "/api/v1/me/shops/{shop_id}/invitations",
-            post(invite_shop_barber),
         )
         .route(
             "/api/v1/me/shops/{shop_id}/invitations/{membership_id}/accept",
