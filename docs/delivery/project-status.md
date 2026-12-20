@@ -36,7 +36,7 @@ The latest PR #23 Android feed fixes still need focused device retesting. These 
 | Capability/workspace separation | Merged in PR #22 | Canonical barber ownership, typed workspace context and protected switching. |
 | Initial barber onboarding | Merged in PR #23 | Owned barber-profile creation, specialties and minimal Barber workspace. Latest focused Android fixes still need retest. |
 | B2.1 shop foundation | Implemented on PR #25 branch | Shop aggregate/events, normalized PostGIS projection, application service and authenticated shop/branch routes. Projection replay, shop-create idempotency and branch projection checks were user-verified at code HEAD `8fbae02`: regular Cargo tests 107 passed / 0 failed / 1 ignored; dedicated PostgreSQL/PostGIS E2E 1 passed / 0 failed. |
-| B2.2 membership lifecycle | Schema and first barber join-request workflow implemented and locally verified | Migration `20261219100000_b2_membership_lifecycle.sql` adds retained membership cancellation, separate manager grants and ownership-transfer proposals. The verified first workflow adds barber request, owner approval/rejection, applicant withdrawal, owner-filtered pending-request listing and transactional projections. Shop invitations, manager lifecycle/authorization, termination/leave and transfer remain unimplemented. |
+| B2.2 membership lifecycle | Join-request workflow verified; shop invitation/acceptance/decline implemented, local verification pending | Migration `20261219100000_b2_membership_lifecycle.sql` adds retained membership cancellation, separate manager grants and ownership-transfer proposals. The join-request workflow is locally verified. The current branch adds owner-issued barber invitations, invitee-only acceptance/decline, retained lifecycle projections and dedicated tests; those new changes await local execution. Manager lifecycle/authorization, termination/leave and transfer remain unimplemented. |
 | B2 barber-to-branch assignments | Not implemented | Explicit requests, approval/rejection, retained assignment history and eligibility-driven discovery remain future B2 work. |
 | B2 mobile coverage | Not implemented | Worldwide Nominatim/OSM administrative-object and boundary contract remains to be inspected/extended. |
 | B2 map UI | Not implemented | MapLibre GL JS and Stadia vector tiles are documented; no frontend map dependency or tile credentials have been added. |
@@ -78,12 +78,13 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 
 ## Current execution state
 
-The first B2.2 join-request workflow has passed local verification. Implementation is **paused at the product owner's instruction**; do not start shop invitations or another B2 slice until explicit permission to continue. PR #25 remains draft and unmerged.
+The first B2.2 join-request workflow has passed local verification. The next shop invitation/acceptance/decline slice is implemented on the feature branch at `eee311ccb45f353057289ad06a1b6277992bc47d`, but its new tests have not yet been run locally. PR #25 remains draft and unmerged. Do not start manager-grant lifecycle or another B2 slice until separately authorized.
 
 ## Verification and working rules
 
 - Earlier B2.1 baseline at `8fbae02`: **107 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**.
 - Latest whole-branch verification at `24ed7cd357d4b0e4f50010176ce145d9775e75ac` (2026-12-19): `cargo test` **111 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. This run includes the B2.2 migration and the first join-request workflow.
+- The invitation changes after that verified head are implementation-only so far; no pass/fail result is yet claimed for them.
 - Do not add GitHub Actions workflows; local verification is preferred.
 - Report implementation and verification separately.
 - No PR is merged without explicit product-owner approval.
