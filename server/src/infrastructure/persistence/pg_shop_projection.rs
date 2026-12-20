@@ -919,6 +919,8 @@ impl PgShopProjectionQuery {
                 let new = sqlx::query("UPDATE shop_memberships SET member_role='owner' WHERE shop_id=$1 AND membership_id=$2 AND user_id=$3 AND member_role='barber' AND membership_status='active'")
                     .bind(aggregate_shop_id).bind(proposed_owner_membership_id).bind(proposed_owner_user_id).execute(&mut *tx).await?;
                 if old.rows_affected()!=1 || new.rows_affected()!=1 { return Err(sqlx::Error::RowNotFound); }
+                sqlx::query("UPDATE shop_manager_grants SET grant_status='revoked', ended_at=$3 WHERE shop_id=$1 AND membership_id=$2 AND grant_status='active'")
+                    .bind(aggregate_shop_id).bind(proposed_owner_membership_id).bind(accepted_at).execute(&mut *tx).await?;
                 sqlx::query("UPDATE shops SET owner_user_id=$2, updated_at=$3 WHERE shop_id=$1")
                     .bind(aggregate_shop_id).bind(proposed_owner_user_id).bind(accepted_at).execute(&mut *tx).await?;
                 if let Some(grant_id)=previous_owner_manager_grant_id {
