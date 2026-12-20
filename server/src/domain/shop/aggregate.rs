@@ -2202,4 +2202,361 @@ mod tests {
             super::ShopManagerGrantStatus::PendingAcceptance
         );
     }
+
+    async fn approve_active_member(
+        cqrs: &CqrsFramework<ShopAggregate, MemStore<ShopAggregate>>,
+        shop_id: Uuid,
+        owner_id: Uuid,
+        member_id: Uuid,
+    ) -> Uuid {
+        let membership_id = Uuid::new_v4();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: member_id,
+                membership_id,
+            },
+        )
+        .await
+        .unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideJoinRequest {
+                actor_user_id: owner_id,
+                membership_id,
+                approved: true,
+            },
+        )
+        .await
+        .unwrap();
+        membership_id
+    }
+
+    #[tokio::test]
+    async fn owner_termination_retains_membership_and_ends_current_manager_grants() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let active_manager_id = Uuid::new_v4();
+        let pending_manager_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        let active_membership_id =
+            approve_active_member(&cqrs, shop_id, owner_id, active_manager_id).await;
+        let pending_membership_id =
+            approve_active_member(&cqrs, shop_id, owner_id, pending_manager_id).await;
+        let active_grant_id = Uuid::new_v4();
+        let pending_grant_id = Uuid::new_v4();
+
+        for (member_id, grant_id) in [
+            (active_manager_id, active_grant_id),
+            (pending_manager_id, pending_grant_id),
+        ] {
+            cqrs.execute(
+                &shop_id.to_string(),
+                ShopCommand::InviteManager {
+                    actor_user_id: owner_id,
+                    manager_user_id: member_id,
+                    manager_grant_id: grant_id,
+                },
+            )
+            .await
+            .unwrap();
+        }
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideManagerInvitation {
+                actor_user_id: active_manager_id,
+                manager_grant_id: active_grant_id,
+                accepted: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::TerminateMembership {
+                actor_user_id: owner_id,
+                membership_id: active_membership_id,
+            },
+        )
+        .await
+        .unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::TerminateMembership {
+                actor_user_id: owner_id,
+                membership_id: pending_membership_id,
+            },
+        )
+        .await
+        .unwrap();
+
+        let aggregate = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
+        assert_eq!(aggregate.memberships.len(), 3);
+        assert_eq!(
+            aggregate
+                .memberships
+                .iter()
+                .find(|membership| membership.membership_id == active_membership_id)
+                .unwrap()
+                .status,
+            super::ShopMembershipStatus::Terminated
+        );
+        assert_eq!(
+            aggregate
+                .memberships
+                .iter()
+                .find(|membership| membership.membership_id == pending_membership_id)
+                .unwrap()
+                .status,
+            super::ShopMembershipStatus::Terminated
+        );
+        assert_eq!(
+            aggregate
+                .manager_grants
+                .iter()
+                .find(|grant| grant.manager_grant_id == active_grant_id)
+                .unwrap()
+                .status,
+            super::ShopManagerGrantStatus::Revoked
+        );
+        assert_eq!(
+            aggregate
+                .manager_grants
+                .iter()
+                .find(|grant| grant.manager_grant_id == pending_grant_id)
+                .unwrap()
+                .status,
+            super::ShopManagerGrantStatus::Cancelled
+        );
+    }
+
+    #[tokio::test]
+    async fn active_manager_can_terminate_barbers_but_not_the_owner_or_another_manager() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let manager_one_id = Uuid::new_v4();
+        let manager_two_id = Uuid::new_v4();
+        let barber_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        let manager_one_membership =
+            approve_active_member(&cqrs, shop_id, owner_id, manager_one_id).await;
+        let manager_two_membership =
+            approve_active_member(&cqrs, shop_id, owner_id, manager_two_id).await;
+        let barber_membership =
+            approve_active_member(&cqrs, shop_id, owner_id, barber_id).await;
+        let manager_one_grant = Uuid::new_v4();
+        let manager_two_grant = Uuid::new_v4();
+
+        for (member_id, grant_id) in [
+            (manager_one_id, manager_one_grant),
+            (manager_two_id, manager_two_grant),
+        ] {
+            cqrs.execute(
+                &shop_id.to_string(),
+                ShopCommand::InviteManager {
+                    actor_user_id: owner_id,
+                    manager_user_id: member_id,
+                    manager_grant_id: grant_id,
+                },
+            )
+            .await
+            .unwrap();
+            cqrs.execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideManagerInvitation {
+                    actor_user_id: member_id,
+                    manager_grant_id: grant_id,
+                    accepted: true,
+                },
+            )
+            .await
+            .unwrap();
+        }
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::TerminateMembership {
+                actor_user_id: manager_one_id,
+                membership_id: barber_membership,
+            },
+        )
+        .await
+        .unwrap();
+
+        let cannot_terminate_manager = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::TerminateMembership {
+                    actor_user_id: manager_one_id,
+                    membership_id: manager_two_membership,
+                },
+            )
+            .await;
+        assert!(matches!(
+            cannot_terminate_manager,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::CannotTerminateManager
+            ))
+        ));
+
+        let aggregate = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
+        let owner_membership_id = aggregate
+            .memberships
+            .iter()
+            .find(|membership| membership.user_id == owner_id)
+            .unwrap()
+            .membership_id;
+        let cannot_terminate_owner = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::TerminateMembership {
+                    actor_user_id: manager_one_id,
+                    membership_id: owner_membership_id,
+                },
+            )
+            .await;
+        assert!(matches!(
+            cannot_terminate_owner,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::CannotTerminateOwner
+            ))
+        ));
+
+        let aggregate = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
+        assert_eq!(
+            aggregate
+                .memberships
+                .iter()
+                .find(|membership| membership.membership_id == manager_one_membership)
+                .unwrap()
+                .status,
+            super::ShopMembershipStatus::Active
+        );
+        assert_eq!(
+            aggregate
+                .memberships
+                .iter()
+                .find(|membership| membership.membership_id == barber_membership)
+                .unwrap()
+                .status,
+            super::ShopMembershipStatus::Terminated
+        );
+    }
+
+    #[tokio::test]
+    async fn member_can_leave_and_owner_must_transfer_before_leaving() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let manager_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        let membership_id =
+            approve_active_member(&cqrs, shop_id, owner_id, manager_id).await;
+        let manager_grant_id = Uuid::new_v4();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteManager {
+                actor_user_id: owner_id,
+                manager_user_id: manager_id,
+                manager_grant_id,
+            },
+        )
+        .await
+        .unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideManagerInvitation {
+                actor_user_id: manager_id,
+                manager_grant_id,
+                accepted: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::LeaveShop {
+                actor_user_id: manager_id,
+            },
+        )
+        .await
+        .unwrap();
+
+        let owner_leave = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::LeaveShop {
+                    actor_user_id: owner_id,
+                },
+            )
+            .await;
+        assert!(matches!(
+            owner_leave,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::OwnerMustTransferBeforeLeaving
+            ))
+        ));
+
+        let repeated_leave = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::LeaveShop {
+                    actor_user_id: manager_id,
+                },
+            )
+            .await;
+        assert!(matches!(
+            repeated_leave,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::MembershipNotActive
+            ))
+        ));
+
+        let aggregate = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
+        assert_eq!(
+            aggregate
+                .memberships
+                .iter()
+                .find(|membership| membership.membership_id == membership_id)
+                .unwrap()
+                .status,
+            super::ShopMembershipStatus::Terminated
+        );
+        assert_eq!(
+            aggregate
+                .manager_grants
+                .iter()
+                .find(|grant| grant.manager_grant_id == manager_grant_id)
+                .unwrap()
+                .status,
+            super::ShopManagerGrantStatus::Revoked
+        );
+    }
+
 }
