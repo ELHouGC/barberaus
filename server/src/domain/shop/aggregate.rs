@@ -41,6 +41,29 @@ pub struct ShopMembershipSnapshot {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShopManagerGrantOrigin {
+    OwnerInvitation,
+    OwnershipTransfer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShopManagerGrantStatus {
+    PendingAcceptance,
+    Active,
+    Declined,
+    Revoked,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShopManagerGrantSnapshot {
+    pub manager_grant_id: Uuid,
+    pub membership_id: Uuid,
+    pub origin: ShopManagerGrantOrigin,
+    pub status: ShopManagerGrantStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShopStatus {
     Draft,
     Published,
@@ -146,6 +169,24 @@ pub enum ShopCommand {
         membership_id: Uuid,
         accepted: bool,
     },
+    InviteManager {
+        actor_user_id: Uuid,
+        membership_id: Uuid,
+        manager_grant_id: Uuid,
+    },
+    DecideManagerInvitation {
+        actor_user_id: Uuid,
+        manager_grant_id: Uuid,
+        accepted: bool,
+    },
+    CancelManagerInvitation {
+        actor_user_id: Uuid,
+        manager_grant_id: Uuid,
+    },
+    RevokeManagerGrant {
+        actor_user_id: Uuid,
+        manager_grant_id: Uuid,
+    },
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -160,11 +201,34 @@ pub struct ShopAggregate {
     pub public_visibility_enabled: bool,
     pub branches: Vec<ShopBranchSnapshot>,
     pub memberships: Vec<ShopMembershipSnapshot>,
+    pub manager_grants: Vec<ShopManagerGrantSnapshot>,
 }
 
 impl ShopAggregate {
     fn require_owner(&self, actor_user_id: Uuid) -> Result<(), ShopDomainError> {
         if self.owner_user_id != Some(actor_user_id) {
+            return Err(ShopDomainError::Forbidden);
+        }
+
+        Ok(())
+    }
+
+    fn require_owner_or_manager(&self, actor_user_id: Uuid) -> Result<(), ShopDomainError> {
+        if self.owner_user_id == Some(actor_user_id) {
+            return Ok(());
+        }
+
+        let is_active_manager = self.manager_grants.iter().any(|grant| {
+            grant.status == ShopManagerGrantStatus::Active
+                && self.memberships.iter().any(|membership| {
+                    membership.membership_id == grant.membership_id
+                        && membership.user_id == actor_user_id
+                        && membership.status == ShopMembershipStatus::Active
+                        && membership.role == ShopMembershipRole::Barber
+                })
+        });
+
+        if !is_active_manager {
             return Err(ShopDomainError::Forbidden);
         }
 
@@ -365,7 +429,7 @@ impl Aggregate for ShopAggregate {
                 membership_id,
                 approved,
             } => {
-                self.require_owner(actor_user_id)?;
+                self.require_owner_or_manager(actor_user_id)?;
                 self.ensure_open_for_management()?;
 
                 let request = self
@@ -517,6 +581,174 @@ impl Aggregate for ShopAggregate {
                     .await;
                 }
             }
+            ShopCommand::InviteManager {
+                actor_user_id,
+                membership_id,
+                manager_grant_id,
+            } => {
+                let shop_id = self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                self.require_owner(actor_user_id)?;
+                self.ensure_open_for_management()?;
+
+                let membership = self
+                    .memberships
+                    .iter()
+                    .find(|membership| membership.membership_id == membership_id)
+                    .ok_or(ShopDomainError::ManagerMembershipNotEligible)?;
+                if membership.status != ShopMembershipStatus::Active
+                    || membership.role != ShopMembershipRole::Barber
+                {
+                    return Err(ShopDomainError::ManagerMembershipNotEligible);
+                }
+                if self.manager_grants.iter().any(|grant| {
+                    grant.membership_id == membership_id
+                        && matches!(
+                            grant.status,
+                            ShopManagerGrantStatus::PendingAcceptance | ShopManagerGrantStatus::Active
+                        )
+                }) {
+                    return Err(ShopDomainError::ManagerGrantAlreadyCurrent);
+                }
+                if self
+                    .manager_grants
+                    .iter()
+                    .any(|grant| grant.manager_grant_id == manager_grant_id)
+                {
+                    return Err(ShopDomainError::ManagerGrantAlreadyExists);
+                }
+
+                sink.write(
+                    ShopEvent::ShopManagerInvited {
+                        manager_grant_id,
+                        membership_id,
+                        manager_user_id: membership.user_id,
+                        invited_by_user_id: actor_user_id,
+                        invited_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+                let _ = shop_id;
+            }
+            ShopCommand::DecideManagerInvitation {
+                actor_user_id,
+                manager_grant_id,
+                accepted,
+            } => {
+                let _shop_id = self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                let grant = self
+                    .manager_grants
+                    .iter()
+                    .find(|grant| grant.manager_grant_id == manager_grant_id)
+                    .ok_or(ShopDomainError::ManagerInvitationNotFound)?;
+                if grant.status != ShopManagerGrantStatus::PendingAcceptance {
+                    return Err(ShopDomainError::ManagerInvitationNotPending);
+                }
+                let membership = self
+                    .memberships
+                    .iter()
+                    .find(|membership| membership.membership_id == grant.membership_id)
+                    .ok_or(ShopDomainError::ManagerMembershipNotEligible)?;
+                if membership.user_id != actor_user_id {
+                    return Err(ShopDomainError::Forbidden);
+                }
+                if membership.status != ShopMembershipStatus::Active
+                    || membership.role != ShopMembershipRole::Barber
+                {
+                    return Err(ShopDomainError::ManagerMembershipNotEligible);
+                }
+                self.ensure_open_for_management()?;
+
+                if accepted {
+                    sink.write(
+                        ShopEvent::ShopManagerInvitationAccepted {
+                            manager_grant_id,
+                            membership_id: grant.membership_id,
+                            manager_user_id: actor_user_id,
+                            accepted_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                } else {
+                    sink.write(
+                        ShopEvent::ShopManagerInvitationDeclined {
+                            manager_grant_id,
+                            membership_id: grant.membership_id,
+                            manager_user_id: actor_user_id,
+                            declined_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
+            }
+            ShopCommand::CancelManagerInvitation {
+                actor_user_id,
+                manager_grant_id,
+            } => {
+                self.require_owner(actor_user_id)?;
+                let grant = self
+                    .manager_grants
+                    .iter()
+                    .find(|grant| grant.manager_grant_id == manager_grant_id)
+                    .ok_or(ShopDomainError::ManagerInvitationNotFound)?;
+                if grant.status != ShopManagerGrantStatus::PendingAcceptance {
+                    return Err(ShopDomainError::ManagerInvitationNotPending);
+                }
+                let membership_id = grant.membership_id;
+                let manager_user_id = self
+                    .memberships
+                    .iter()
+                    .find(|membership| membership.membership_id == membership_id)
+                    .ok_or(ShopDomainError::ManagerMembershipNotEligible)?
+                    .user_id;
+
+                sink.write(
+                    ShopEvent::ShopManagerInvitationCancelled {
+                        manager_grant_id,
+                        membership_id,
+                        manager_user_id,
+                        cancelled_by_user_id: actor_user_id,
+                        cancelled_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
+            ShopCommand::RevokeManagerGrant {
+                actor_user_id,
+                manager_grant_id,
+            } => {
+                self.require_owner(actor_user_id)?;
+                let grant = self
+                    .manager_grants
+                    .iter()
+                    .find(|grant| grant.manager_grant_id == manager_grant_id)
+                    .ok_or(ShopDomainError::ManagerGrantNotFound)?;
+                if grant.status != ShopManagerGrantStatus::Active {
+                    return Err(ShopDomainError::ManagerGrantNotActive);
+                }
+                let membership_id = grant.membership_id;
+                let manager_user_id = self
+                    .memberships
+                    .iter()
+                    .find(|membership| membership.membership_id == membership_id)
+                    .ok_or(ShopDomainError::ManagerMembershipNotEligible)?
+                    .user_id;
+
+                sink.write(
+                    ShopEvent::ShopManagerGrantRevoked {
+                        manager_grant_id,
+                        membership_id,
+                        manager_user_id,
+                        revoked_by_user_id: actor_user_id,
+                        revoked_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
         }
 
         Ok(())
@@ -638,6 +870,54 @@ impl Aggregate for ShopAggregate {
                     .find(|m| m.membership_id == membership_id)
                 {
                     m.status = ShopMembershipStatus::Rejected;
+                }
+            }
+            ShopEvent::ShopManagerInvited {
+                manager_grant_id,
+                membership_id,
+                ..
+            } => {
+                self.manager_grants.push(ShopManagerGrantSnapshot {
+                    manager_grant_id,
+                    membership_id,
+                    origin: ShopManagerGrantOrigin::OwnerInvitation,
+                    status: ShopManagerGrantStatus::PendingAcceptance,
+                });
+            }
+            ShopEvent::ShopManagerInvitationAccepted { manager_grant_id, .. } => {
+                if let Some(grant) = self
+                    .manager_grants
+                    .iter_mut()
+                    .find(|grant| grant.manager_grant_id == manager_grant_id)
+                {
+                    grant.status = ShopManagerGrantStatus::Active;
+                }
+            }
+            ShopEvent::ShopManagerInvitationDeclined { manager_grant_id, .. } => {
+                if let Some(grant) = self
+                    .manager_grants
+                    .iter_mut()
+                    .find(|grant| grant.manager_grant_id == manager_grant_id)
+                {
+                    grant.status = ShopManagerGrantStatus::Declined;
+                }
+            }
+            ShopEvent::ShopManagerInvitationCancelled { manager_grant_id, .. } => {
+                if let Some(grant) = self
+                    .manager_grants
+                    .iter_mut()
+                    .find(|grant| grant.manager_grant_id == manager_grant_id)
+                {
+                    grant.status = ShopManagerGrantStatus::Cancelled;
+                }
+            }
+            ShopEvent::ShopManagerGrantRevoked { manager_grant_id, .. } => {
+                if let Some(grant) = self
+                    .manager_grants
+                    .iter_mut()
+                    .find(|grant| grant.manager_grant_id == manager_grant_id)
+                {
+                    grant.status = ShopManagerGrantStatus::Revoked;
                 }
             }
         }
@@ -1406,5 +1686,319 @@ mod tests {
             store.load_events(&shop_id.to_string()).await.unwrap().len(),
             3
         );
+    } 
+    #[tokio::test]
+    async fn manager_invitation_requires_an_active_member_and_owner_authority() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let member_id = Uuid::new_v4();
+        let pending_membership_id = Uuid::new_v4();
+        let active_membership_id = Uuid::new_v4();
+        let grant_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: member_id,
+                membership_id: pending_membership_id,
+            },
+        )
+        .await
+        .unwrap();
+
+        let pending_target = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteManager {
+                actor_user_id: owner_id,
+                membership_id: pending_membership_id,
+                manager_grant_id: Uuid::new_v4(),
+            },
+        ).await;
+        assert!(matches!(
+            pending_target,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::ManagerMembershipNotEligible
+            ))
+        ));
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideJoinRequest {
+                actor_user_id: owner_id,
+                membership_id: pending_membership_id,
+                approved: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        let outsider_invite = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteManager {
+                actor_user_id: member_id,
+                membership_id: active_membership_id,
+                manager_grant_id: grant_id,
+            },
+        ).await;
+        assert!(matches!(
+            outsider_invite,
+            Err(cqrs_es::AggregateError::UserError(ShopDomainError::Forbidden))
+        ));
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteManager {
+                actor_user_id: owner_id,
+                membership_id: pending_membership_id,
+                manager_grant_id: grant_id,
+            },
+        )
+        .await
+        .unwrap();
+
+        let duplicate = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteManager {
+                actor_user_id: owner_id,
+                membership_id: pending_membership_id,
+                manager_grant_id: Uuid::new_v4(),
+            },
+        ).await;
+        assert!(matches!(
+            duplicate,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::ManagerGrantAlreadyCurrent
+            ))
+        ));
+
+        let pending = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        assert_eq!(
+            pending.aggregate.manager_grants[0].status,
+            super::ShopManagerGrantStatus::PendingAcceptance
+        );
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideManagerInvitation {
+                actor_user_id: member_id,
+                manager_grant_id: grant_id,
+                accepted: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        let active = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        assert_eq!(
+            active.aggregate.manager_grants[0].status,
+            super::ShopManagerGrantStatus::Active
+        );
+        assert_eq!(
+            active.aggregate.memberships[1].status,
+            super::ShopMembershipStatus::Active
+        );
     }
+
+    #[tokio::test]
+    async fn active_manager_can_review_requests_until_owner_revokes_the_grant() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let manager_id = Uuid::new_v4();
+        let applicant_id = Uuid::new_v4();
+        let later_applicant_id = Uuid::new_v4();
+        let manager_membership_id = Uuid::new_v4();
+        let request_id = Uuid::new_v4();
+        let later_request_id = Uuid::new_v4();
+        let grant_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: manager_id,
+                membership_id: manager_membership_id,
+            },
+        ).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideJoinRequest {
+                actor_user_id: owner_id,
+                membership_id: manager_membership_id,
+                approved: true,
+            },
+        ).await.unwrap();
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteManager {
+                actor_user_id: owner_id,
+                membership_id: manager_membership_id,
+                manager_grant_id: grant_id,
+            },
+        ).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideManagerInvitation {
+                actor_user_id: manager_id,
+                manager_grant_id: grant_id,
+                accepted: true,
+            },
+        ).await.unwrap();
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: applicant_id,
+                membership_id: request_id,
+            },
+        ).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideJoinRequest {
+                actor_user_id: manager_id,
+                membership_id: request_id,
+                approved: true,
+            },
+        ).await.unwrap();
+
+        let unauthorized_manager_action = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteManager {
+                actor_user_id: manager_id,
+                membership_id: request_id,
+                manager_grant_id: Uuid::new_v4(),
+            },
+        ).await;
+        assert!(matches!(
+            unauthorized_manager_action,
+            Err(cqrs_es::AggregateError::UserError(ShopDomainError::Forbidden))
+        ));
+
+        let unauthorized_revocation = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RevokeManagerGrant {
+                actor_user_id: manager_id,
+                manager_grant_id: grant_id,
+            },
+        ).await;
+        assert!(matches!(
+            unauthorized_revocation,
+            Err(cqrs_es::AggregateError::UserError(ShopDomainError::Forbidden))
+        ));
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RevokeManagerGrant {
+                actor_user_id: owner_id,
+                manager_grant_id: grant_id,
+            },
+        ).await.unwrap();
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: later_applicant_id,
+                membership_id: later_request_id,
+            },
+        ).await.unwrap();
+        let revoked_manager_action = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideJoinRequest {
+                actor_user_id: manager_id,
+                membership_id: later_request_id,
+                approved: true,
+            },
+        ).await;
+        assert!(matches!(
+            revoked_manager_action,
+            Err(cqrs_es::AggregateError::UserError(ShopDomainError::Forbidden))
+        ));
+
+        let aggregate = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate;
+        let manager_membership = aggregate.memberships.iter()
+            .find(|membership| membership.membership_id == manager_membership_id)
+            .unwrap();
+        assert_eq!(manager_membership.status, super::ShopMembershipStatus::Active);
+        assert_eq!(
+            aggregate.manager_grants.iter()
+                .find(|grant| grant.manager_grant_id == grant_id)
+                .unwrap().status,
+            super::ShopManagerGrantStatus::Revoked
+        );
+    }
+
+    #[tokio::test]
+    async fn owner_can_cancel_pending_manager_invitation_and_reinvite_with_new_id() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let manager_id = Uuid::new_v4();
+        let membership_id = Uuid::new_v4();
+        let first_grant_id = Uuid::new_v4();
+        let next_grant_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: manager_id,
+                membership_id,
+            },
+        ).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideJoinRequest {
+                actor_user_id: owner_id,
+                membership_id,
+                approved: true,
+            },
+        ).await.unwrap();
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteManager {
+                actor_user_id: owner_id,
+                membership_id,
+                manager_grant_id: first_grant_id,
+            },
+        ).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::CancelManagerInvitation {
+                actor_user_id: owner_id,
+                manager_grant_id: first_grant_id,
+            },
+        ).await.unwrap();
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteManager {
+                actor_user_id: owner_id,
+                membership_id,
+                manager_grant_id: next_grant_id,
+            },
+        ).await.unwrap();
+
+        let aggregate = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate;
+        assert_eq!(aggregate.manager_grants.len(), 2);
+        assert_eq!(
+            aggregate.manager_grants.iter()
+                .find(|grant| grant.manager_grant_id == first_grant_id)
+                .unwrap().status,
+            super::ShopManagerGrantStatus::Cancelled
+        );
+        assert_eq!(
+            aggregate.manager_grants.iter()
+                .find(|grant| grant.manager_grant_id == next_grant_id)
+                .unwrap().status,
+            super::ShopManagerGrantStatus::PendingAcceptance
+        );
+    }
+
 }
