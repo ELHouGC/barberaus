@@ -8,7 +8,10 @@ use crate::{
         shop_app::ShopApp,
     },
     cqrs::{create_barber_profile_cqrs, create_shop_cqrs},
-    domain::shop::{aggregate::NewShopBranch, events::FormerOwnerRole},
+    domain::{
+        barber_profile::aggregate::barber_profile_id_for_user,
+        shop::{aggregate::NewShopBranch, events::FormerOwnerRole},
+    },
     infrastructure::persistence::{
         pg_barber_profile_repository::PgBarberProfileRepository,
         pg_shop_repository::PgShopRepository,
@@ -1655,7 +1658,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .bind(&aggregate_ids)
         .execute(&mut *cleanup)
         .await
-        .expect("delete test event streams");
+        .expect("delete test shop event streams");
     let test_user_ids = vec![
         owner_id,
         applicant_one,
@@ -1667,6 +1670,27 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         applicant_seven,
         non_barber_user,
     ];
+    let barber_ids = test_user_ids
+        .iter()
+        .copied()
+        .map(barber_profile_id_for_user)
+        .collect::<Vec<_>>();
+    let barber_aggregate_ids = barber_ids
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    sqlx::query(
+        "DELETE FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = ANY($1)",
+    )
+    .bind(&barber_aggregate_ids)
+    .execute(&mut *cleanup)
+    .await
+    .expect("delete test barber-profile event streams");
+    sqlx::query("DELETE FROM barber_profile_audit_events WHERE barber_id = ANY($1)")
+        .bind(&barber_ids)
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete test barber-profile audit rows");
     sqlx::query("DELETE FROM barber_profiles WHERE user_id = ANY($1)")
         .bind(&test_user_ids)
         .execute(&mut *cleanup)
