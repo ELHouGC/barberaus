@@ -51,6 +51,17 @@ pub struct ShopManagerGrantRecord {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShopMemberRecord {
+    pub membership_id: Uuid,
+    pub user_id: Uuid,
+    pub barber_id: Uuid,
+    pub display_name: String,
+    pub member_role: String,
+    pub is_manager: bool,
+    pub joined_at: DateTime<Utc>,
+}
+
 #[async_trait]
 pub trait ShopRepository: Send + Sync {
     /// Lists shops for which the account currently has an active membership.
@@ -81,4 +92,11 @@ pub trait ShopRepository: Send + Sync {
         shop_id: Uuid,
         owner_user_id: Uuid,
     ) -> Result<Vec<ShopManagerGrantRecord>, RepoError>;
+
+    /// Lists active shop members for the owner or an active manager.
+    async fn list_active_members_for_manager(
+        &self,
+        shop_id: Uuid,
+        actor_user_id: Uuid,
+    ) -> Result<Vec<ShopMemberRecord>, RepoError>;
 }
