@@ -65,6 +65,7 @@ mod tests {
             barber_profile_app::BarberProfileApp,
             ports::{
                 avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+                barber_profile_repository::BarberProfileRepository,
                 repo_error::RepoError,
                 style_photo_catalog_repository::{
                     ResolvedPhotoTags, StyleCollection, StylePhoto, StylePhotoCatalogRepository,
@@ -184,9 +185,11 @@ mod tests {
                 ),
             ),
         );
+        let barber_profile_repository: Arc<dyn BarberProfileRepository> =
+            Arc::new(PgBarberProfileRepository::new(db_pool.clone()));
         let barber_profile_app = Arc::new(BarberProfileApp::new(
             create_barber_profile_cqrs(db_pool.clone()),
-            Arc::clone(&barber_profile_app),
+            Arc::clone(&barber_profile_repository),
         ));
         let client_profile_app = Arc::new(
             crate::application::client_profile_app::ClientProfileApp::new(
@@ -210,7 +213,7 @@ mod tests {
                     db_pool.clone(),
                 ),
             ),
-            Arc::new(PgBarberProfileRepository::new(db_pool.clone())),
+            Arc::clone(&barber_profile_app),
         ));
 
         AppState {
