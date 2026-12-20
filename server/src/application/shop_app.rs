@@ -585,6 +585,47 @@ impl ShopApp {
             .map_err(Into::into)
     }
 
+    /// The owner or an active manager may terminate an ordinary barber membership.
+    /// The membership and any current manager grants are ended by one shop event.
+    pub async fn terminate_membership(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        membership_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::TerminateMembership {
+                    actor_user_id,
+                    membership_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    /// An active barber member may leave. Shop owners must transfer ownership first.
+    pub async fn leave_shop(
+        &self,
+        member_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::LeaveShop {
+                    actor_user_id: member_user_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
     pub async fn withdraw_join_request(
         &self,
         applicant_user_id: Uuid,
