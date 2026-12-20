@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest implementation source/migration HEAD:** `736383715b5b92eb80cf2f222e38946d14749794`  
+**Latest implementation source/migration HEAD:** `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`  
 **Latest user-verified B2 branch HEAD:** `7bee38ff1add131c0627f49f0c185d12f82b4112`  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
@@ -67,7 +67,7 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 - The request workflow checks that applicants own a barber profile. Join-request review is owner- or active-manager-authorized; manager authority is read from the current grant plus active barber membership. The applicant alone can withdraw their pending request.
 - New domain tests and the expanded PostgreSQL/PostGIS E2E cover the first workflow. The user verified branch HEAD `24ed7cd357d4b0e4f50010176ce145d9775e75ac`: regular suite **111 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. The E2E applied the complete migration sequence and exercised request submission, approval, rejection, withdrawal and visibility/eligibility guards.
 - Authentication identifies the caller; shop role is checked by the aggregate or an explicit server-side repository query, never from client-supplied role data.
-- Shop invitations, recipient inbox and invitee acceptance/decline are implemented and locally verified at `7bee38f` (115 passing unit/integration tests plus the dedicated PostgreSQL/PostGIS E2E). Manager-grant invitation/acceptance/decline/cancellation/revocation and manager-authorized join-request review have since been implemented at code HEAD `736383715b5b92eb80cf2f222e38946d14749794`, but their new tests and projections are pending local verification. Two compiler warnings from the earlier verified run remain deferred for later review. Membership termination/leave and ownership transfer remain unimplemented. Assignment approval/discoverability, mobile coverage and map UI are separate later B2 slices.
+- Shop invitations, recipient inbox and invitee acceptance/decline are implemented and locally verified at `7bee38f` (115 passing unit/integration tests plus the dedicated PostgreSQL/PostGIS E2E). Manager-grant invitation/acceptance/decline/cancellation/revocation and manager-authorized join-request review have since been implemented at code HEAD `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`, but their new tests and projections are pending local verification. Two compiler warnings from the earlier verified run remain deferred for later review. Membership termination/leave and ownership transfer remain unimplemented. Assignment approval/discoverability, mobile coverage and map UI are separate later B2 slices.
 
 ## Geographic and map architecture
 
@@ -79,13 +79,13 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 
 ## Current execution state
 
-The B2.2 join-request and shop-invitation workflows, including the account-scoped pending inbox and invitee acceptance/decline, passed local verification at code HEAD `7bee38ff1add131c0627f49f0c185d12f82b4112`: `cargo test` reported **115 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E reported **1 passed, 0 failed**. Manager-grant lifecycle and manager-authorized request review have since been implemented at code HEAD `736383715b5b92eb80cf2f222e38946d14749794`; those additions are not yet locally verified. PR #25 remains draft and unmerged. Do not begin membership termination/leave or ownership transfer until separately selected.
+The B2.2 join-request and shop-invitation workflows, including the account-scoped pending inbox and invitee acceptance/decline, passed local verification at code HEAD `7bee38ff1add131c0627f49f0c185d12f82b4112`: `cargo test` reported **115 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E reported **1 passed, 0 failed**. Manager-grant lifecycle and manager-authorized request review have since been implemented at code HEAD `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`; those additions are not yet locally verified. PR #25 remains draft and unmerged. Do not begin membership termination/leave or ownership transfer until separately selected.
 
 ## Verification and working rules
 
 - Earlier B2.1 baseline at `8fbae02`: **107 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**.
 - Latest user-reported verification at code HEAD `7bee38ff1add131c0627f49f0c185d12f82b4112` (2026-12-20): `cargo test` **115 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. This verifies B2.1, join requests and barber invitations/inbox, but predates manager-grant implementation.
-- Manager-grant domain, application, repository, projection, HTTP and E2E test additions at `736383715b5b92eb80cf2f222e38946d14749794` await local verification; do not treat the earlier passing test counts as verification of these new changes.
+- Manager-grant domain, application, repository, projection, HTTP and E2E test additions at `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af` await local verification; do not treat the earlier passing test counts as verification of these new changes.
 - The earlier reported run emitted two compiler warnings. The user deferred their review; they do not block this implementation pass.
 - Do not add GitHub Actions workflows; local verification is preferred.
 - Report implementation and verification separately.
