@@ -139,6 +139,7 @@ The current branch adds `TerminateMembership` and `LeaveShop` commands and a sin
 - A manager cannot terminate the owner or another active manager. The owner may terminate a manager; the active grant is revoked atomically with the membership.
 - An active barber member can leave voluntarily, including an active manager. The member's own pending or active manager grant is ended as part of the same event.
 - The owner cannot leave until ownership has been transferred.
+- PostgreSQL/PostGIS E2E coverage exercises pending-transfer cancellation both when the proposed owner voluntarily leaves and when the owner terminates that member.
 - The active member roster endpoint is available to the owner or an active manager and returns membership IDs, barber identity, role and effective manager status, so authorized management workflows can address specific memberships.
 - Local `cargo test` and PostgreSQL/PostGIS E2E verification for this slice are pending.
 
