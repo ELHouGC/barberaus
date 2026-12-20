@@ -6,7 +6,7 @@
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest source/migration HEAD:** `8074f4564332cc9d5bc40422f44bd9670739655c`  
+**Latest source/migration HEAD:** `b9670c681641ec4b86a8e2268858384330e61f1e`  
 **Latest user-verified B2 code HEAD:** `24ed7cd357d4b0e4f50010176ce145d9775e75ac`  
 **Current slice:** shop invitations and barber acceptance/decline — implementation added; local verification pending
 
