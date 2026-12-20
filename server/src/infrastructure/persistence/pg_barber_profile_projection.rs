@@ -1,10 +1,13 @@
 use async_trait::async_trait;
-use cqrs_es::{DomainEvent, EventEnvelope, Query};
+use cqrs_es::{EventEnvelope, Query};
 use serde_json::to_value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::{barber_profile::{aggregate::BarberProfileAggregate, events::BarberProfileEvent}};
+use crate::domain::barber_profile::{
+    aggregate::BarberProfileAggregate,
+    events::BarberProfileEvent,
+};
 
 pub struct PgBarberProfileProjectionQuery {
     pool: PgPool,
