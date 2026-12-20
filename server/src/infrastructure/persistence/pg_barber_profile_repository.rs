@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::application::ports::{
     barber_profile_repository::{
-        BarberProfileRepository, BarberSpecialtyRecord, CreateOwnedBarberProfileResult,
-        LocalizedSpecialtyName, OwnedBarberProfileRecord,
+        BarberProfileRepository, BarberSpecialtyRecord, LocalizedSpecialtyName,
+        OwnedBarberProfileRecord,
     },
     repo_error::RepoError,
 };
@@ -68,7 +68,7 @@ impl BarberProfileRepository for PgBarberProfileRepository {
         barber_id: Uuid,
     ) -> Result<Option<Uuid>, RepoError> {
         sqlx::query_scalar::<_, Uuid>(
-            "SELECT user_id FROM barber_profiles WHERE barber_id = $1 AND user_id IS NOT NULL",
+            "SELECT user_id FROM barber_profiles WHERE barber_id = $1",
         )
         .bind(barber_id)
         .fetch_optional(&self.pool)
@@ -76,22 +76,11 @@ impl BarberProfileRepository for PgBarberProfileRepository {
         .map_err(db_err("barber_profile.get_owner_user_id"))
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
-    async fn create_owned_profile(
+    async fn find_inactive_or_unknown_specialties(
         &self,
-        user_id: Uuid,
-        display_name: &str,
         specialty_keys: &[String],
-    ) -> Result<CreateOwnedBarberProfileResult, RepoError> {
-        let mut tx = self
-            .pool
-            .begin()
-            .await
-            .map_err(db_err("barber_profile.begin_create"))?;
-
-        // Validate the catalogue against the same transaction used to insert.
-        // Unknown or inactive keys never reach the public profile record.
-        let invalid_specialties = sqlx::query_scalar::<_, String>(
+    ) -> Result<Vec<String>, RepoError> {
+        sqlx::query_scalar::<_, String>(
             r#"
             SELECT requested.specialty_key
             FROM unnest($1::TEXT[]) AS requested(specialty_key)
@@ -105,48 +94,9 @@ impl BarberProfileRepository for PgBarberProfileRepository {
             "#,
         )
         .bind(specialty_keys)
-        .fetch_all(&mut *tx)
+        .fetch_all(&self.pool)
         .await
-        .map_err(db_err("barber_profile.validate_specialties"))?;
-
-        if !invalid_specialties.is_empty() {
-            tx.rollback()
-                .await
-                .map_err(db_err("barber_profile.rollback_invalid_specialties"))?;
-            return Ok(CreateOwnedBarberProfileResult::InvalidSpecialties(
-                invalid_specialties,
-            ));
-        }
-
-        // barber_id is generated independently by PostgreSQL. The unique
-        // user_id constraint is the concurrency-safe one-profile-per-account guard.
-        let row = sqlx::query_as::<_, OwnedProfileRow>(
-            r#"
-            INSERT INTO barber_profiles (user_id, display_name, specialties, is_listed)
-            VALUES ($1, $2, $3, TRUE)
-            ON CONFLICT (user_id) DO NOTHING
-            RETURNING barber_id, display_name, specialties, is_listed
-            "#,
-        )
-        .bind(user_id)
-        .bind(display_name)
-        .bind(specialty_keys)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(db_err("barber_profile.create_owned"))?;
-
-        let Some(row) = row else {
-            tx.rollback()
-                .await
-                .map_err(db_err("barber_profile.rollback_duplicate"))?;
-            return Ok(CreateOwnedBarberProfileResult::AlreadyOwned);
-        };
-
-        tx.commit()
-            .await
-            .map_err(db_err("barber_profile.commit_create"))?;
-
-        Ok(CreateOwnedBarberProfileResult::Created(row.into()))
+        .map_err(db_err("barber_profile.validate_specialties"))
     }
 }
 
