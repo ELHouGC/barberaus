@@ -89,7 +89,6 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .expect("apply the complete migration sequence to the test database");
 
     let owner_id = Uuid::new_v4();
-    seed_owner(&pool, owner_id).await;
     seed_barber(&pool, owner_id, "Projection E2E Barber").await;
 
     let cqrs = create_shop_cqrs(pool.clone());
