@@ -38,6 +38,12 @@ pub trait BarberProfileRepository: Send + Sync {
         user_id: Uuid,
     ) -> Result<Option<OwnedBarberProfileRecord>, RepoError>;
 
+    /// Resolves a public barber profile ID to its owning account, if attached.
+    async fn get_owner_user_id_for_barber(
+        &self,
+        barber_id: Uuid,
+    ) -> Result<Option<Uuid>, RepoError>;
+
     /// Creates a listed profile only when all requested specialty keys are active.
     /// Existing ownership is reported as a business outcome, not a database error.
     async fn create_owned_profile(
