@@ -181,13 +181,13 @@ impl From<MembershipInvitationRecord> for ShopInvitationResponse {
 
 #[derive(Debug, Deserialize)]
 pub struct InviteShopManagerRequest {
-    pub membership_id: Uuid,
+    pub barber_id: Uuid,
 }
 
 #[derive(Debug, Serialize)]
 pub struct ShopManagerInvitationResponse {
     pub shop_id: Uuid,
-    pub membership_id: Uuid,
+    pub barber_id: Uuid,
     pub manager_grant_id: Uuid,
     pub status: &'static str,
 }
@@ -196,7 +196,7 @@ impl From<ManagerInvitationRecord> for ShopManagerInvitationResponse {
     fn from(invitation: ManagerInvitationRecord) -> Self {
         Self {
             shop_id: invitation.shop_id,
-            membership_id: invitation.membership_id,
+            barber_id: invitation.barber_id,
             manager_grant_id: invitation.manager_grant_id,
             status: invitation.status,
         }
