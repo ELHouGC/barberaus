@@ -3,7 +3,7 @@
 **Snapshot date:** 2026-12-20  
 **Repository:** `ELHouGC/barberaus`  
 **Implementation branch:** `feat/b2-shop-domain-foundation`  
-**B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
+**B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
 **Latest source/migration HEAD:** `b9670c681641ec4b86a8e2268858384330e61f1e`  
@@ -63,7 +63,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 ## Execution status
 
-**Current slice: B2.2 shop invitations and barber acceptance/decline.** Implementation is committed on `feat/b2-shop-domain-foundation` at `eee311ccb45f353057289ad06a1b6277992bc47d`; local verification is pending.
+**Current slice: B2.2 shop invitations and barber acceptance/decline.** Implementation is committed on `feat/b2-shop-domain-foundation` through source/migration HEAD `b9670c681641ec4b86a8e2268858384330e61f1e`; local verification is pending.
 
 ### Implemented in this slice
 
