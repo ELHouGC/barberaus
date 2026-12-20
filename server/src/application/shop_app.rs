@@ -15,7 +15,10 @@ use crate::{
     cqrs::{ShopCqrs, ShopProjectionRecoveryError},
     domain::{
         errors::UserDomainError,
-        shop::{aggregate::{NewShopBranch, ShopCommand}, events::ShopEvent},
+        shop::{
+            aggregate::{NewShopBranch, ShopCommand},
+            events::ShopEvent,
+        },
     },
 };
 
@@ -232,7 +235,9 @@ impl ShopApp {
 
         Err(AppError::unavailable(
             "shop_projection",
-            std::io::Error::other("Shop event stream exists but its owner read projection is not available"),
+            std::io::Error::other(
+                "Shop event stream exists but its owner read projection is not available",
+            ),
         ))
     }
 

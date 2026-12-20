@@ -4,11 +4,14 @@ use postgres_es::{PostgresEventRepository, PostgresViewRepository};
 use sqlx::PgPool;
 use std::sync::Arc;
 
-use crate::domain::{errors::ShopDomainError, shop::aggregate::{ShopAggregate, ShopCommand}};
 use crate::domain::user::{
     account_aggregate::UserAccountAggregate, client_profile_aggregate::ClientProfileAggregate,
 };
 use crate::domain::views::account_view::AccountView;
+use crate::domain::{
+    errors::ShopDomainError,
+    shop::aggregate::{ShopAggregate, ShopCommand},
+};
 use crate::infrastructure::persistence::pg_shop_projection::PgShopProjectionQuery;
 
 pub type UserEventStore = PersistedEventStore<PostgresEventRepository, UserAccountAggregate>;
@@ -118,7 +121,9 @@ impl ShopCqrs {
         aggregate_id: &str,
     ) -> Result<usize, ShopProjectionRecoveryError> {
         let shop_id = uuid::Uuid::parse_str(aggregate_id).map_err(|error| {
-            sqlx::Error::Protocol(format!("invalid Shop aggregate ID for projection replay: {error}"))
+            sqlx::Error::Protocol(format!(
+                "invalid Shop aggregate ID for projection replay: {error}"
+            ))
         })?;
 
         for attempt in 0..3 {
@@ -171,7 +176,6 @@ impl ShopCqrs {
 
         unreachable!("bounded shop projection recovery loop always returns")
     }
-
 }
 
 /// Shops use one event stream per shop. The relational tables are projections

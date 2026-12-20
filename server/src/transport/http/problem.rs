@@ -374,7 +374,10 @@ mod tests {
         assert_eq!(classify(&already_active).status, S::CONFLICT);
         assert_eq!(classify(&already_active).code, "MEMBERSHIP_ALREADY_ACTIVE");
         assert_eq!(classify(&not_pending).status, S::CONFLICT);
-        assert_eq!(classify(&not_pending).code, "MEMBERSHIP_REQUEST_NOT_PENDING");
+        assert_eq!(
+            classify(&not_pending).code,
+            "MEMBERSHIP_REQUEST_NOT_PENDING"
+        );
         assert_eq!(classify(&missing).status, S::NOT_FOUND);
         assert_eq!(classify(&missing).code, "MEMBERSHIP_REQUEST_NOT_FOUND");
     }
@@ -388,7 +391,10 @@ mod tests {
         assert_eq!(classify(&missing).status, S::NOT_FOUND);
         assert_eq!(classify(&missing).code, "MEMBERSHIP_INVITATION_NOT_FOUND");
         assert_eq!(classify(&not_pending).status, S::CONFLICT);
-        assert_eq!(classify(&not_pending).code, "MEMBERSHIP_INVITATION_NOT_PENDING");
+        assert_eq!(
+            classify(&not_pending).code,
+            "MEMBERSHIP_INVITATION_NOT_PENDING"
+        );
         assert_eq!(classify(&missing_barber).status, S::NOT_FOUND);
         assert_eq!(classify(&missing_barber).code, "BARBER_PROFILE_NOT_FOUND");
     }
