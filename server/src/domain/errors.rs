@@ -62,6 +62,12 @@ pub enum ClientDomainError {
 
 #[derive(Debug, Clone, PartialEq, Eq, Error, Serialize, Deserialize)]
 pub enum BarberDomainError {
+    #[error("Barber display name is required")]
+    InvalidDisplayName,
+
+    #[error("At least one unique active specialty is required")]
+    InvalidSpecialties,
+
     #[error("Barber profile is already initialized")]
     AlreadyInitialized,
 
