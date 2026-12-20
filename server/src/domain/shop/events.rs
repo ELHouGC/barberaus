@@ -62,6 +62,22 @@ pub enum ShopEvent {
         applicant_user_id: Uuid,
         withdrawn_at: DateTime<Utc>,
     },
+    ShopBarberInvited {
+        membership_id: Uuid,
+        invited_user_id: Uuid,
+        invited_by_user_id: Uuid,
+        invited_at: DateTime<Utc>,
+    },
+    ShopInvitationAccepted {
+        membership_id: Uuid,
+        invited_user_id: Uuid,
+        accepted_at: DateTime<Utc>,
+    },
+    ShopInvitationDeclined {
+        membership_id: Uuid,
+        invited_user_id: Uuid,
+        declined_at: DateTime<Utc>,
+    },
 }
 
 impl cqrs_es::DomainEvent for ShopEvent {
@@ -75,6 +91,9 @@ impl cqrs_es::DomainEvent for ShopEvent {
             Self::ShopJoinRequestApproved { .. } => "ShopJoinRequestApproved",
             Self::ShopJoinRequestRejected { .. } => "ShopJoinRequestRejected",
             Self::ShopJoinRequestWithdrawn { .. } => "ShopJoinRequestWithdrawn",
+            Self::ShopBarberInvited { .. } => "ShopBarberInvited",
+            Self::ShopInvitationAccepted { .. } => "ShopInvitationAccepted",
+            Self::ShopInvitationDeclined { .. } => "ShopInvitationDeclined",
         }
         .to_string()
     }
