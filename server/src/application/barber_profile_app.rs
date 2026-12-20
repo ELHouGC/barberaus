@@ -141,6 +141,13 @@ mod tests {
             Ok(None)
         }
 
+        async fn get_owner_user_id_for_barber(
+            &self,
+            _barber_id: Uuid,
+        ) -> Result<Option<Uuid>, RepoError> {
+            Ok(None)
+        }
+
         async fn create_owned_profile(
             &self,
             _user_id: Uuid,
