@@ -11,8 +11,8 @@ use crate::{
         dto::shop::{
             BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest,
             InviteShopBarberRequest, InviteShopManagerRequest, MembershipRequestResponse,
-            PendingShopInvitationResponse, PendingShopManagerInvitationResponse,
-            PendingShopJoinRequestResponse, ShopCreatedResponse, ShopInvitationResponse,
+            PendingShopInvitationResponse, PendingShopJoinRequestResponse,
+            PendingShopManagerInvitationResponse, ShopCreatedResponse, ShopInvitationResponse,
             ShopManagerGrantResponse, ShopManagerInvitationResponse, ShopSummaryResponse,
         },
         http::extractors::auth_context::AuthContext,
@@ -106,7 +106,6 @@ pub async fn decline_shop_invitation(
         .await?;
     Ok(Json(ApiResponse::success(())))
 }
-
 
 pub async fn list_my_shop_manager_invitations(
     State(state): State<AppState>,
