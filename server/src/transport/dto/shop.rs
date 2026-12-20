@@ -5,7 +5,10 @@ use crate::{
     application::{
         error::{AppError, Violation},
         ports::shop_repository::{PendingShopJoinRequestRecord, ShopSummaryRecord},
-        shop_app::{CreatedBranchRecord, CreatedShopRecord, MembershipRequestRecord},
+        shop_app::{
+            CreatedBranchRecord, CreatedShopRecord, MembershipInvitationRecord,
+            MembershipRequestRecord,
+        },
     },
     domain::shop::aggregate::NewShopBranch,
 };
@@ -148,7 +151,32 @@ impl From<MembershipRequestRecord> for MembershipRequestResponse {
     }
 }
 
+#[derive(Debug, Deserialize)]
+pub struct InviteShopBarberRequest {
+    pub barber_id: Uuid,
+}
+
 #[derive(Debug, Serialize)]
+pub struct ShopInvitationResponse {
+    pub shop_id: Uuid,
+    pub membership_id: Uuid,
+    pub barber_id: Uuid,
+    pub status: &'static str,
+}
+
+impl From<MembershipInvitationRecord> for ShopInvitationResponse {
+    fn from(invitation: MembershipInvitationRecord) -> Self {
+        Self {
+            shop_id: invitation.shop_id,
+            membership_id: invitation.membership_id,
+            barber_id: invitation.barber_id,
+            status: invitation.status,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct PendingShopJoinRequestResponse {#[derive(Debug, Serialize)]
 pub struct PendingShopJoinRequestResponse {
     pub membership_id: Uuid,
     pub barber_id: Uuid,
