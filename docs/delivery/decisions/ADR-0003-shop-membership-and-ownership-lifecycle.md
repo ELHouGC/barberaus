@@ -142,6 +142,15 @@ The current branch adds `TerminateMembership` and `LeaveShop` commands and a sin
 - The active member roster endpoint is available to the owner or an active manager and returns membership IDs, barber identity, role and effective manager status, so authorized management workflows can address specific memberships.
 - Local `cargo test` and PostgreSQL/PostGIS E2E verification for this slice are pending.
 
+### Ownership transfer — implemented; local verification pending
+
+- Only the current owner can propose transfer to an existing active barber membership.
+- The proposed owner receives a recipient-scoped inbox entry and alone may accept or reject; the current owner may withdraw while pending.
+- Acceptance promotes the target's existing membership, demotes the previous owner's existing membership, and updates both `shops.owner_user_id` and `shops.owner_membership_id` in the same projection transaction.
+- The previous owner becomes a barber or receives a manager grant as selected by the proposal. Any pending or active manager grant held by the promoted owner is cancelled or revoked during the same acceptance transaction.
+- Rejected and withdrawn proposals remain in `shop_ownership_transfers` history; a new proposal receives a new transfer ID.
+- Local aggregate and PostgreSQL/PostGIS E2E verification is pending.
+
 ## Alternatives considered
 
 - **Make manager a membership role:** rejected because manager is an additional permission for an existing barber, and revoking it must preserve the barber's membership and branch assignments.
