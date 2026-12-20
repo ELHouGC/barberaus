@@ -502,6 +502,135 @@ impl PgShopProjectionQuery {
                     }),
                 )
             }
+            ShopEvent::ShopBarberInvited {
+                membership_id,
+                invited_user_id,
+                invited_by_user_id,
+                invited_at,
+            } => {
+                sqlx::query(
+                    r#"
+                    INSERT INTO shop_memberships (
+                        membership_id, shop_id, user_id, membership_origin,
+                        membership_status, member_role, created_by_user_id, created_at
+                    )
+                    VALUES ($1, $2, $3, 'shop_invitation', 'pending_acceptance', 'barber', $4, $5)
+                    "#,
+                )
+                .bind(membership_id)
+                .bind(aggregate_shop_id)
+                .bind(invited_user_id)
+                .bind(invited_by_user_id)
+                .bind(invited_at)
+                .execute(&mut *tx)
+                .await?;
+
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(invited_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopBarberInvited",
+                    Some(*invited_by_user_id),
+                    *invited_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "membership_id": membership_id,
+                        "invited_user_id": invited_user_id,
+                        "invited_by_user_id": invited_by_user_id
+                    }),
+                )
+            }
+            ShopEvent::ShopInvitationAccepted {
+                membership_id,
+                invited_user_id,
+                accepted_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_memberships
+                    SET membership_status = 'active', decided_at = $4
+                    WHERE shop_id = $1
+                      AND membership_id = $2
+                      AND user_id = $3
+                      AND membership_origin = 'shop_invitation'
+                      AND membership_status = 'pending_acceptance'
+                    "#,
+                )
+                .bind(aggregate_shop_id)
+                .bind(membership_id)
+                .bind(invited_user_id)
+                .bind(accepted_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(accepted_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopInvitationAccepted",
+                    Some(*invited_user_id),
+                    *accepted_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "membership_id": membership_id,
+                        "invited_user_id": invited_user_id
+                    }),
+                )
+            }
+            ShopEvent::ShopInvitationDeclined {
+                membership_id,
+                invited_user_id,
+                declined_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_memberships
+                    SET membership_status = 'rejected',
+                        decided_at = $4,
+                        ended_at = $4
+                    WHERE shop_id = $1
+                      AND membership_id = $2
+                      AND user_id = $3
+                      AND membership_origin = 'shop_invitation'
+                      AND membership_status = 'pending_acceptance'
+                    "#,
+                )
+                .bind(aggregate_shop_id)
+                .bind(membership_id)
+                .bind(invited_user_id)
+                .bind(declined_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(declined_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopInvitationDeclined",
+                    Some(*invited_user_id),
+                    *declined_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "membership_id": membership_id,
+                        "invited_user_id": invited_user_id
+                    }),
+                )
+            }
         };
 
         sqlx::query(
