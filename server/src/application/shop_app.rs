@@ -5,7 +5,6 @@ use crate::{
     application::{
         error::{AccessError, AppError, ConflictKind, Resource},
         ports::{
-            barber_profile_repository::BarberProfileRepository,
             shop_repository::{
                 PendingShopInvitationRecord, PendingShopJoinRequestRecord,
                 PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
@@ -13,6 +12,7 @@ use crate::{
             },
         },
     },
+    barber_profile_app::BarberProfileApp,
     cqrs::{ShopCqrs, ShopProjectionRecoveryError},
     domain::{
         errors::UserDomainError,
@@ -105,14 +105,14 @@ fn existing_shop_creation(
 pub struct ShopApp {
     cqrs: Arc<ShopCqrs>,
     repository: Arc<dyn ShopRepository>,
-    barber_profiles: Arc<dyn BarberProfileRepository>,
+    barber_profiles: Arc<BarberProfileApp>,
 }
 
 impl ShopApp {
     pub fn new(
         cqrs: Arc<ShopCqrs>,
         repository: Arc<dyn ShopRepository>,
-        barber_profiles: Arc<dyn BarberProfileRepository>,
+        barber_profiles: Arc<BarberProfileApp>,
     ) -> Self {
         Self {
             cqrs,
