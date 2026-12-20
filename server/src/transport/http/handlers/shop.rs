@@ -138,7 +138,7 @@ pub async fn invite_shop_manager(
 
     let invitation = state
         .shop_app
-        .invite_manager(auth.user_id(), shop_id, payload.membership_id)
+        .invite_manager(auth.user_id(), shop_id, payload.barber_id)
         .await?;
 
     Ok(Json(ApiResponse::success(invitation.into())))
