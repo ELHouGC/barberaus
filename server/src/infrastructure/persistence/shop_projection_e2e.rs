@@ -795,20 +795,29 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("active manager can approve a pending barber request");
 
-    let revoked_manager_action = shop_app
+    let manager_rejection_request = shop_app
+        .request_to_join(applicant_five, shop_id)
+        .await
+        .expect("another barber can submit a join request for manager rejection");
+    shop_app
         .decide_join_request(
             applicant_two,
             shop_id,
-            manager_review_request.membership_id,
+            manager_rejection_request.membership_id,
             false,
         )
-        .await;
-    assert!(matches!(
-        revoked_manager_action,
-        Err(AppError::Shop(
-            crate::domain::errors::ShopDomainError::MembershipRequestNotPending
-        ))
-    ));
+        .await
+        .expect("active manager can reject a pending barber request");
+
+    let rejected_by_manager: String = sqlx::query_scalar(
+        "SELECT membership_status FROM shop_memberships WHERE shop_id = $1 AND membership_id = $2",
+    )
+    .bind(shop_id)
+    .bind(manager_rejection_request.membership_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read manager-rejected request");
+    assert_eq!(rejected_by_manager, "rejected");
 
     shop_app
         .revoke_manager_grant(owner_id, shop_id, manager_invitation.manager_grant_id)
