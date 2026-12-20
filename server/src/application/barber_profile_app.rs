@@ -40,7 +40,9 @@ impl BarberProfileApp {
         user_id: Uuid,
     ) -> Result<Option<OwnedBarberProfileRecord>, AppError> {
         let barber_id = barber_profile_id_for_user(user_id);
-        self.cqrs.ensure_projection(&barber_id.to_string()).await?;
+        self.cqrs.ensure_projection(&barber_id.to_string())
+            .await
+            .map_err(AppError::from)?;
         self.repository
             .get_owned_profile(user_id)
             .await
@@ -54,7 +56,9 @@ impl BarberProfileApp {
         &self,
         barber_id: Uuid,
     ) -> Result<Option<Uuid>, AppError> {
-        self.cqrs.ensure_projection(&barber_id.to_string()).await?;
+        self.cqrs.ensure_projection(&barber_id.to_string())
+            .await
+            .map_err(AppError::from)?;
         self.repository
             .get_owner_user_id_for_barber(barber_id)
             .await
@@ -74,7 +78,9 @@ impl BarberProfileApp {
 
         // Repair a previously committed event before deciding whether this
         // account already owns a profile (e.g. client lost the prior response).
-        self.cqrs.ensure_projection(&barber_id.to_string()).await?;
+        self.cqrs.ensure_projection(&barber_id.to_string())
+            .await
+            .map_err(AppError::from)?;
 
         if self
             .repository
@@ -110,7 +116,9 @@ impl BarberProfileApp {
 
         // Query dispatch is asynchronous and reports errors through its
         // handler. Verify/repair the relational projection before returning.
-        self.cqrs.ensure_projection(&barber_id.to_string()).await?;
+        self.cqrs.ensure_projection(&barber_id.to_string())
+            .await
+            .map_err(AppError::from)?;
 
         self.repository
             .get_owned_profile(user_id)
