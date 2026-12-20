@@ -612,12 +612,12 @@ impl ShopApp {
 
     pub async fn list_pending_join_requests(
         &self,
-        owner_user_id: Uuid,
+        actor_user_id: Uuid,
         shop_id: Uuid,
     ) -> Result<Vec<PendingShopJoinRequestRecord>, AppError> {
         self.ensure_projection_current(shop_id).await?;
         self.repository
-            .list_pending_join_requests(shop_id, owner_user_id)
+            .list_pending_join_requests(shop_id, actor_user_id)
             .await
             .map_err(Into::into)
     }
