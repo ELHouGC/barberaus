@@ -46,9 +46,6 @@ pub fn create_router(app_state: AppState) -> Router {
         .route(
             "/api/v1/me/shops/{shop_id}/join-requests",
             get(list_pending_shop_join_requests),
-        )        .route(
-            "/api/v1/me/shops/{shop_id}/join-requests",
-            get(list_pending_shop_join_requests),
         )
         .route(
             "/api/v1/me/shops/{shop_id}/join-requests/{membership_id}/approve",
