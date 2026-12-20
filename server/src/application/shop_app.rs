@@ -7,8 +7,8 @@ use crate::{
         ports::{
             barber_profile_repository::BarberProfileRepository,
             shop_repository::{
-                PendingShopInvitationRecord, PendingShopJoinRequestRecord, ShopRepository,
-                ShopSummaryRecord,
+                PendingShopInvitationRecord, PendingShopJoinRequestRecord, PendingShopManagerInvitationRecord,
+                ShopManagerGrantRecord, ShopRepository, ShopSummaryRecord,
             },
         },
     },
@@ -51,6 +51,15 @@ pub struct MembershipInvitationRecord {
     pub barber_id: Uuid,
     pub status: &'static str,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManagerInvitationRecord {
+    pub shop_id: Uuid,
+    pub manager_grant_id: Uuid,
+    pub membership_id: Uuid,
+    pub status: &'static str,
+}
+
 
 fn existing_shop_creation(
     events: &[cqrs_es::EventEnvelope<crate::domain::shop::aggregate::ShopAggregate>],
@@ -452,6 +461,123 @@ impl ShopApp {
             .await?;
         self.ensure_projection_current(shop_id).await?;
         Ok(())
+    }
+
+
+    /// The current owner may invite an existing active barber member to become a manager.
+    pub async fn invite_manager(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        membership_id: Uuid,
+    ) -> Result<ManagerInvitationRecord, AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        let manager_grant_id = Uuid::new_v4();
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::InviteManager {
+                    actor_user_id,
+                    membership_id,
+                    manager_grant_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+
+        Ok(ManagerInvitationRecord {
+            shop_id,
+            manager_grant_id,
+            membership_id,
+            status: "pending_acceptance",
+        })
+    }
+
+    /// Only the active member linked to the grant may accept or decline it.
+    pub async fn decide_manager_invitation(
+        &self,
+        manager_user_id: Uuid,
+        shop_id: Uuid,
+        manager_grant_id: Uuid,
+        accepted: bool,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideManagerInvitation {
+                    actor_user_id: manager_user_id,
+                    manager_grant_id,
+                    accepted,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    /// Only the current owner can cancel a pending manager invitation.
+    pub async fn cancel_manager_invitation(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        manager_grant_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::CancelManagerInvitation {
+                    actor_user_id,
+                    manager_grant_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    /// Only the current owner can revoke an accepted manager grant.
+    pub async fn revoke_manager_grant(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        manager_grant_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::RevokeManagerGrant {
+                    actor_user_id,
+                    manager_grant_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    pub async fn list_pending_manager_invitations(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<PendingShopManagerInvitationRecord>, AppError> {
+        self.repository
+            .list_pending_manager_invitations_for_user(user_id)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn list_manager_grants(
+        &self,
+        owner_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<Vec<ShopManagerGrantRecord>, AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.repository
+            .list_manager_grants_for_owner(shop_id, owner_user_id)
+            .await
+            .map_err(Into::into)
     }
 
     pub async fn withdraw_join_request(
