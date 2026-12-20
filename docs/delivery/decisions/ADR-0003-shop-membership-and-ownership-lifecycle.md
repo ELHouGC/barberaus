@@ -129,7 +129,7 @@ Added after the verified barber-invitation workflow and locally verified at code
 - Added aggregate tests and expanded PostgreSQL/PostGIS E2E coverage for authorization, inbox scoping, lifecycle timestamps/audit rows, request approval/rejection and loss of authority after revocation.
 - The user reported the complete `cargo test` suite: **119 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E: **1 passed, 0 failed**.
 
-Membership termination/voluntary leave has been implemented on the branch and is pending local verification. Ownership transfer remains unimplemented.
+Membership termination/voluntary leave and two-party ownership transfer have been implemented on the branch and are pending local verification.
 
 ### Membership termination and voluntary leave — implemented; local verification pending
 
