@@ -142,5 +142,32 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .await
     .expect("inspect barber profile ownership constraint");
     assert!(user_id_is_required);
+
+    // Clean up this isolated E2E identity while retaining the production rule
+    // that a profile cannot be detached from its owning account.
+    let mut cleanup = pool.begin().await.expect("begin profile E2E cleanup");
+    sqlx::query(
+        "DELETE FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1",
+    )
+    .bind(barber_id.to_string())
+    .execute(&mut *cleanup)
+    .await
+    .expect("delete profile event stream");
+    sqlx::query("DELETE FROM barber_profile_audit_events WHERE barber_id = $1")
+        .bind(barber_id)
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete profile audit timeline");
+    sqlx::query("DELETE FROM barber_profiles WHERE barber_id = $1")
+        .bind(barber_id)
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete profile projection");
+    sqlx::query("DELETE FROM user_credentials WHERE user_id = $1")
+        .bind(owner_user_id)
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete test account");
+    cleanup.commit().await.expect("commit profile E2E cleanup");
 }
 
