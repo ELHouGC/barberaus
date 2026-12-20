@@ -50,13 +50,13 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Added `ShopMembershipSnapshot` state and CQRS commands/events for barber join-request submission, owner approval/rejection and applicant withdrawal.
 - Added transactional projection updates into `shop_memberships` and `shop_audit_events`.
 - Added application-level barber-profile ownership validation and projection-current checks around mutations.
-- Added owner-filtered pending-request listing and authenticated routes:
+- Added owner/active-manager-filtered pending-request listing and authenticated routes:
   - `POST /api/v1/shops/{shop_id}/join-requests`
   - `GET /api/v1/me/shops/{shop_id}/join-requests`
   - `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/approve`
   - `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/reject`
   - `POST /api/v1/shops/{shop_id}/join-requests/{membership_id}/withdraw`
-- Domain tests cover pending/active states, duplicate active/pending requests, owner-only review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
+- Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
 **Not implemented yet:** membership termination/voluntary leave, ownership transfer and notifications/outbox integration. Manager grants and delegated join-request review are implemented on this branch but await local verification.
