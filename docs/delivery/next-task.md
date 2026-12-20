@@ -6,9 +6,9 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest source/migration HEAD:** `a319f8e0fa92138bb7d0242fa3e1c56fdaff36c2`  
-**Latest user-verified B2 code HEAD:** `24ed7cd357d4b0e4f50010176ce145d9775e75ac`  
-**Current slice:** shop invitations and barber acceptance/decline — implementation added; local verification pending
+**Latest source/migration HEAD:** `7bee38ff1add131c0627f49f0c185d12f82b4112`  
+**Latest user-verified B2 code HEAD:** `7bee38ff1add131c0627f49f0c185d12f82b4112`  
+**Current slice:** shop invitations and barber acceptance/decline — implementation and local verification complete
 
 ## Current state
 
@@ -63,7 +63,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 ## Execution status
 
-**Current slice: B2.2 shop invitations and barber acceptance/decline.** Implementation is committed on `feat/b2-shop-domain-foundation` through source/migration HEAD `a319f8e0fa92138bb7d0242fa3e1c56fdaff36c2`; local verification is pending.
+**Current slice: B2.2 shop invitations and barber acceptance/decline.** Implementation and local verification are complete on `feat/b2-shop-domain-foundation` at HEAD `7bee38ff1add131c0627f49f0c185d12f82b4112`.
 
 ### Implemented in this slice
 
@@ -83,17 +83,19 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/accept`.
 - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/decline`.
 
-### Tests added; local verification pending
+### Tests locally verified at HEAD `7bee38ff1add131c0627f49f0c185d12f82b4112`
 
 - Domain tests cover pending → active acceptance, owner-only invitation, invitee-only response, decline retention, repeated-response rejection, re-invitation with a new ID, duplicate active/pending prevention and cross-path uniqueness with barber join requests.
-- The dedicated PostgreSQL/PostGIS E2E now covers profile resolution, unknown barber IDs, authorization, invitation persistence, recipient-only inbox visibility, inbox removal after acceptance, decline, re-invitation, lifecycle timestamps and audit projection events.
-- These new checks have not yet been run locally. Do not treat source/test additions as passing verification.
+- The dedicated PostgreSQL/PostGIS E2E covers profile resolution, unknown barber IDs, authorization, invitation persistence, recipient-only inbox visibility, inbox removal after acceptance, decline, re-invitation, lifecycle timestamps and audit projection events.
 
-### Verification required
+### Verification completed
 
-After syncing the branch, run from `server/`: `cargo fmt`, `cargo test`, and `cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture` against the dedicated PostgreSQL/PostGIS test database.
+- `cargo fmt` was applied and the formatting changes were committed and pushed.
+- Full `cargo test`: **115 passed, 0 failed, 1 ignored**.
+- Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
+- The test run emitted two compiler warnings; inspect their exact messages before considering the branch warning-clean.
 
-Once these results are reviewed, stop. Do not begin manager-grant lifecycle, membership termination/leave, ownership transfer, branch assignments, mobile coverage, discovery or map work without a separate explicit authorization. B3 services, B4 schedules and B5 booking remain out of scope.
+Verification of this slice is complete. Stop here until the next B2 scope is explicitly selected. Do not begin manager-grant lifecycle, membership termination/leave, ownership transfer, branch assignments, mobile coverage, discovery or map work without separate authorization. B3 services, B4 schedules and B5 booking remain out of scope.
 
 ## Source and architecture facts
 
