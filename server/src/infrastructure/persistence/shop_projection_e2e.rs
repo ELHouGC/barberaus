@@ -648,6 +648,16 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     seed_barber(&pool, applicant_four, "Manager Review Applicant").await;
     seed_barber(&pool, applicant_five, "Post Revocation Applicant").await;
 
+    let missing_manager_barber = shop_app
+        .invite_manager(owner_id, shop_id, Uuid::new_v4())
+        .await;
+    assert!(matches!(
+        missing_manager_barber,
+        Err(AppError::NotFound(
+            crate::application::error::Resource::BarberProfile
+        ))
+    ));
+
     let manager_invitation = shop_app
         .invite_manager(owner_id, shop_id, applicant_two_barber_id)
         .await
@@ -729,6 +739,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .expect("manager remains an ordinary barber member");
     assert_eq!(member_summary.len(), 1);
     assert_eq!(member_summary[0].membership_role, "barber");
+    assert!(member_summary[0].is_manager);
     assert!(member_summary[0].is_manager);
 
     let manager_cannot_appoint_another_manager = shop_app
@@ -846,6 +857,12 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     .await
     .expect("read membership and revoked manager grant");
     assert_eq!(member_after_revoke, ("active".to_string(), "revoked".to_string()));
+    let member_summary_after_revoke = shop_app
+        .list_for_user(applicant_two)
+        .await
+        .expect("barber remains a shop member after manager revocation");
+    assert_eq!(member_summary_after_revoke.len(), 1);
+    assert!(!member_summary_after_revoke[0].is_manager);
     let member_summary_after_revoke = shop_app
         .list_for_user(applicant_two)
         .await
