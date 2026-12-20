@@ -275,10 +275,12 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     let applicant_one = Uuid::new_v4();
     let applicant_two = Uuid::new_v4();
     let applicant_three = Uuid::new_v4();
+    let applicant_six = Uuid::new_v4();
     let non_barber_user = Uuid::new_v4();
     seed_barber(&pool, applicant_one, "Join Request Applicant One").await;
     seed_barber(&pool, applicant_two, "Join Request Applicant Two").await;
     seed_barber(&pool, applicant_three, "Join Request Applicant Three").await;
+    seed_barber(&pool, applicant_six, "Ownership Transfer Exit Applicant").await;
     seed_owner(&pool, non_barber_user).await;
 
     let non_barber_request = shop_app.request_to_join(non_barber_user, shop_id).await;
@@ -1180,6 +1182,60 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             crate::domain::errors::ShopDomainError::OwnerMustTransferBeforeLeaving
         ))
     ));
+
+    // A proposed owner who leaves must not strand a pending transfer or block
+    // the current owner from proposing a transfer to another active member.
+    let exit_membership = shop_app
+        .request_to_join(applicant_six, shop_id)
+        .await
+        .expect("additional barber can request to join");
+    shop_app
+        .decide_join_request(owner_id, shop_id, exit_membership.membership_id, true)
+        .await
+        .expect("owner can approve the additional barber");
+    let cancelled_transfer = shop_app
+        .propose_ownership_transfer(
+            owner_id,
+            shop_id,
+            exit_membership.membership_id,
+            FormerOwnerRole::Barber,
+        )
+        .await
+        .expect("owner can propose transfer to the additional member");
+    shop_app
+        .leave_shop(applicant_six, shop_id)
+        .await
+        .expect("proposed owner can leave before accepting");
+    let cancelled_transfer_status: String = sqlx::query_scalar(
+        "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2",
+    )
+    .bind(shop_id)
+    .bind(cancelled_transfer)
+    .fetch_one(&pool)
+    .await
+    .expect("read transfer cancelled by membership exit");
+    assert_eq!(cancelled_transfer_status, "cancelled");
+    assert!(
+        shop_app
+            .list_pending_ownership_transfers(applicant_six)
+            .await
+            .expect("cancelled transfer is removed from the recipient inbox")
+            .is_empty()
+    );
+    let transfer_after_member_exit = shop_app
+        .propose_ownership_transfer(
+            owner_id,
+            shop_id,
+            approved_request.membership_id,
+            FormerOwnerRole::Barber,
+        )
+        .await
+        .expect("cancelled transfer no longer blocks a fresh proposal");
+    shop_app
+        .withdraw_ownership_transfer(owner_id, shop_id, transfer_after_member_exit)
+        .await
+        .expect("owner can withdraw the fresh proposal");
+
     let applicant_one_barber_id: Uuid = sqlx::query_scalar(
         "SELECT barber_id FROM barber_profiles WHERE user_id=$1"
     ).bind(applicant_one).fetch_one(&pool).await
@@ -1508,6 +1564,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         applicant_three,
         applicant_four,
         applicant_five,
+        applicant_six,
         non_barber_user,
     ];
     sqlx::query("DELETE FROM barber_profiles WHERE user_id = ANY($1)")
