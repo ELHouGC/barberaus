@@ -4,7 +4,9 @@ use uuid::Uuid;
 use crate::{
     application::{
         error::{AppError, Violation},
-        ports::shop_repository::{PendingShopJoinRequestRecord, ShopSummaryRecord},
+        ports::shop_repository::{
+            PendingShopInvitationRecord, PendingShopJoinRequestRecord, ShopSummaryRecord,
+        },
         shop_app::{
             CreatedBranchRecord, CreatedShopRecord, MembershipInvitationRecord,
             MembershipRequestRecord,
@@ -171,6 +173,25 @@ impl From<MembershipInvitationRecord> for ShopInvitationResponse {
             membership_id: invitation.membership_id,
             barber_id: invitation.barber_id,
             status: invitation.status,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct PendingShopInvitationResponse {
+    pub shop_id: Uuid,
+    pub shop_name: String,
+    pub membership_id: Uuid,
+    pub invited_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<PendingShopInvitationRecord> for PendingShopInvitationResponse {
+    fn from(invitation: PendingShopInvitationRecord) -> Self {
+        Self {
+            shop_id: invitation.shop_id,
+            shop_name: invitation.shop_name,
+            membership_id: invitation.membership_id,
+            invited_at: invitation.invited_at,
         }
     }
 }
