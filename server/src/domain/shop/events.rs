@@ -14,6 +14,31 @@ pub struct ShopBranchSnapshot {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FormerOwnerRole {
+    Barber,
+    Manager,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShopOwnershipTransferStatus {
+    PendingAcceptance,
+    Accepted,
+    Rejected,
+    Withdrawn,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShopOwnershipTransferSnapshot {
+    pub transfer_id: Uuid,
+    pub from_membership_id: Uuid,
+    pub proposed_owner_membership_id: Uuid,
+    pub previous_owner_user_id: Uuid,
+    pub proposed_owner_user_id: Uuid,
+    pub previous_owner_role: FormerOwnerRole,
+    pub status: ShopOwnershipTransferStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShopMembershipTerminationKind {
     RemovedByShop,
     VoluntaryLeave,
@@ -117,6 +142,35 @@ pub enum ShopEvent {
         revoked_by_user_id: Uuid,
         revoked_at: DateTime<Utc>,
     },
+    ShopOwnershipTransferProposed {
+        transfer_id: Uuid,
+        from_membership_id: Uuid,
+        proposed_owner_membership_id: Uuid,
+        previous_owner_user_id: Uuid,
+        proposed_owner_user_id: Uuid,
+        previous_owner_role: FormerOwnerRole,
+        proposed_at: DateTime<Utc>,
+    },
+    ShopOwnershipTransferAccepted {
+        transfer_id: Uuid,
+        from_membership_id: Uuid,
+        proposed_owner_membership_id: Uuid,
+        previous_owner_user_id: Uuid,
+        proposed_owner_user_id: Uuid,
+        previous_owner_role: FormerOwnerRole,
+        previous_owner_manager_grant_id: Option<Uuid>,
+        accepted_at: DateTime<Utc>,
+    },
+    ShopOwnershipTransferRejected {
+        transfer_id: Uuid,
+        proposed_owner_user_id: Uuid,
+        rejected_at: DateTime<Utc>,
+    },
+    ShopOwnershipTransferWithdrawn {
+        transfer_id: Uuid,
+        previous_owner_user_id: Uuid,
+        withdrawn_at: DateTime<Utc>,
+    },
     ShopMembershipTerminated {
         membership_id: Uuid,
         member_user_id: Uuid,
@@ -148,6 +202,10 @@ impl cqrs_es::DomainEvent for ShopEvent {
             Self::ShopManagerInvitationCancelled { .. } => "ShopManagerInvitationCancelled",
             Self::ShopManagerGrantRevoked { .. } => "ShopManagerGrantRevoked",
             Self::ShopMembershipTerminated { .. } => "ShopMembershipTerminated",
+            Self::ShopOwnershipTransferProposed { .. } => "ShopOwnershipTransferProposed",
+            Self::ShopOwnershipTransferAccepted { .. } => "ShopOwnershipTransferAccepted",
+            Self::ShopOwnershipTransferRejected { .. } => "ShopOwnershipTransferRejected",
+            Self::ShopOwnershipTransferWithdrawn { .. } => "ShopOwnershipTransferWithdrawn",
         }
         .to_string()
     }
