@@ -97,18 +97,21 @@ Local evidence at that code head: `cargo test` **111 passed, 0 failed, 1 ignored
 
 ### Shop invitation workflow — implemented, local verification pending
 
-Implemented on feature branch HEAD `eee311ccb45f353057289ad06a1b6277992bc47d`:
+Implemented on source/migration HEAD `8074f4564332cc9d5bc40422f44bd9670739655c`:
 - Owner-only invitation creation for an existing account-owned barber profile, addressed by public `barber_id`. The server resolves the account from the canonical profile and does not trust a client-supplied user ID.
 - The invitation creates a retained `shop_invitation` membership in `pending_acceptance`, recording the owner in `created_by_user_id`.
 - Only the invited account may accept or decline. Acceptance transitions the membership to `active`; decline is retained as `rejected` with decision/end timestamps.
 - Re-invitation after decline creates a new membership ID; existing membership history remains.
 - Pending and active uniqueness checks are shared with the existing request path, preventing simultaneous requests and invitations or duplicate active membership.
+- Added `GET /api/v1/me/shop-invitations`, a recipient-scoped inbox showing the pending invitations for the authenticated account; accepted or declined entries no longer appear.
+- Added migration `server/migrations/20261220120000_b2_shop_invitation_inbox_index.sql` with a user-leading partial index for the pending-invitation inbox query.
 - Added `ShopBarberInvited`, `ShopInvitationAccepted` and `ShopInvitationDeclined` domain events with transactional `shop_memberships` and `shop_audit_events` projection updates.
 - Added authenticated routes:
+  - `GET /api/v1/me/shop-invitations`.
   - `POST /api/v1/me/shops/{shop_id}/invitations` — body `{ "barber_id": "..." }`.
   - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/accept`.
   - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/decline`.
-- Added aggregate tests and PostgreSQL/PostGIS E2E coverage for owner-only invitation, invitee-only response, profile resolution, acceptance, decline, repeated-response rejection, cross-path uniqueness, re-invitation, timestamps and audit events.
+- Added aggregate tests and PostgreSQL/PostGIS E2E coverage for owner-only invitation, invitee-only response, profile resolution, recipient-only inbox visibility, inbox removal after acceptance, acceptance, decline, repeated-response rejection, cross-path uniqueness, re-invitation, timestamps and audit events.
 - These new tests have **not yet been run locally**. Do not infer verification from the tests being present.
 
 Manager-issued membership invitations are not enabled in this slice. Manager invitation/acceptance/revocation and persisted manager authorization remain a separate future workflow. Membership termination/voluntary leave and ownership transfer also remain unimplemented.
@@ -122,7 +125,7 @@ Manager-issued membership invitations are not enabled in this slice. Manager inv
 
 ## Consequences and follow-up
 
-- Remaining B2.2 implementation must add shop invitations, manager-grant lifecycle, membership termination/leave and ownership-transfer commands/events. Manager-authorized endpoints must wait until current persisted manager grants are checked.
+- Remaining B2.2 implementation must add manager-grant lifecycle, membership termination/leave and ownership-transfer commands/events. Manager-authorized endpoints must wait until current persisted manager grants are checked. The shop invitation workflow in this slice is owner-issued only.
 - Projection updates for membership end, manager grant end and ownership transfer must be in the same database transaction as the audit sequence.
 - Notifications are emitted only after successful state transitions; delivery retries/outbox integration are a separate concern and must not be mixed into domain authorization.
 - Branch-assignment requests, assignment approval, discoverability, mobile coverage, and discovery composition remain later B2 work.
@@ -132,6 +135,7 @@ Manager-issued membership invitations are not enabled in this slice. Manager inv
 
 - `server/migrations/20261218190000_b2_shop_foundation.sql`
 - `server/migrations/20261219100000_b2_membership_lifecycle.sql`
+- `server/migrations/20261220120000_b2_shop_invitation_inbox_index.sql`
 - `server/src/domain/shop/aggregate.rs`
 - `server/src/domain/shop/events.rs`
 - `server/src/application/shop_app.rs`
