@@ -9,8 +9,8 @@ use crate::{
         http::handlers::shop::{
             accept_shop_invitation, approve_shop_join_request, create_my_shop, create_shop_branch,
             decline_shop_invitation, deactivate_shop_branch, invite_shop_barber, list_my_shops,
-            list_pending_shop_join_requests, reactivate_shop_branch, reject_shop_join_request,
-            submit_shop_join_request, withdraw_shop_join_request,
+            list_my_shop_invitations, list_pending_shop_join_requests, reactivate_shop_branch,
+            reject_shop_join_request, submit_shop_join_request, withdraw_shop_join_request,
         },
         middlewares::auth::require_auth,
     },
@@ -28,6 +28,13 @@ pub fn create_router(app_state: AppState) -> Router {
             post(withdraw_shop_join_request),
         )
         .route(
+            "/api/v1/me/shop-invitations",
+            get(list_my_shop_invitations),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/invitations",
+            post(invite_shop_barber),
+        )        .route(
             "/api/v1/me/shops/{shop_id}/invitations",
             post(invite_shop_barber),
         )
