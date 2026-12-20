@@ -301,6 +301,17 @@ impl ShopAggregate {
             .collect();
         (cancelled, revoked)
     }
+
+    fn ownership_transfers_to_cancel(&self, membership_id: Uuid) -> Vec<Uuid> {
+        self.ownership_transfers
+            .iter()
+            .filter(|transfer| {
+                transfer.proposed_owner_membership_id == membership_id
+                    && transfer.status == ShopOwnershipTransferStatus::PendingAcceptance
+            })
+            .map(|transfer| transfer.transfer_id)
+            .collect()
+    }
 }
 
 impl Aggregate for ShopAggregate {
@@ -826,6 +837,8 @@ impl Aggregate for ShopAggregate {
 
                 let (cancelled_manager_grant_ids, revoked_manager_grant_ids) =
                     self.manager_grants_to_end(membership_id);
+                let cancelled_ownership_transfer_ids =
+                    self.ownership_transfers_to_cancel(membership_id);
                 sink.write(
                     ShopEvent::ShopMembershipTerminated {
                         membership_id,
@@ -834,6 +847,7 @@ impl Aggregate for ShopAggregate {
                         kind: ShopMembershipTerminationKind::RemovedByShop,
                         cancelled_manager_grant_ids,
                         revoked_manager_grant_ids,
+                        cancelled_ownership_transfer_ids,
                         terminated_at: Utc::now(),
                     },
                     self,
@@ -857,6 +871,8 @@ impl Aggregate for ShopAggregate {
                 let membership_id = membership.membership_id;
                 let (cancelled_manager_grant_ids, revoked_manager_grant_ids) =
                     self.manager_grants_to_end(membership_id);
+                let cancelled_ownership_transfer_ids =
+                    self.ownership_transfers_to_cancel(membership_id);
                 sink.write(
                     ShopEvent::ShopMembershipTerminated {
                         membership_id,
@@ -865,6 +881,7 @@ impl Aggregate for ShopAggregate {
                         kind: ShopMembershipTerminationKind::VoluntaryLeave,
                         cancelled_manager_grant_ids,
                         revoked_manager_grant_ids,
+                        cancelled_ownership_transfer_ids,
                         terminated_at: Utc::now(),
                     },
                     self,
@@ -1163,6 +1180,7 @@ impl Aggregate for ShopAggregate {
                 membership_id,
                 cancelled_manager_grant_ids,
                 revoked_manager_grant_ids,
+                cancelled_ownership_transfer_ids,
                 ..
             } => {
                 if let Some(membership) = self
@@ -1177,6 +1195,11 @@ impl Aggregate for ShopAggregate {
                         grant.status = ShopManagerGrantStatus::Cancelled;
                     } else if revoked_manager_grant_ids.contains(&grant.manager_grant_id) {
                         grant.status = ShopManagerGrantStatus::Revoked;
+                    }
+                }
+                for transfer in &mut self.ownership_transfers {
+                    if cancelled_ownership_transfer_ids.contains(&transfer.transfer_id) {
+                        transfer.status = ShopOwnershipTransferStatus::Cancelled;
                     }
                 }
             }
