@@ -1180,6 +1180,15 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             crate::domain::errors::ShopDomainError::OwnerMustTransferBeforeLeaving
         ))
     ));
+    let applicant_one_barber_id: Uuid = sqlx::query_scalar(
+        "SELECT barber_id FROM barber_profiles WHERE user_id=$1"
+    ).bind(applicant_one).fetch_one(&pool).await
+        .expect("resolve proposed owner's barber profile");
+    let pending_grant_for_promoted_owner = shop_app
+        .invite_manager(owner_id, shop_id, applicant_one_barber_id)
+        .await
+        .expect("owner can invite the proposed owner to manager permission before transfer");
+
     let first_transfer = shop_app
         .propose_ownership_transfer(owner_id, shop_id, approved_request.membership_id, FormerOwnerRole::Barber)
         .await
@@ -1217,6 +1226,11 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     ).bind(shop_id).bind(owner_id).bind(accepted_transfer).fetch_one(&pool).await
         .expect("read accepted ownership transfer projection");
     assert_eq!(owner_projection, (applicant_one, "barber".to_string(), "accepted".to_string()));
+    let promoted_owner_pending_grant: String = sqlx::query_scalar(
+        "SELECT grant_status FROM shop_manager_grants WHERE shop_id=$1 AND manager_grant_id=$2"
+    ).bind(shop_id).bind(pending_grant_for_promoted_owner.manager_grant_id).fetch_one(&pool).await
+        .expect("read manager invitation cancelled by ownership transfer");
+    assert_eq!(promoted_owner_pending_grant, "cancelled");
     let former_owner_manager: String = sqlx::query_scalar(
         "SELECT grant_status FROM shop_manager_grants WHERE shop_id=$1 AND membership_id=(SELECT membership_id FROM shop_memberships WHERE shop_id=$1 AND user_id=$2)"
     ).bind(shop_id).bind(owner_id).fetch_one(&pool).await
