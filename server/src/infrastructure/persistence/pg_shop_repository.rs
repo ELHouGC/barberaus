@@ -31,6 +31,13 @@ impl ShopRepository for PgShopRepository {
                 shop.description,
                 shop.status,
                 membership.member_role AS membership_role,
+                EXISTS (
+                    SELECT 1
+                    FROM shop_manager_grants AS manager_grant
+                    WHERE manager_grant.shop_id = membership.shop_id
+                      AND manager_grant.membership_id = membership.membership_id
+                      AND manager_grant.grant_status = 'active'
+                ) AS is_manager,
                 COUNT(branch.branch_id)::BIGINT AS branch_count,
                 shop.created_at
             FROM shops AS shop
@@ -269,6 +276,7 @@ struct ShopSummaryRow {
     description: Option<String>,
     status: String,
     membership_role: String,
+    is_manager: bool,
     branch_count: i64,
     created_at: chrono::DateTime<chrono::Utc>,
 }
@@ -281,6 +289,7 @@ impl From<ShopSummaryRow> for ShopSummaryRecord {
             description: row.description,
             status: row.status,
             membership_role: row.membership_role,
+            is_manager: row.is_manager,
             branch_count: row.branch_count,
             created_at: row.created_at,
         }
