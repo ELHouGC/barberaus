@@ -32,7 +32,6 @@ pub struct PendingShopInvitationRecord {
 }
 
 #[async_trait]
-pub trait ShopRepository: Send + Sync {#[async_trait]
 pub trait ShopRepository: Send + Sync {
     /// Lists shops for which the account currently has an active membership.
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<ShopSummaryRecord>, RepoError>;
