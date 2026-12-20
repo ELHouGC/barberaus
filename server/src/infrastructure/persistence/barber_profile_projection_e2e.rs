@@ -60,14 +60,14 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         CREATE FUNCTION test_barber_profile_projection_failure_fn()
         RETURNS trigger
         LANGUAGE plpgsql
-        AS $
+        AS $$
         BEGIN
             IF NEW.event_type = 'BarberProfileCreated' THEN
                 RAISE EXCEPTION 'intentional BarberProfile audit failure for E2E test';
             END IF;
             RETURN NEW;
         END;
-        $
+        $$
         "#,
     )
     .execute(&pool)
