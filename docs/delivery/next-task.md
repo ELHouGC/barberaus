@@ -6,9 +6,9 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest source/migration HEAD:** `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`  
-**Latest user-verified B2 code HEAD:** `7bee38ff1add131c0627f49f0c185d12f82b4112`  
-**Current slice:** manager grants and delegated join-request review — implementation added; local verification pending
+**Latest B2 branch HEAD:** `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`  
+**Latest user-verified B2 code HEAD:** `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`  
+**Current slice:** manager-grant lifecycle and delegated join-request review — implemented and locally verified; next B2 slice requires separate product-owner scope selection
 
 ## Current state
 
@@ -59,11 +59,11 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-**Not implemented yet:** membership termination/voluntary leave, ownership transfer and notifications/outbox integration. Manager grants and delegated join-request review are implemented on this branch but await local verification.
+**Not implemented yet:** membership termination/voluntary leave, ownership transfer and notifications/outbox integration. Manager grants and delegated join-request review are implemented and locally verified. Do not start the next lifecycle slice until its scope is selected.
 
 ## Execution status
 
-**Current slice: B2.2 manager-grant lifecycle and manager-authorized join-request review.** Implemented on `feat/b2-shop-domain-foundation` through code HEAD `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`; local verification is pending. The preceding barber join-request and shop-invitation workflows were verified at `7bee38ff1add131c0627f49f0c185d12f82b4112`.
+**Current slice: B2.2 manager-grant lifecycle and manager-authorized join-request review.** Implemented and locally verified on `feat/b2-shop-domain-foundation` at branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`. The complete suite reported **119 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E reported **1 passed, 0 failed**.
 
 ### Implemented in this slice
 
@@ -84,7 +84,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/decline`.
 
 
-### Manager-grant lifecycle — implementation added; local verification pending
+### Manager-grant lifecycle — implemented and locally verified
 
 - The owner can appoint an existing active barber member by inviting the member's public `barber_id`. The server resolves the account through the canonical barber profile and then checks for active membership in that shop.
 - Only the invited account may accept or decline. The owner may cancel a pending manager invitation or revoke an accepted manager grant. Declined, cancelled and revoked rows are retained; re-inviting creates a new grant ID.
@@ -93,7 +93,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Active managers may list and approve/reject barber join requests. They cannot issue barber invitations, appoint/revoke managers, manage branches or transfer ownership. Those operations remain owner-only or deferred.
 - Added a manager invitation inbox, owner-scoped current grant list, aggregate commands/events, transactional PostgreSQL/audit projections, repository queries, HTTP DTOs/handlers/routes and public error mappings.
 - Added aggregate tests and extended the PostgreSQL/PostGIS E2E for manager account resolution, inbox scope, acceptance/decline/cancel/revoke, owner-only controls, manager review, effective manager flags and immediate permission loss after revocation.
-- These manager-grant additions and their new tests have **not yet been run locally**.
+- The user verified the complete branch after the test-cleanup and formatting changes: `cargo test` reported **119 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records` reported **1 passed, 0 failed**.
 
 ### Manager-grant API added
 
@@ -118,14 +118,14 @@ At code HEAD `7bee38ff1add131c0627f49f0c185d12f82b4112`:
 - Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
 - The test run emitted two compiler warnings; their review is deferred as requested.
 
-### Manager-grant verification required
+### Manager-grant verification — complete
 
-At code HEAD `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`, the manager-grant tests and projection paths have been added but have not been run locally. After syncing, run from `server/`:
-- `cargo fmt`
-- `cargo test`
-- `cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture` against the dedicated PostgreSQL/PostGIS test database.
+At branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the user confirmed:
+- `cargo test`: **119 passed, 0 failed, 1 ignored**.
+- Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
+- A formatting-only commit, `(style): apply code formating`, was pushed after restoring the stashed formatting changes.
 
-Keep the prior passing test result distinct from this newest unverified manager slice. After reviewing this slice, stop; membership termination/leave and ownership transfer need their own product-owner scope selection. B3 services, B4 schedules and B5 booking remain out of scope.
+The earlier two compiler warnings remain deferred for later review, as requested. This manager-grant slice is complete. Stop before implementing membership termination/voluntary leave or ownership transfer; those require a separate product-owner scope decision. B3 services, B4 schedules and B5 booking remain out of scope.
 
 ## Source and architecture facts
 
