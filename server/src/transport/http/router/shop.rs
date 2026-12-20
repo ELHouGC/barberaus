@@ -13,7 +13,8 @@ use crate::{
             leave_shop, terminate_shop_membership,
             invite_shop_barber, invite_shop_manager, list_my_shop_invitations,
             list_my_shop_manager_invitations, list_my_shops, list_pending_shop_join_requests,
-            list_shop_manager_grants, reactivate_shop_branch, reject_shop_join_request,
+            list_shop_manager_grants, list_shop_members, reactivate_shop_branch,
+            reject_shop_join_request,
             revoke_shop_manager_grant, submit_shop_join_request, withdraw_shop_join_request,
         },
         middlewares::auth::require_auth,
@@ -75,6 +76,10 @@ pub fn create_router(app_state: AppState) -> Router {
         .route(
             "/api/v1/me/shops/{shop_id}/manager-grants",
             get(list_shop_manager_grants),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/members",
+            get(list_shop_members),
         )
         .route(
             "/api/v1/me/shops/{shop_id}/manager-grants/{manager_grant_id}/revoke",
