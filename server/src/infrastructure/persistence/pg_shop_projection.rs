@@ -631,6 +631,247 @@ impl PgShopProjectionQuery {
                     }),
                 )
             }
+            ShopEvent::ShopManagerInvited {
+                manager_grant_id,
+                membership_id,
+                manager_user_id,
+                invited_by_user_id,
+                invited_at,
+            } => {
+                sqlx::query(
+                    r#"
+                    INSERT INTO shop_manager_grants (
+                        manager_grant_id, shop_id, membership_id, grant_origin,
+                        grant_status, granted_by_user_id, created_at
+                    )
+                    VALUES ($1, $2, $3, 'owner_invitation', 'pending_acceptance', $4, $5)
+                    "#
+                )
+                .bind(manager_grant_id)
+                .bind(aggregate_shop_id)
+                .bind(membership_id)
+                .bind(invited_by_user_id)
+                .bind(invited_at)
+                .execute(&mut *tx)
+                .await?;
+
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(invited_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopManagerInvited",
+                    Some(*invited_by_user_id),
+                    *invited_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "manager_grant_id": manager_grant_id,
+                        "membership_id": membership_id,
+                        "manager_user_id": manager_user_id,
+                        "invited_by_user_id": invited_by_user_id
+                    }),
+                )
+            }
+            ShopEvent::ShopManagerInvitationAccepted {
+                manager_grant_id,
+                membership_id,
+                manager_user_id,
+                accepted_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_manager_grants AS grant_row
+                    SET grant_status = 'active', decided_at = $4
+                    WHERE grant_row.shop_id = $1
+                      AND grant_row.manager_grant_id = $2
+                      AND grant_row.grant_status = 'pending_acceptance'
+                      AND EXISTS (
+                          SELECT 1
+                          FROM shop_memberships AS membership
+                          WHERE membership.shop_id = grant_row.shop_id
+                            AND membership.membership_id = $3
+                            AND membership.user_id = $5
+                            AND membership.membership_status = 'active'
+                            AND membership.member_role = 'barber'
+                      )
+                    "#
+                )
+                .bind(aggregate_shop_id)
+                .bind(manager_grant_id)
+                .bind(membership_id)
+                .bind(accepted_at)
+                .bind(manager_user_id)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(accepted_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopManagerInvitationAccepted",
+                    Some(*manager_user_id),
+                    *accepted_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "manager_grant_id": manager_grant_id,
+                        "membership_id": membership_id,
+                        "manager_user_id": manager_user_id
+                    }),
+                )
+            }
+            ShopEvent::ShopManagerInvitationDeclined {
+                manager_grant_id,
+                membership_id,
+                manager_user_id,
+                declined_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_manager_grants AS grant_row
+                    SET grant_status = 'declined', decided_at = $4, ended_at = $4
+                    WHERE grant_row.shop_id = $1
+                      AND grant_row.manager_grant_id = $2
+                      AND grant_row.grant_status = 'pending_acceptance'
+                      AND EXISTS (
+                          SELECT 1
+                          FROM shop_memberships AS membership
+                          WHERE membership.shop_id = grant_row.shop_id
+                            AND membership.membership_id = $3
+                            AND membership.user_id = $5
+                            AND membership.membership_status = 'active'
+                            AND membership.member_role = 'barber'
+                      )
+                    "#
+                )
+                .bind(aggregate_shop_id)
+                .bind(manager_grant_id)
+                .bind(membership_id)
+                .bind(declined_at)
+                .bind(manager_user_id)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(declined_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopManagerInvitationDeclined",
+                    Some(*manager_user_id),
+                    *declined_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "manager_grant_id": manager_grant_id,
+                        "membership_id": membership_id,
+                        "manager_user_id": manager_user_id
+                    }),
+                )
+            }
+            ShopEvent::ShopManagerInvitationCancelled {
+                manager_grant_id,
+                membership_id,
+                manager_user_id,
+                cancelled_by_user_id,
+                cancelled_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_manager_grants
+                    SET grant_status = 'cancelled', decided_at = $4, ended_at = $4
+                    WHERE shop_id = $1
+                      AND manager_grant_id = $2
+                      AND membership_id = $3
+                      AND grant_status = 'pending_acceptance'
+                    "#
+                )
+                .bind(aggregate_shop_id)
+                .bind(manager_grant_id)
+                .bind(membership_id)
+                .bind(cancelled_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(cancelled_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopManagerInvitationCancelled",
+                    Some(*cancelled_by_user_id),
+                    *cancelled_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "manager_grant_id": manager_grant_id,
+                        "membership_id": membership_id,
+                        "manager_user_id": manager_user_id,
+                        "cancelled_by_user_id": cancelled_by_user_id
+                    }),
+                )
+            }
+            ShopEvent::ShopManagerGrantRevoked {
+                manager_grant_id,
+                membership_id,
+                manager_user_id,
+                revoked_by_user_id,
+                revoked_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_manager_grants
+                    SET grant_status = 'revoked', ended_at = $4
+                    WHERE shop_id = $1
+                      AND manager_grant_id = $2
+                      AND membership_id = $3
+                      AND grant_status = 'active'
+                    "#
+                )
+                .bind(aggregate_shop_id)
+                .bind(manager_grant_id)
+                .bind(membership_id)
+                .bind(revoked_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(revoked_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopManagerGrantRevoked",
+                    Some(*revoked_by_user_id),
+                    *revoked_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "manager_grant_id": manager_grant_id,
+                        "membership_id": membership_id,
+                        "manager_user_id": manager_user_id,
+                        "revoked_by_user_id": revoked_by_user_id
+                    }),
+                )
+            }
         };
 
         sqlx::query(
