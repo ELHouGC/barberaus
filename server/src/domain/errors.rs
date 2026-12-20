@@ -119,4 +119,18 @@ pub enum ShopDomainError {
     MembershipInvitationNotFound,
     #[error("Membership invitation is no longer pending")]
     MembershipInvitationNotPending,
+    #[error("Manager permission requires an active barber membership")]
+    ManagerMembershipNotEligible,
+    #[error("The membership already has a pending or active manager grant")]
+    ManagerGrantAlreadyCurrent,
+    #[error("Manager grant ID already exists")]
+    ManagerGrantAlreadyExists,
+    #[error("Manager invitation was not found")]
+    ManagerInvitationNotFound,
+    #[error("Manager invitation is no longer pending")]
+    ManagerInvitationNotPending,
+    #[error("Manager grant was not found")]
+    ManagerGrantNotFound,
+    #[error("Manager grant is not active")]
+    ManagerGrantNotActive,
 }
