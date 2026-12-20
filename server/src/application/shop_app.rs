@@ -479,7 +479,7 @@ impl ShopApp {
             .map_err(Into::into)
     }
 
-    pub async fn list_pending_join_requests(    pub async fn list_pending_join_requests(
+    pub async fn list_pending_join_requests(
         &self,
         owner_user_id: Uuid,
         shop_id: Uuid,
