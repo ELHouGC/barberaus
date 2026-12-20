@@ -6,7 +6,7 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest B2 source HEAD (locally verified):** `ff0e8daf86dc89742a9f40d7b6bef64941072011`  
+**Latest B2 source HEAD (verification pending):** `7d7888df455618e3a042bc4a26f64eeb0af17f2d`  
 **Latest user-verified B2 code HEAD:** `ff0e8daf86dc89742a9f40d7b6bef64941072011`  
 **Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
 
@@ -36,6 +36,7 @@ Projection recovery is retry-on-access, not a background worker or durable retry
 
 - Migrations: `server/migrations/20261219100000_b2_membership_lifecycle.sql` and `server/migrations/20261220120000_b2_shop_invitation_inbox_index.sql` (user-leading partial index for pending inbox reads).
 - ADR: [ADR-0003 — Shop membership, manager authority and ownership transfer](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
+- Barber identity and profile lifecycle correction: [ADR-0004 — Barber profile ownership and event-sourced lifecycle](decisions/ADR-0004-barber-profile-event-sourced-lifecycle.md).
 - Existing `shop_memberships` now admits an explicit `cancelled` terminal state and constrains pending states to their matching join origin.
 - `shop_manager_grants` represents manager invitation/acceptance/revocation separately from barber membership and branch assignment.
 - `shop_ownership_transfers` stores a two-party transfer proposal against two existing membership records.
@@ -59,13 +60,15 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-**Remaining B2 backend scope:** shop publication, visibility and close/reopen; barber-to-branch assignment lifecycle; worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The membership termination/leave/roster and ownership-transfer slices are now locally verified. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
+**Remaining B2 backend scope:** verify the new BarberProfileAggregate/onboarding/projection correction; then implement shop publication, visibility and close/reopen; barber-to-branch assignment lifecycle; worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. Membership termination/leave/roster and ownership transfer remain locally verified at the prior baseline. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
 
 ## Execution status
 
-**Latest completed backend slice: membership termination, roster and two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` and locally verified at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The transfer lifecycle includes owner-only proposals to an existing active barber membership, recipient-only inbox/accept/reject, owner withdrawal, atomic acceptance projection updating both membership roles and both shop owner pointers, and manager-grant cleanup. A pending transfer targeting a member is cancelled atomically if that member leaves or is terminated; the E2E verifies both exit paths and that the owner can create a fresh proposal afterward. No subsequent implementation slice has started; the user has paused implementation to ask a separate question.
+**Current implementation slice: BarberProfileAggregate and owned-profile lifecycle correction.** Implemented on `feat/b2-shop-domain-foundation` at HEAD `7d7888df455618e3a042bc4a26f64eeb0af17f2d`; local verification is pending. This replaces direct SQL onboarding with an event-sourced create command, a transactional `barber_profiles` and audit projection, ordered replay-on-access recovery, and a mandatory account owner. ShopApp now resolves and validates barber identities through the shared BarberProfileApp. Shop memberships, shop invitations, manager grants, branches, ownership transfers and future branch assignments remain ShopAggregate responsibilities. See ADR-0004. The prior membership/ownership baseline at `ff0e8da` remains user-verified; do not treat the new profile slice as tested yet.
 
-### Implemented in this slice
+**Previous completed backend slice: membership termination, roster and two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` and locally verified at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The transfer lifecycle includes owner-only proposals to an existing active barber membership, recipient-only inbox/accept/reject, owner withdrawal, atomic acceptance projection updating both membership roles and both shop owner pointers, and manager-grant cleanup. A pending transfer targeting a member is cancelled atomically if that member leaves or is terminated; the E2E verifies both exit paths and that the owner can create a fresh proposal afterward.
+
+### Shop invitation workflow
 
 - Shop owner can invite an existing account-owned barber profile by its public `barber_id`. The server resolves the profile to its account and does not accept a client-supplied `user_id`.
 - Invitation creates a retained `shop_invitation` membership row in `pending_acceptance`, with the owner recorded as `created_by_user_id`.
@@ -146,12 +149,13 @@ Membership termination/leave/roster and two-party ownership transfer are now loc
 
 ## Source and architecture facts
 
-- `barber_profiles` is the canonical barber profile, keyed by `barber_id`; nullable unique `user_id` represents account ownership. `business_name` is not a shop entity.
+- `BarberProfileAggregate` is the source of truth for an account-owned barber profile, keyed by its separate, deterministic `barber_id`. `barber_profiles.user_id` is NOT NULL and UNIQUE; accountless/manual directory profiles are no longer supported. `barber_profiles` is the normalized read projection. `business_name` is not a shop entity.
 - `locations` stores PostGIS `GEOGRAPHY(POINT, 4326)` with a GiST spatial index. Reuse it; do not create a duplicate geospatial store.
 - `barber_location_assignments` is the old direct barber-to-location relation used by existing discovery. Replace/evolve it deliberately when shop-owned branch assignments are implemented.
 - `AuthContext` provides `user_id` and `active_workspace`; `require_auth` authenticates but does not authorize shop membership or roles.
 - The legacy `user_shop_memberships` in the initial auth migration has a `tenant_id/role/is_active` scaffold. It is not the B2 model and should not be reused. No runtime reference was found in the B2.1 source audit; leave it untouched until a dedicated retirement migration.
-- One `ShopAggregate` event stream exists per shop. Its custom `cqrs_es::Query<ShopAggregate>` is required to update normalized relational rows and PostGIS atomically. `GenericQuery` remains suitable for the simple JSONB `AccountView`.
+- One `BarberProfileAggregate` event stream exists per barber profile and projects the canonical profile row plus a queryable audit timeline transactionally. ShopApp uses the shared BarberProfileApp to resolve account ownership and public `barber_id` values.
+- One `ShopAggregate` event stream exists per shop. It owns shop creation, branches, memberships, shop/manager invitations, manager grants, ownership transfers and future barber-to-branch assignments. Do not duplicate these shop-scoped relationship events in BarberProfileAggregate. Its custom `cqrs_es::Query<ShopAggregate>` updates normalized relational rows and PostGIS atomically. `GenericQuery` remains suitable for the simple JSONB `AccountView`.
 - Nominatim is already used for reverse lookup and text search. The current Algeria-only extract is a local development capacity constraint, not product scope. Keep B2 country-neutral/worldwide.
 - MapLibre GL JS and the initial Stadia vector-tile target, provider replaceability, source zoom, cache and credit constraints are recorded in [ADR-0001](decisions/ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
 
