@@ -1693,7 +1693,6 @@ mod tests {
         let owner_id = Uuid::new_v4();
         let member_id = Uuid::new_v4();
         let pending_membership_id = Uuid::new_v4();
-        let active_membership_id = Uuid::new_v4();
         let grant_id = Uuid::new_v4();
         let store = MemStore::<ShopAggregate>::default();
         let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
