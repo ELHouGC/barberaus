@@ -10,9 +10,10 @@ use crate::{
     transport::{
         dto::shop::{
             BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest,
-            InviteShopBarberRequest, MembershipRequestResponse, PendingShopInvitationResponse,
+            InviteShopBarberRequest, InviteShopManagerRequest, MembershipRequestResponse,
+            PendingShopInvitationResponse, PendingShopManagerInvitationResponse,
             PendingShopJoinRequestResponse, ShopCreatedResponse, ShopInvitationResponse,
-            ShopSummaryResponse,
+            ShopManagerGrantResponse, ShopManagerInvitationResponse, ShopSummaryResponse,
         },
         http::extractors::auth_context::AuthContext,
         response::ApiResponse,
@@ -104,6 +105,107 @@ pub async fn decline_shop_invitation(
         .decide_shop_invitation(auth.user_id(), shop_id, membership_id, false)
         .await?;
     Ok(Json(ApiResponse::success(())))
+}
+
+
+pub async fn list_my_shop_manager_invitations(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<PendingShopManagerInvitationResponse>>>, AppError> {
+    let invitations = state
+        .shop_app
+        .list_pending_manager_invitations(auth.user_id())
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+
+    Ok(Json(ApiResponse::success(invitations)))
+}
+
+pub async fn invite_shop_manager(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+    payload: Result<Json<InviteShopManagerRequest>, JsonRejection>,
+) -> Result<Json<ApiResponse<ShopManagerInvitationResponse>>, AppError> {
+    let Json(payload) = payload.map_err(|_| {
+        AppError::Validation(vec![Violation {
+            pointer: "/".to_string(),
+            key: "validation.invalid_json",
+        }])
+    })?;
+
+    let invitation = state
+        .shop_app
+        .invite_manager(auth.user_id(), shop_id, payload.membership_id)
+        .await?;
+
+    Ok(Json(ApiResponse::success(invitation.into())))
+}
+
+pub async fn accept_shop_manager_invitation(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, manager_grant_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .decide_manager_invitation(auth.user_id(), shop_id, manager_grant_id, true)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn decline_shop_manager_invitation(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, manager_grant_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .decide_manager_invitation(auth.user_id(), shop_id, manager_grant_id, false)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn cancel_shop_manager_invitation(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, manager_grant_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .cancel_manager_invitation(auth.user_id(), shop_id, manager_grant_id)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn revoke_shop_manager_grant(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, manager_grant_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .revoke_manager_grant(auth.user_id(), shop_id, manager_grant_id)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn list_shop_manager_grants(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+) -> Result<Json<ApiResponse<Vec<ShopManagerGrantResponse>>>, AppError> {
+    let grants = state
+        .shop_app
+        .list_manager_grants(auth.user_id(), shop_id)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+
+    Ok(Json(ApiResponse::success(grants)))
 }
 
 pub async fn list_pending_shop_join_requests(
