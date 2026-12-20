@@ -4,15 +4,20 @@ use postgres_es::{PostgresEventRepository, PostgresViewRepository};
 use sqlx::PgPool;
 use std::sync::Arc;
 
-use crate::domain::user::{
-    account_aggregate::UserAccountAggregate, client_profile_aggregate::ClientProfileAggregate,
+use crate::domain::{
+    barber_profile::aggregate::{BarberProfileAggregate, BarberProfileCommand},
+    errors::{BarberDomainError, ShopDomainError},
+    user::{
+        account_aggregate::UserAccountAggregate,
+        client_profile_aggregate::ClientProfileAggregate,
+    },
 };
 use crate::domain::views::account_view::AccountView;
-use crate::domain::{
-    errors::ShopDomainError,
-    shop::aggregate::{ShopAggregate, ShopCommand},
+use crate::domain::shop::aggregate::{ShopAggregate, ShopCommand};
+use crate::infrastructure::persistence::{
+    pg_barber_profile_projection::PgBarberProfileProjectionQuery,
+    pg_shop_projection::PgShopProjectionQuery,
 };
-use crate::infrastructure::persistence::pg_shop_projection::PgShopProjectionQuery;
 
 pub type UserEventStore = PersistedEventStore<PostgresEventRepository, UserAccountAggregate>;
 pub type UserCqrsFramework = CqrsFramework<UserAccountAggregate, UserEventStore>;
@@ -74,6 +79,134 @@ pub fn create_cqrs_framework(
         client_view_repo,
         user_account_view_repo,
     )
+}
+
+
+pub type BarberProfileEventStore =
+    PersistedEventStore<PostgresEventRepository, BarberProfileAggregate>;
+pub type BarberProfileCqrsFramework =
+    CqrsFramework<BarberProfileAggregate, BarberProfileEventStore>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum BarberProfileProjectionRecoveryError {
+    #[error("barber profile event store could not load the event stream: {0}")]
+    EventStore(#[source] AggregateError<BarberDomainError>),
+    #[error("barber profile projection could not be replayed or verified: {0}")]
+    Projection(#[from] sqlx::Error),
+}
+
+/// Barber profile commands use a dedicated stream per barber_id. The audit
+/// projection is replayable from the persisted source events.
+pub struct BarberProfileCqrs {
+    framework: BarberProfileCqrsFramework,
+    replay_store: BarberProfileEventStore,
+    projection: Arc<PgBarberProfileProjectionQuery>,
+}
+
+impl BarberProfileCqrs {
+    pub async fn execute(
+        &self,
+        aggregate_id: &str,
+        command: BarberProfileCommand,
+    ) -> Result<(), AggregateError<BarberDomainError>> {
+        self.framework.execute(aggregate_id, command).await
+    }
+
+    pub async fn load_events(
+        &self,
+        aggregate_id: &str,
+    ) -> Result<
+        Vec<EventEnvelope<BarberProfileAggregate>>,
+        AggregateError<BarberDomainError>,
+    > {
+        self.replay_store.load_events(aggregate_id).await
+    }
+
+    pub async fn ensure_projection(
+        &self,
+        aggregate_id: &str,
+    ) -> Result<usize, BarberProfileProjectionRecoveryError> {
+        let barber_id = uuid::Uuid::parse_str(aggregate_id).map_err(|error| {
+            sqlx::Error::Protocol(format!(
+                "invalid BarberProfile aggregate ID for projection replay: {error}"
+            ))
+        })?;
+
+        for attempt in 0..3 {
+            let (expected_event_count, expected_last_sequence) =
+                self.projection.event_stream_position(aggregate_id).await?;
+
+            if self
+                .projection
+                .is_current(barber_id, expected_event_count, expected_last_sequence)
+                .await?
+            {
+                return usize::try_from(expected_event_count).map_err(|error| {
+                    sqlx::Error::Protocol(format!(
+                        "BarberProfile event count exceeds usize: {error}"
+                    ))
+                    .into()
+                });
+            }
+
+            let events = self
+                .replay_store
+                .load_events(aggregate_id)
+                .await
+                .map_err(BarberProfileProjectionRecoveryError::EventStore)?;
+
+            self.projection
+                .project_events(aggregate_id, &events)
+                .await?;
+
+            let (latest_event_count, latest_last_sequence) =
+                self.projection.event_stream_position(aggregate_id).await?;
+
+            if self
+                .projection
+                .is_current(barber_id, latest_event_count, latest_last_sequence)
+                .await?
+            {
+                return usize::try_from(latest_event_count).map_err(|error| {
+                    sqlx::Error::Protocol(format!(
+                        "BarberProfile event count exceeds usize: {error}"
+                    ))
+                    .into()
+                });
+            }
+
+            if attempt == 2 {
+                return Err(BarberProfileProjectionRecoveryError::Projection(
+                    sqlx::Error::Protocol(format!(
+                        "BarberProfile projection for {barber_id} is still behind its event stream after recovery attempts"
+                    )),
+                ));
+            }
+        }
+
+        unreachable!("bounded BarberProfile projection recovery loop always returns")
+    }
+}
+
+pub fn create_barber_profile_cqrs(pool: PgPool) -> Arc<BarberProfileCqrs> {
+    let command_store =
+        PersistedEventStore::new_event_store(PostgresEventRepository::new(pool.clone()));
+    let replay_store =
+        PersistedEventStore::new_event_store(PostgresEventRepository::new(pool.clone()));
+    let command_projection = Arc::new(PgBarberProfileProjectionQuery::new(pool.clone()));
+    let projection = Arc::new(PgBarberProfileProjectionQuery::new(pool));
+
+    let framework = CqrsFramework::new(
+        command_store,
+        vec![Box::new(command_projection)],
+        (),
+    );
+
+    Arc::new(BarberProfileCqrs {
+        framework,
+        replay_store,
+        projection,
+    })
 }
 
 pub type ShopEventStore = PersistedEventStore<PostgresEventRepository, ShopAggregate>;
