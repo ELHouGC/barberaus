@@ -143,4 +143,14 @@ pub enum ShopDomainError {
     CannotTerminateManager,
     #[error("Shop ownership must be transferred before the owner can leave")]
     OwnerMustTransferBeforeLeaving,
+    #[error("A shop ownership transfer is already pending")]
+    OwnershipTransferAlreadyPending,
+    #[error("The proposed owner must be an active barber member")]
+    OwnershipTransferTargetNotEligible,
+    #[error("Ownership transfer ID already exists")]
+    OwnershipTransferAlreadyExists,
+    #[error("Ownership transfer was not found")]
+    OwnershipTransferNotFound,
+    #[error("Ownership transfer is no longer pending")]
+    OwnershipTransferNotPending,
 }
