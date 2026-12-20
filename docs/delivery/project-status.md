@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest implementation source/migration HEAD:** `b9670c681641ec4b86a8e2268858384330e61f1e`  
+**Latest implementation source/migration HEAD:** `a319f8e0fa92138bb7d0242fa3e1c56fdaff36c2`  
 **Latest user-verified B2 branch HEAD:** `24ed7cd357d4b0e4f50010176ce145d9775e75ac`  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
@@ -79,7 +79,7 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 
 ## Current execution state
 
-The first B2.2 join-request workflow has passed local verification. The shop invitation, recipient inbox, acceptance and decline slice is implemented on the feature branch at source/migration HEAD `b9670c681641ec4b86a8e2268858384330e61f1e`; its new tests have not yet been run locally. PR #25 remains draft and unmerged. Do not start manager-grant lifecycle or another B2 slice until separately authorized.
+The first B2.2 join-request workflow has passed local verification. The shop invitation, recipient inbox, acceptance and decline slice is implemented on the feature branch at source/migration HEAD `a319f8e0fa92138bb7d0242fa3e1c56fdaff36c2`; its new tests have not yet been run locally. PR #25 remains draft and unmerged. Do not start manager-grant lifecycle or another B2 slice until separately authorized.
 
 ## Verification and working rules
 
