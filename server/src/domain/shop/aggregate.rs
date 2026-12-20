@@ -531,7 +531,6 @@ impl Aggregate for ShopAggregate {
                 membership_id,
             } => {
                 let _shop_id = self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
-                // Manager invitation authority is not enabled in this slice.
                 self.require_owner(actor_user_id)?;
                 self.ensure_open_for_management()?;
                 if self.memberships.iter().any(|m| {
