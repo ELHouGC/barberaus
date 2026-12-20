@@ -115,4 +115,8 @@ pub enum ShopDomainError {
     MembershipRequestNotFound,
     #[error("Membership request is no longer pending")]
     MembershipRequestNotPending,
+    #[error("Membership invitation was not found")]
+    MembershipInvitationNotFound,
+    #[error("Membership invitation is no longer pending")]
+    MembershipInvitationNotPending,
 }
