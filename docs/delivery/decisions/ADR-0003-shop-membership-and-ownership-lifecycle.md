@@ -129,7 +129,18 @@ Added after the verified barber-invitation workflow and locally verified at code
 - Added aggregate tests and expanded PostgreSQL/PostGIS E2E coverage for authorization, inbox scoping, lifecycle timestamps/audit rows, request approval/rejection and loss of authority after revocation.
 - The user reported the complete `cargo test` suite: **119 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E: **1 passed, 0 failed**.
 
-Membership termination/voluntary leave and ownership transfer remain unimplemented.
+Membership termination/voluntary leave has been implemented on the branch and is pending local verification. Ownership transfer remains unimplemented.
+
+### Membership termination and voluntary leave — implemented; local verification pending
+
+The current branch adds `TerminateMembership` and `LeaveShop` commands and a single `ShopMembershipTerminated` event. The event retains the membership row and ends any pending manager invitation (cancelled) or active manager grant (revoked) as part of one transactional projection/audit update.
+
+- The owner or an active manager can terminate an active barber membership.
+- A manager cannot terminate the owner or another active manager. The owner may terminate a manager; the active grant is revoked atomically with the membership.
+- An active barber member can leave voluntarily, including an active manager. The member's own pending or active manager grant is ended as part of the same event.
+- The owner cannot leave until ownership has been transferred.
+- The active member roster endpoint is available to the owner or an active manager and returns membership IDs, barber identity, role and effective manager status, so authorized management workflows can address specific memberships.
+- Local `cargo test` and PostgreSQL/PostGIS E2E verification for this slice are pending.
 
 ## Alternatives considered
 
@@ -140,7 +151,7 @@ Membership termination/voluntary leave and ownership transfer remain unimplement
 
 ## Consequences and follow-up
 
-- Remaining B2 backend implementation must add membership termination/leave and ownership-transfer commands/events. Membership termination must end any pending/active manager grant in the same shop event/projection transaction. Manager-grant and delegated join-request review are locally verified.
+- Remaining B2.2 implementation must add ownership-transfer commands/events. Membership termination/leave commands now exist on the branch but require local verification; termination must end pending/active manager grants in the same shop event/projection transaction. Manager-grant and delegated join-request review are locally verified.
 - Projection updates for membership end, manager grant end and ownership transfer must be in the same database transaction as the audit sequence.
 - Notifications are emitted only after successful state transitions; delivery retries/outbox integration are a separate concern and must not be mixed into domain authorization.
 - Branch-assignment requests, assignment approval, discoverability, mobile coverage, and discovery composition remain later B2 work.
