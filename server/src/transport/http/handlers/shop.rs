@@ -1,7 +1,7 @@
 use axum::{
     Json,
-    http::HeaderMap,
     extract::{Path, State, rejection::JsonRejection},
+    http::HeaderMap,
 };
 
 use crate::{
@@ -75,7 +75,8 @@ pub async fn invite_shop_barber(
         }])
     })?;
 
-    let invitation = state.shop_app
+    let invitation = state
+        .shop_app
         .invite_barber(auth.user_id(), shop_id, payload.barber_id)
         .await?;
     Ok(Json(ApiResponse::success(invitation.into())))
@@ -86,7 +87,8 @@ pub async fn accept_shop_invitation(
     auth: AuthContext,
     Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
-    state.shop_app
+    state
+        .shop_app
         .decide_shop_invitation(auth.user_id(), shop_id, membership_id, true)
         .await?;
     Ok(Json(ApiResponse::success(())))
@@ -97,7 +99,8 @@ pub async fn decline_shop_invitation(
     auth: AuthContext,
     Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
-    state.shop_app
+    state
+        .shop_app
         .decide_shop_invitation(auth.user_id(), shop_id, membership_id, false)
         .await?;
     Ok(Json(ApiResponse::success(())))
@@ -186,7 +189,13 @@ pub async fn create_my_shop(
     let (name, description, first_branch) = payload.into_first_branch();
     let shop = state
         .shop_app
-        .create_shop(auth.user_id(), idempotency_key, name, description, first_branch)
+        .create_shop(
+            auth.user_id(),
+            idempotency_key,
+            name,
+            description,
+            first_branch,
+        )
         .await?;
 
     tracing::info!(

@@ -409,7 +409,9 @@ impl Aggregate for ShopAggregate {
                 actor_user_id,
                 membership_id,
             } => {
-                let request = self.memberships.iter()
+                let request = self
+                    .memberships
+                    .iter()
                     .find(|membership| membership.membership_id == membership_id)
                     .ok_or(ShopDomainError::MembershipRequestNotFound)?;
                 if request.user_id != actor_user_id {
@@ -427,35 +429,60 @@ impl Aggregate for ShopAggregate {
                         withdrawn_at: Utc::now(),
                     },
                     self,
-                ).await;
+                )
+                .await;
             }
-            ShopCommand::InviteBarber { actor_user_id, invited_user_id, membership_id } => {
+            ShopCommand::InviteBarber {
+                actor_user_id,
+                invited_user_id,
+                membership_id,
+            } => {
                 let _shop_id = self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
                 // Manager invitation authority is not enabled in this slice.
                 self.require_owner(actor_user_id)?;
                 self.ensure_open_for_management()?;
-                if self.memberships.iter().any(|m| m.user_id == invited_user_id
-                    && m.status == ShopMembershipStatus::Active)
-                {
+                if self.memberships.iter().any(|m| {
+                    m.user_id == invited_user_id && m.status == ShopMembershipStatus::Active
+                }) {
                     return Err(ShopDomainError::MembershipAlreadyActive);
                 }
-                if self.memberships.iter().any(|m| m.user_id == invited_user_id
-                    && matches!(m.status, ShopMembershipStatus::PendingApproval
-                        | ShopMembershipStatus::PendingAcceptance))
-                {
+                if self.memberships.iter().any(|m| {
+                    m.user_id == invited_user_id
+                        && matches!(
+                            m.status,
+                            ShopMembershipStatus::PendingApproval
+                                | ShopMembershipStatus::PendingAcceptance
+                        )
+                }) {
                     return Err(ShopDomainError::MembershipAlreadyPending);
                 }
-                if self.memberships.iter().any(|m| m.membership_id == membership_id) {
+                if self
+                    .memberships
+                    .iter()
+                    .any(|m| m.membership_id == membership_id)
+                {
                     return Err(ShopDomainError::MembershipAlreadyExists);
                 }
-                sink.write(ShopEvent::ShopBarberInvited {
-                    membership_id, invited_user_id, invited_by_user_id: actor_user_id,
-                    invited_at: Utc::now(),
-                }, self).await;
+                sink.write(
+                    ShopEvent::ShopBarberInvited {
+                        membership_id,
+                        invited_user_id,
+                        invited_by_user_id: actor_user_id,
+                        invited_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
             }
-            ShopCommand::DecideShopInvitation { actor_user_id, membership_id, accepted } => {
+            ShopCommand::DecideShopInvitation {
+                actor_user_id,
+                membership_id,
+                accepted,
+            } => {
                 let _shop_id = self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
-                let invitation = self.memberships.iter()
+                let invitation = self
+                    .memberships
+                    .iter()
                     .find(|m| m.membership_id == membership_id)
                     .ok_or(ShopDomainError::MembershipInvitationNotFound)?;
                 if invitation.user_id != actor_user_id {
@@ -469,13 +496,25 @@ impl Aggregate for ShopAggregate {
                 self.ensure_open_for_management()?;
                 let invited_user_id = invitation.user_id;
                 if accepted {
-                    sink.write(ShopEvent::ShopInvitationAccepted {
-                        membership_id, invited_user_id, accepted_at: Utc::now(),
-                    }, self).await;
+                    sink.write(
+                        ShopEvent::ShopInvitationAccepted {
+                            membership_id,
+                            invited_user_id,
+                            accepted_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
                 } else {
-                    sink.write(ShopEvent::ShopInvitationDeclined {
-                        membership_id, invited_user_id, declined_at: Utc::now(),
-                    }, self).await;
+                    sink.write(
+                        ShopEvent::ShopInvitationDeclined {
+                            membership_id,
+                            invited_user_id,
+                            declined_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
                 }
             }
         }
@@ -562,27 +601,42 @@ impl Aggregate for ShopAggregate {
                 }
             }
             ShopEvent::ShopJoinRequestWithdrawn { membership_id, .. } => {
-                if let Some(membership) = self.memberships.iter_mut()
+                if let Some(membership) = self
+                    .memberships
+                    .iter_mut()
                     .find(|m| m.membership_id == membership_id)
                 {
                     membership.status = ShopMembershipStatus::Withdrawn;
                 }
             }
-            ShopEvent::ShopBarberInvited { membership_id, invited_user_id, .. } => {
+            ShopEvent::ShopBarberInvited {
+                membership_id,
+                invited_user_id,
+                ..
+            } => {
                 self.memberships.push(ShopMembershipSnapshot {
-                    membership_id, user_id: invited_user_id,
+                    membership_id,
+                    user_id: invited_user_id,
                     origin: ShopMembershipOrigin::ShopInvitation,
                     status: ShopMembershipStatus::PendingAcceptance,
                     role: ShopMembershipRole::Barber,
                 });
             }
             ShopEvent::ShopInvitationAccepted { membership_id, .. } => {
-                if let Some(m) = self.memberships.iter_mut().find(|m| m.membership_id == membership_id) {
+                if let Some(m) = self
+                    .memberships
+                    .iter_mut()
+                    .find(|m| m.membership_id == membership_id)
+                {
                     m.status = ShopMembershipStatus::Active;
                 }
             }
             ShopEvent::ShopInvitationDeclined { membership_id, .. } => {
-                if let Some(m) = self.memberships.iter_mut().find(|m| m.membership_id == membership_id) {
+                if let Some(m) = self
+                    .memberships
+                    .iter_mut()
+                    .find(|m| m.membership_id == membership_id)
+                {
                     m.status = ShopMembershipStatus::Rejected;
                 }
             }
@@ -828,7 +882,10 @@ mod tests {
             .iter()
             .find(|membership| membership.membership_id == membership_id)
             .unwrap();
-        assert_eq!(membership.status, super::ShopMembershipStatus::PendingApproval);
+        assert_eq!(
+            membership.status,
+            super::ShopMembershipStatus::PendingApproval
+        );
         assert_eq!(membership.role, super::ShopMembershipRole::Barber);
 
         cqrs.execute(
@@ -1021,39 +1078,87 @@ mod tests {
         let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
         create_shop(&cqrs, shop_id, owner_id).await;
 
-        cqrs.execute(&shop_id.to_string(), ShopCommand::InviteBarber {
-            actor_user_id: owner_id, invited_user_id, membership_id,
-        }).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteBarber {
+                actor_user_id: owner_id,
+                invited_user_id,
+                membership_id,
+            },
+        )
+        .await
+        .unwrap();
 
         let pending = store.load_aggregate(&shop_id.to_string()).await.unwrap();
-        let invitation = pending.aggregate.memberships.iter()
-            .find(|m| m.membership_id == membership_id).unwrap();
-        assert_eq!(invitation.origin, super::ShopMembershipOrigin::ShopInvitation);
-        assert_eq!(invitation.status, super::ShopMembershipStatus::PendingAcceptance);
+        let invitation = pending
+            .aggregate
+            .memberships
+            .iter()
+            .find(|m| m.membership_id == membership_id)
+            .unwrap();
+        assert_eq!(
+            invitation.origin,
+            super::ShopMembershipOrigin::ShopInvitation
+        );
+        assert_eq!(
+            invitation.status,
+            super::ShopMembershipStatus::PendingAcceptance
+        );
         assert_eq!(invitation.role, super::ShopMembershipRole::Barber);
 
-        let duplicate_pending = cqrs.execute(&shop_id.to_string(), ShopCommand::InviteBarber {
-            actor_user_id: owner_id, invited_user_id, membership_id: Uuid::new_v4(),
-        }).await;
-        assert!(matches!(duplicate_pending, Err(cqrs_es::AggregateError::UserError(
-            ShopDomainError::MembershipAlreadyPending
-        ))));
+        let duplicate_pending = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::InviteBarber {
+                    actor_user_id: owner_id,
+                    invited_user_id,
+                    membership_id: Uuid::new_v4(),
+                },
+            )
+            .await;
+        assert!(matches!(
+            duplicate_pending,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::MembershipAlreadyPending
+            ))
+        ));
 
-        cqrs.execute(&shop_id.to_string(), ShopCommand::DecideShopInvitation {
-            actor_user_id: invited_user_id, membership_id, accepted: true,
-        }).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideShopInvitation {
+                actor_user_id: invited_user_id,
+                membership_id,
+                accepted: true,
+            },
+        )
+        .await
+        .unwrap();
 
         let active = store.load_aggregate(&shop_id.to_string()).await.unwrap();
-        let membership = active.aggregate.memberships.iter()
-            .find(|m| m.membership_id == membership_id).unwrap();
+        let membership = active
+            .aggregate
+            .memberships
+            .iter()
+            .find(|m| m.membership_id == membership_id)
+            .unwrap();
         assert_eq!(membership.status, super::ShopMembershipStatus::Active);
 
-        let duplicate_active = cqrs.execute(&shop_id.to_string(), ShopCommand::InviteBarber {
-            actor_user_id: owner_id, invited_user_id, membership_id: Uuid::new_v4(),
-        }).await;
-        assert!(matches!(duplicate_active, Err(cqrs_es::AggregateError::UserError(
-            ShopDomainError::MembershipAlreadyActive
-        ))));
+        let duplicate_active = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::InviteBarber {
+                    actor_user_id: owner_id,
+                    invited_user_id,
+                    membership_id: Uuid::new_v4(),
+                },
+            )
+            .await;
+        assert!(matches!(
+            duplicate_active,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::MembershipAlreadyActive
+            ))
+        ));
     }
 
     #[tokio::test]
@@ -1067,51 +1172,129 @@ mod tests {
         let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
         create_shop(&cqrs, shop_id, owner_id).await;
 
-        let unauthorized_invite = cqrs.execute(&shop_id.to_string(), ShopCommand::InviteBarber {
-            actor_user_id: outsider_id, invited_user_id, membership_id,
-        }).await;
-        assert!(matches!(unauthorized_invite,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::Forbidden))));
+        let unauthorized_invite = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::InviteBarber {
+                    actor_user_id: outsider_id,
+                    invited_user_id,
+                    membership_id,
+                },
+            )
+            .await;
+        assert!(matches!(
+            unauthorized_invite,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::Forbidden
+            ))
+        ));
 
-        cqrs.execute(&shop_id.to_string(), ShopCommand::InviteBarber {
-            actor_user_id: owner_id, invited_user_id, membership_id,
-        }).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteBarber {
+                actor_user_id: owner_id,
+                invited_user_id,
+                membership_id,
+            },
+        )
+        .await
+        .unwrap();
 
-        let unauthorized_accept = cqrs.execute(&shop_id.to_string(), ShopCommand::DecideShopInvitation {
-            actor_user_id: outsider_id, membership_id, accepted: true,
-        }).await;
-        assert!(matches!(unauthorized_accept,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::Forbidden))));
+        let unauthorized_accept = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideShopInvitation {
+                    actor_user_id: outsider_id,
+                    membership_id,
+                    accepted: true,
+                },
+            )
+            .await;
+        assert!(matches!(
+            unauthorized_accept,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::Forbidden
+            ))
+        ));
 
-        let owner_accept = cqrs.execute(&shop_id.to_string(), ShopCommand::DecideShopInvitation {
-            actor_user_id: owner_id, membership_id, accepted: true,
-        }).await;
-        assert!(matches!(owner_accept,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::Forbidden))));
+        let owner_accept = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideShopInvitation {
+                    actor_user_id: owner_id,
+                    membership_id,
+                    accepted: true,
+                },
+            )
+            .await;
+        assert!(matches!(
+            owner_accept,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::Forbidden
+            ))
+        ));
 
-        cqrs.execute(&shop_id.to_string(), ShopCommand::DecideShopInvitation {
-            actor_user_id: invited_user_id, membership_id, accepted: false,
-        }).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideShopInvitation {
+                actor_user_id: invited_user_id,
+                membership_id,
+                accepted: false,
+            },
+        )
+        .await
+        .unwrap();
 
         let declined = store.load_aggregate(&shop_id.to_string()).await.unwrap();
-        assert_eq!(declined.aggregate.memberships.iter()
-            .find(|m| m.membership_id == membership_id).unwrap().status,
-            super::ShopMembershipStatus::Rejected);
+        assert_eq!(
+            declined
+                .aggregate
+                .memberships
+                .iter()
+                .find(|m| m.membership_id == membership_id)
+                .unwrap()
+                .status,
+            super::ShopMembershipStatus::Rejected
+        );
 
-        let repeated = cqrs.execute(&shop_id.to_string(), ShopCommand::DecideShopInvitation {
-            actor_user_id: invited_user_id, membership_id, accepted: true,
-        }).await;
-        assert!(matches!(repeated, Err(cqrs_es::AggregateError::UserError(
-            ShopDomainError::MembershipInvitationNotPending
-        ))));
+        let repeated = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideShopInvitation {
+                    actor_user_id: invited_user_id,
+                    membership_id,
+                    accepted: true,
+                },
+            )
+            .await;
+        assert!(matches!(
+            repeated,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::MembershipInvitationNotPending
+            ))
+        ));
 
         let next_id = Uuid::new_v4();
-        cqrs.execute(&shop_id.to_string(), ShopCommand::InviteBarber {
-            actor_user_id: owner_id, invited_user_id, membership_id: next_id,
-        }).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteBarber {
+                actor_user_id: owner_id,
+                invited_user_id,
+                membership_id: next_id,
+            },
+        )
+        .await
+        .unwrap();
         let loaded = store.load_aggregate(&shop_id.to_string()).await.unwrap();
-        assert_eq!(loaded.aggregate.memberships.iter()
-            .filter(|m| m.user_id == invited_user_id).count(), 2);
+        assert_eq!(
+            loaded
+                .aggregate
+                .memberships
+                .iter()
+                .filter(|m| m.user_id == invited_user_id)
+                .count(),
+            2
+        );
     }
 
     #[tokio::test]
@@ -1124,25 +1307,57 @@ mod tests {
         let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
         create_shop(&cqrs, shop_id, owner_id).await;
 
-        cqrs.execute(&shop_id.to_string(), ShopCommand::InviteBarber {
-            actor_user_id: owner_id, invited_user_id, membership_id: Uuid::new_v4(),
-        }).await.unwrap();
-        let request = cqrs.execute(&shop_id.to_string(), ShopCommand::RequestToJoin {
-            applicant_user_id: invited_user_id, membership_id: Uuid::new_v4(),
-        }).await;
-        assert!(matches!(request, Err(cqrs_es::AggregateError::UserError(
-            ShopDomainError::MembershipAlreadyPending
-        ))));
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteBarber {
+                actor_user_id: owner_id,
+                invited_user_id,
+                membership_id: Uuid::new_v4(),
+            },
+        )
+        .await
+        .unwrap();
+        let request = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::RequestToJoin {
+                    applicant_user_id: invited_user_id,
+                    membership_id: Uuid::new_v4(),
+                },
+            )
+            .await;
+        assert!(matches!(
+            request,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::MembershipAlreadyPending
+            ))
+        ));
 
-        cqrs.execute(&shop_id.to_string(), ShopCommand::RequestToJoin {
-            applicant_user_id: applicant_id, membership_id: Uuid::new_v4(),
-        }).await.unwrap();
-        let invite = cqrs.execute(&shop_id.to_string(), ShopCommand::InviteBarber {
-            actor_user_id: owner_id, invited_user_id: applicant_id, membership_id: Uuid::new_v4(),
-        }).await;
-        assert!(matches!(invite, Err(cqrs_es::AggregateError::UserError(
-            ShopDomainError::MembershipAlreadyPending
-        ))));
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id: applicant_id,
+                membership_id: Uuid::new_v4(),
+            },
+        )
+        .await
+        .unwrap();
+        let invite = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::InviteBarber {
+                    actor_user_id: owner_id,
+                    invited_user_id: applicant_id,
+                    membership_id: Uuid::new_v4(),
+                },
+            )
+            .await;
+        assert!(matches!(
+            invite,
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::MembershipAlreadyPending
+            ))
+        ));
     }
 
     #[tokio::test]

@@ -1,7 +1,9 @@
 use crate::{
     application::{
         error::{AppError, ConflictKind},
-        ports::{barber_profile_repository::BarberProfileRepository, shop_repository::ShopRepository},
+        ports::{
+            barber_profile_repository::BarberProfileRepository, shop_repository::ShopRepository,
+        },
         shop_app::ShopApp,
     },
     cqrs::create_shop_cqrs,
@@ -25,11 +27,7 @@ struct ProjectedBranchRow {
     srid: i32,
 }
 
-fn branch(
-    display_name: &str,
-    latitude: f64,
-    longitude: f64,
-) -> NewShopBranch {
+fn branch(display_name: &str, latitude: f64, longitude: f64) -> NewShopBranch {
     NewShopBranch {
         branch_id: Uuid::new_v4(),
         location_id: Uuid::new_v4(),
@@ -101,8 +99,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     .expect("seed the owner's barber profile required by ShopApp");
 
     let cqrs = create_shop_cqrs(pool.clone());
-    let shop_repository: Arc<dyn ShopRepository> =
-        Arc::new(PgShopRepository::new(pool.clone()));
+    let shop_repository: Arc<dyn ShopRepository> = Arc::new(PgShopRepository::new(pool.clone()));
     let barber_profile_repository: Arc<dyn BarberProfileRepository> =
         Arc::new(PgBarberProfileRepository::new(pool.clone()));
     let shop_app = ShopApp::new(
@@ -174,13 +171,11 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     );
 
     let (shop_name, description, status): (String, Option<String>, String) =
-        sqlx::query_as(
-            "SELECT name, description, status FROM shops WHERE shop_id = $1",
-        )
-        .bind(shop_id)
-        .fetch_one(&pool)
-        .await
-        .expect("project the shop row");
+        sqlx::query_as("SELECT name, description, status FROM shops WHERE shop_id = $1")
+            .bind(shop_id)
+            .fetch_one(&pool)
+            .await
+            .expect("project the shop row");
     assert_eq!(shop_name, "Projection E2E Studio");
     assert_eq!(
         description.as_deref(),
@@ -268,7 +263,11 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         ]
     );
     for pair in audit_events.windows(2) {
-        assert_eq!(pair[1].0, pair[0].0 + 1, "audit sequence must be contiguous");
+        assert_eq!(
+            pair[1].0,
+            pair[0].0 + 1,
+            "audit sequence must be contiguous"
+        );
     }
 
     // Exercise the new retained membership-request lifecycle through
@@ -285,7 +284,9 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     let non_barber_request = shop_app.request_to_join(non_barber_user, shop_id).await;
     assert!(matches!(
         non_barber_request,
-        Err(AppError::User(crate::domain::errors::UserDomainError::NotABarber))
+        Err(AppError::User(
+            crate::domain::errors::UserDomainError::NotABarber
+        ))
     ));
 
     let approved_request = shop_app
@@ -299,8 +300,14 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("shop owner can list pending join requests");
     assert_eq!(pending_requests.len(), 1);
-    assert_eq!(pending_requests[0].membership_id, approved_request.membership_id);
-    assert_eq!(pending_requests[0].display_name, "Join Request Applicant One");
+    assert_eq!(
+        pending_requests[0].membership_id,
+        approved_request.membership_id
+    );
+    assert_eq!(
+        pending_requests[0].display_name,
+        "Join Request Applicant One"
+    );
 
     let outsider_requests = shop_app
         .list_pending_join_requests(applicant_two, shop_id)
@@ -317,12 +324,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     ));
 
     shop_app
-        .decide_join_request(
-            owner_id,
-            shop_id,
-            approved_request.membership_id,
-            true,
-        )
+        .decide_join_request(owner_id, shop_id, approved_request.membership_id, true)
         .await
         .expect("shop owner can approve a pending join request");
 
@@ -331,12 +333,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("another barber can submit a join request");
     shop_app
-        .decide_join_request(
-            owner_id,
-            shop_id,
-            rejected_request.membership_id,
-            false,
-        )
+        .decide_join_request(owner_id, shop_id, rejected_request.membership_id, false)
         .await
         .expect("shop owner can reject a pending join request");
 
@@ -345,11 +342,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("a third barber can submit a join request");
     shop_app
-        .withdraw_join_request(
-            applicant_three,
-            shop_id,
-            withdrawn_request.membership_id,
-        )
+        .withdraw_join_request(applicant_three, shop_id, withdrawn_request.membership_id)
         .await
         .expect("applicant can withdraw their own pending request");
 
@@ -372,17 +365,25 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     .await
     .expect("read projected join-request lifecycle states");
 
-    let states_by_id = membership_states.into_iter().collect::<std::collections::HashMap<_, _>>();
+    let states_by_id = membership_states
+        .into_iter()
+        .collect::<std::collections::HashMap<_, _>>();
     assert_eq!(
-        states_by_id.get(&approved_request.membership_id).map(String::as_str),
+        states_by_id
+            .get(&approved_request.membership_id)
+            .map(String::as_str),
         Some("active")
     );
     assert_eq!(
-        states_by_id.get(&rejected_request.membership_id).map(String::as_str),
+        states_by_id
+            .get(&rejected_request.membership_id)
+            .map(String::as_str),
         Some("rejected")
     );
     assert_eq!(
-        states_by_id.get(&withdrawn_request.membership_id).map(String::as_str),
+        states_by_id
+            .get(&withdrawn_request.membership_id)
+            .map(String::as_str),
         Some("withdrawn")
     );
 
@@ -392,27 +393,27 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .expect("pending request list reflects decisions");
     assert!(pending_after_decisions.is_empty());
 
-    let applicant_two_barber_id: Uuid = sqlx::query_scalar(
-        "SELECT barber_id FROM barber_profiles WHERE user_id = $1",
-    )
-    .bind(applicant_two)
-    .fetch_one(&pool)
-    .await
-    .expect("resolve second applicant's public barber ID");
-    let applicant_three_barber_id: Uuid = sqlx::query_scalar(
-        "SELECT barber_id FROM barber_profiles WHERE user_id = $1",
-    )
-    .bind(applicant_three)
-    .fetch_one(&pool)
-    .await
-    .expect("resolve third applicant's public barber ID");
+    let applicant_two_barber_id: Uuid =
+        sqlx::query_scalar("SELECT barber_id FROM barber_profiles WHERE user_id = $1")
+            .bind(applicant_two)
+            .fetch_one(&pool)
+            .await
+            .expect("resolve second applicant's public barber ID");
+    let applicant_three_barber_id: Uuid =
+        sqlx::query_scalar("SELECT barber_id FROM barber_profiles WHERE user_id = $1")
+            .bind(applicant_three)
+            .fetch_one(&pool)
+            .await
+            .expect("resolve third applicant's public barber ID");
 
     let missing_barber_invitation = shop_app
         .invite_barber(owner_id, shop_id, Uuid::new_v4())
         .await;
     assert!(matches!(
         missing_barber_invitation,
-        Err(AppError::NotFound(crate::application::error::Resource::BarberProfile))
+        Err(AppError::NotFound(
+            crate::application::error::Resource::BarberProfile
+        ))
     ));
 
     let unauthorized_invitation = shop_app
@@ -420,7 +421,9 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await;
     assert!(matches!(
         unauthorized_invitation,
-        Err(AppError::Shop(crate::domain::errors::ShopDomainError::Forbidden))
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::Forbidden
+        ))
     ));
 
     let accepted_invitation = shop_app
@@ -475,7 +478,9 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await;
     assert!(matches!(
         wrong_invitee_acceptance,
-        Err(AppError::Shop(crate::domain::errors::ShopDomainError::Forbidden))
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::Forbidden
+        ))
     ));
 
     shop_app
@@ -539,20 +544,17 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .invite_barber(owner_id, shop_id, applicant_three_barber_id)
         .await
         .expect("a declined invitation can be followed by a new invitation");
-    assert_ne!(reinvitation.membership_id, declined_invitation.membership_id);
+    assert_ne!(
+        reinvitation.membership_id,
+        declined_invitation.membership_id
+    );
     shop_app
-        .decide_shop_invitation(
-            applicant_three,
-            shop_id,
-            reinvitation.membership_id,
-            true,
-        )
+        .decide_shop_invitation(applicant_three, shop_id, reinvitation.membership_id, true)
         .await
         .expect("barber can accept a new invitation after declining the old one");
 
-    let invitation_rows: Vec<(Uuid, String, String, Option<Uuid>, bool, bool)> =
-        sqlx::query_as(
-            r#"
+    let invitation_rows: Vec<(Uuid, String, String, Option<Uuid>, bool, bool)> = sqlx::query_as(
+        r#"
             SELECT
                 membership_id,
                 membership_origin,
@@ -565,16 +567,16 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
               AND membership_id = ANY($2)
             ORDER BY membership_id
             "#,
-        )
-        .bind(shop_id)
-        .bind(vec![
-            accepted_invitation.membership_id,
-            declined_invitation.membership_id,
-            reinvitation.membership_id,
-        ])
-        .fetch_all(&pool)
-        .await
-        .expect("read persisted invitation lifecycle states");
+    )
+    .bind(shop_id)
+    .bind(vec![
+        accepted_invitation.membership_id,
+        declined_invitation.membership_id,
+        reinvitation.membership_id,
+    ])
+    .fetch_all(&pool)
+    .await
+    .expect("read persisted invitation lifecycle states");
 
     let invitations_by_id = invitation_rows
         .into_iter()
@@ -772,8 +774,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     assert_eq!(recovered, repeated);
     assert_eq!(recovered.shop_id, failed_shop_id);
     assert_eq!(
-        recovered.location_id,
-        failed_location_id,
+        recovered.location_id, failed_location_id,
         "first branch location ID must remain stable across retries"
     );
     assert_eq!(
@@ -823,10 +824,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
 
     // Keep the dedicated test database tidy between repeated runs.
     let shop_ids = vec![shop_id, failed_shop_id];
-    let aggregate_ids = shop_ids
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>();
+    let aggregate_ids = shop_ids.iter().map(ToString::to_string).collect::<Vec<_>>();
     let location_ids = vec![first_location_id, second_location_id, failed_location_id];
     let mut cleanup = pool.begin().await.expect("begin test cleanup transaction");
     sqlx::query("DELETE FROM shop_audit_events WHERE shop_id = ANY($1)")
