@@ -7,7 +7,7 @@ use crate::{
         shop_app::ShopApp,
     },
     cqrs::create_shop_cqrs,
-    domain::shop::aggregate::NewShopBranch,
+    domain::shop::{aggregate::NewShopBranch, events::FormerOwnerRole},
     infrastructure::persistence::{
         pg_barber_profile_repository::PgBarberProfileRepository,
         pg_shop_repository::PgShopRepository,
@@ -1180,6 +1180,52 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             crate::domain::errors::ShopDomainError::OwnerMustTransferBeforeLeaving
         ))
     ));
+    let first_transfer = shop_app
+        .propose_ownership_transfer(owner_id, shop_id, approved_request.membership_id, FormerOwnerRole::Barber)
+        .await
+        .expect("owner can propose transfer to an active barber member");
+    let transfer_inbox = shop_app
+        .list_pending_ownership_transfers(applicant_one)
+        .await
+        .expect("proposed owner can see their transfer invitation");
+    assert_eq!(transfer_inbox.len(), 1);
+    assert_eq!(transfer_inbox[0].transfer_id, first_transfer);
+    shop_app
+        .decide_ownership_transfer(applicant_one, shop_id, first_transfer, false)
+        .await
+        .expect("proposed owner can reject transfer");
+    let rejected_transfer_status: String = sqlx::query_scalar(
+        "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2"
+    ).bind(shop_id).bind(first_transfer).fetch_one(&pool).await
+        .expect("read rejected ownership transfer");
+    assert_eq!(rejected_transfer_status, "rejected");
+
+    let accepted_transfer = shop_app
+        .propose_ownership_transfer(owner_id, shop_id, approved_request.membership_id, FormerOwnerRole::Manager)
+        .await
+        .expect("owner can create a fresh transfer after rejection");
+    shop_app
+        .decide_ownership_transfer(applicant_one, shop_id, accepted_transfer, true)
+        .await
+        .expect("proposed owner can accept transfer");
+    let owner_projection: (Uuid, String, String) = sqlx::query_as(
+        r#"SELECT shop.owner_user_id, former.member_role, transfer.transfer_status
+           FROM shops AS shop
+           JOIN shop_memberships AS former ON former.shop_id=shop.shop_id AND former.user_id=$2
+           JOIN shop_ownership_transfers AS transfer ON transfer.shop_id=shop.shop_id AND transfer.transfer_id=$3
+           WHERE shop.shop_id=$1"#
+    ).bind(shop_id).bind(owner_id).bind(accepted_transfer).fetch_one(&pool).await
+        .expect("read accepted ownership transfer projection");
+    assert_eq!(owner_projection, (applicant_one, "barber".to_string(), "accepted".to_string()));
+    let former_owner_manager: String = sqlx::query_scalar(
+        "SELECT grant_status FROM shop_manager_grants WHERE shop_id=$1 AND membership_id=(SELECT membership_id FROM shop_memberships WHERE shop_id=$1 AND user_id=$2)"
+    ).bind(shop_id).bind(owner_id).fetch_one(&pool).await
+        .expect("former owner receives selected manager grant");
+    assert_eq!(former_owner_manager, "active");
+    let new_owner_roster = shop_app.list_active_members(applicant_one, shop_id).await
+        .expect("new owner can manage member roster");
+    assert!(new_owner_roster.iter().any(|member| member.user_id == owner_id && member.is_manager));
+
 
     let termination_audit: Vec<serde_json::Value> = sqlx::query_scalar(
         r#"
