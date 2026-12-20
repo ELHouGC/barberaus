@@ -135,9 +135,6 @@ impl From<PendingShopInvitationRow> for PendingShopInvitationRecord {
 }
 
 #[derive(sqlx::FromRow)]
-struct ShopSummaryRow {}
-
-#[derive(sqlx::FromRow)]
 struct ShopSummaryRow {
     shop_id: Uuid,
     name: String,
