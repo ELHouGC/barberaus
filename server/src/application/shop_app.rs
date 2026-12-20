@@ -8,8 +8,8 @@ use crate::{
             barber_profile_repository::BarberProfileRepository,
             shop_repository::{
                 PendingShopInvitationRecord, PendingShopJoinRequestRecord,
-                PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopRepository,
-                ShopSummaryRecord,
+                PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopMemberRecord,
+                ShopRepository, ShopSummaryRecord,
             },
         },
     },
