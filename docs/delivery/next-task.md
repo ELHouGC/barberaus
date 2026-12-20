@@ -63,7 +63,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 ## Execution status
 
-**Current implementation slice: two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` at source HEAD `c13c71c9de5c8c8caab1133ab1356401338090aa`; local verification is pending. The preceding membership termination/leave and roster slice remains unverified locally. This slice adds owner-only proposals to an existing active barber membership, recipient-only pending-transfer inbox, recipient accept/reject, owner withdrawal, and an atomic acceptance projection that changes both membership roles and `shops.owner_user_id`. The previous owner becomes a barber or manager as selected in the proposal; any previous-owner manager grant is created from the transfer, and any manager permission held by the promoted member is revoked. Do not start shop publication/closure in this slice.
+**Current implementation slice: ownership-transfer lifecycle hardening.** Implemented on `feat/b2-shop-domain-foundation` at source HEAD `42e3a6ea4e8df17d90b8ee101d92f97e13bf9f36`; local verification is pending. The membership termination/leave and roster slice is also still pending local verification. Ownership transfer includes owner-only proposals to an existing active barber membership, a recipient-only pending-transfer inbox, recipient accept/reject, owner withdrawal, and atomic acceptance projection updating both membership roles and both shop owner pointers. The previous owner becomes a barber or manager as selected; manager grants held by the promoted member are cancelled/revoked. A pending transfer is now cancelled atomically if its proposed owner leaves or is terminated, preventing an orphaned proposal from blocking future transfers. Do not start shop publication/closure in this slice.
 
 ### Implemented in this slice
 
@@ -83,7 +83,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - `GET /api/v1/me/shops/{shop_id}/members` — active roster for the owner or an active manager, including membership ID, barber identity, role and effective manager status.
 - `POST /api/v1/me/shops/{shop_id}/memberships/{membership_id}/terminate` — owner or active manager terminates a barber membership; manager cannot terminate the owner or another manager.
 - `POST /api/v1/me/shops/{shop_id}/leave` — active barber member leaves; owner must transfer ownership first.
-- Membership history is retained. Pending manager grants are cancelled and active grants revoked in the same event/projection transaction as membership termination.
+- Membership history is retained. Pending manager grants are cancelled, active grants revoked, and any pending ownership transfer targeting that member is cancelled in the same event/projection transaction as membership termination.
 
 ### Ownership transfer API — implemented; verification pending
 
