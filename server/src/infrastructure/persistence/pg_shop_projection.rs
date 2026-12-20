@@ -885,6 +885,66 @@ impl PgShopProjectionQuery {
                     }),
                 )
             }
+            ShopEvent::ShopOwnershipTransferProposed {
+                transfer_id, from_membership_id, proposed_owner_membership_id,
+                previous_owner_user_id, proposed_owner_user_id, previous_owner_role, proposed_at,
+            } => {
+                sqlx::query(
+                    r#"INSERT INTO shop_ownership_transfers (
+                        transfer_id, shop_id, from_membership_id, proposed_owner_membership_id,
+                        previous_owner_user_id, proposed_owner_user_id, previous_owner_role, transfer_status, created_at
+                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,'pending_acceptance',$8)"#,
+                )
+                .bind(transfer_id).bind(aggregate_shop_id).bind(from_membership_id)
+                .bind(proposed_owner_membership_id).bind(previous_owner_user_id)
+                .bind(proposed_owner_user_id)
+                .bind(match previous_owner_role { crate::domain::shop::events::FormerOwnerRole::Barber => "barber", crate::domain::shop::events::FormerOwnerRole::Manager => "manager" })
+                .bind(proposed_at).execute(&mut *tx).await?;
+                ("ShopOwnershipTransferProposed", Some(*previous_owner_user_id), *proposed_at,
+                 json!({"shop_id":aggregate_shop_id,"transfer_id":transfer_id,"from_membership_id":from_membership_id,"proposed_owner_membership_id":proposed_owner_membership_id,"proposed_owner_user_id":proposed_owner_user_id,"previous_owner_role":previous_owner_role}))
+            }
+            ShopEvent::ShopOwnershipTransferAccepted {
+                transfer_id, from_membership_id, proposed_owner_membership_id,
+                previous_owner_user_id, proposed_owner_user_id, previous_owner_role,
+                previous_owner_manager_grant_id, accepted_at,
+            } => {
+                let transfer = sqlx::query(
+                    r#"UPDATE shop_ownership_transfers SET transfer_status='accepted', decided_by_user_id=$3, decided_at=$4, ended_at=$4
+                       WHERE shop_id=$1 AND transfer_id=$2 AND transfer_status='pending_acceptance'"#)
+                    .bind(aggregate_shop_id).bind(transfer_id).bind(proposed_owner_user_id).bind(accepted_at)
+                    .execute(&mut *tx).await?;
+                if transfer.rows_affected()!=1 { return Err(sqlx::Error::RowNotFound); }
+                let old = sqlx::query("UPDATE shop_memberships SET member_role='barber' WHERE shop_id=$1 AND membership_id=$2 AND user_id=$3 AND member_role='owner' AND membership_status='active'")
+                    .bind(aggregate_shop_id).bind(from_membership_id).bind(previous_owner_user_id).execute(&mut *tx).await?;
+                let new = sqlx::query("UPDATE shop_memberships SET member_role='owner' WHERE shop_id=$1 AND membership_id=$2 AND user_id=$3 AND member_role='barber' AND membership_status='active'")
+                    .bind(aggregate_shop_id).bind(proposed_owner_membership_id).bind(proposed_owner_user_id).execute(&mut *tx).await?;
+                if old.rows_affected()!=1 || new.rows_affected()!=1 { return Err(sqlx::Error::RowNotFound); }
+                sqlx::query("UPDATE shops SET owner_user_id=$2, updated_at=$3 WHERE shop_id=$1")
+                    .bind(aggregate_shop_id).bind(proposed_owner_user_id).bind(accepted_at).execute(&mut *tx).await?;
+                if let Some(grant_id)=previous_owner_manager_grant_id {
+                    sqlx::query("INSERT INTO shop_manager_grants (manager_grant_id,shop_id,membership_id,grant_origin,grant_status,granted_by_user_id,created_at,decided_at) VALUES ($1,$2,$3,'ownership_transfer','active',$4,$5,$5)")
+                        .bind(grant_id).bind(aggregate_shop_id).bind(from_membership_id).bind(proposed_owner_user_id).bind(accepted_at).execute(&mut *tx).await?;
+                } else {
+                    sqlx::query("UPDATE shop_manager_grants SET grant_status='revoked', ended_at=$3 WHERE shop_id=$1 AND membership_id=$2 AND grant_status='active'")
+                        .bind(aggregate_shop_id).bind(from_membership_id).bind(accepted_at).execute(&mut *tx).await?;
+                }
+                ("ShopOwnershipTransferAccepted", Some(*proposed_owner_user_id), *accepted_at,
+                 json!({"shop_id":aggregate_shop_id,"transfer_id":transfer_id,"previous_owner_user_id":previous_owner_user_id,"proposed_owner_user_id":proposed_owner_user_id,"previous_owner_role":previous_owner_role}))
+            }
+            ShopEvent::ShopOwnershipTransferRejected { transfer_id, proposed_owner_user_id, rejected_at } => {
+                let result=sqlx::query("UPDATE shop_ownership_transfers SET transfer_status='rejected', decided_by_user_id=$3, decided_at=$4, ended_at=$4 WHERE shop_id=$1 AND transfer_id=$2 AND transfer_status='pending_acceptance'")
+                    .bind(aggregate_shop_id).bind(transfer_id).bind(proposed_owner_user_id).bind(rejected_at).execute(&mut *tx).await?;
+                if result.rows_affected()!=1 { return Err(sqlx::Error::RowNotFound); }
+                ("ShopOwnershipTransferRejected", Some(*proposed_owner_user_id), *rejected_at,
+                 json!({"shop_id":aggregate_shop_id,"transfer_id":transfer_id}))
+            }
+            ShopEvent::ShopOwnershipTransferWithdrawn { transfer_id, previous_owner_user_id, withdrawn_at } => {
+                let result=sqlx::query("UPDATE shop_ownership_transfers SET transfer_status='withdrawn', ended_at=$3 WHERE shop_id=$1 AND transfer_id=$2 AND transfer_status='pending_acceptance'")
+                    .bind(aggregate_shop_id).bind(transfer_id).bind(withdrawn_at).execute(&mut *tx).await?;
+                if result.rows_affected()!=1 { return Err(sqlx::Error::RowNotFound); }
+                ("ShopOwnershipTransferWithdrawn", Some(*previous_owner_user_id), *withdrawn_at,
+                 json!({"shop_id":aggregate_shop_id,"transfer_id":transfer_id}))
+            }
             ShopEvent::ShopMembershipTerminated {
                 membership_id,
                 member_user_id,
