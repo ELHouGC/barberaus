@@ -78,6 +78,39 @@ pub enum ShopEvent {
         invited_user_id: Uuid,
         declined_at: DateTime<Utc>,
     },
+    ShopManagerInvited {
+        manager_grant_id: Uuid,
+        membership_id: Uuid,
+        manager_user_id: Uuid,
+        invited_by_user_id: Uuid,
+        invited_at: DateTime<Utc>,
+    },
+    ShopManagerInvitationAccepted {
+        manager_grant_id: Uuid,
+        membership_id: Uuid,
+        manager_user_id: Uuid,
+        accepted_at: DateTime<Utc>,
+    },
+    ShopManagerInvitationDeclined {
+        manager_grant_id: Uuid,
+        membership_id: Uuid,
+        manager_user_id: Uuid,
+        declined_at: DateTime<Utc>,
+    },
+    ShopManagerInvitationCancelled {
+        manager_grant_id: Uuid,
+        membership_id: Uuid,
+        manager_user_id: Uuid,
+        cancelled_by_user_id: Uuid,
+        cancelled_at: DateTime<Utc>,
+    },
+    ShopManagerGrantRevoked {
+        manager_grant_id: Uuid,
+        membership_id: Uuid,
+        manager_user_id: Uuid,
+        revoked_by_user_id: Uuid,
+        revoked_at: DateTime<Utc>,
+    },
 }
 
 impl cqrs_es::DomainEvent for ShopEvent {
@@ -94,6 +127,11 @@ impl cqrs_es::DomainEvent for ShopEvent {
             Self::ShopBarberInvited { .. } => "ShopBarberInvited",
             Self::ShopInvitationAccepted { .. } => "ShopInvitationAccepted",
             Self::ShopInvitationDeclined { .. } => "ShopInvitationDeclined",
+            Self::ShopManagerInvited { .. } => "ShopManagerInvited",
+            Self::ShopManagerInvitationAccepted { .. } => "ShopManagerInvitationAccepted",
+            Self::ShopManagerInvitationDeclined { .. } => "ShopManagerInvitationDeclined",
+            Self::ShopManagerInvitationCancelled { .. } => "ShopManagerInvitationCancelled",
+            Self::ShopManagerGrantRevoked { .. } => "ShopManagerGrantRevoked",
         }
         .to_string()
     }
