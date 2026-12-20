@@ -638,13 +638,22 @@ impl PgShopProjectionQuery {
                 invited_by_user_id,
                 invited_at,
             } => {
-                sqlx::query(
+                let result = sqlx::query(
                     r#"
                     INSERT INTO shop_manager_grants (
                         manager_grant_id, shop_id, membership_id, grant_origin,
                         grant_status, granted_by_user_id, created_at
                     )
-                    VALUES ($1, $2, $3, 'owner_invitation', 'pending_acceptance', $4, $5)
+                    SELECT $1, $2, $3, 'owner_invitation', 'pending_acceptance', $4, $5
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM shop_memberships AS membership
+                        WHERE membership.shop_id = $2
+                          AND membership.membership_id = $3
+                          AND membership.user_id = $6
+                          AND membership.membership_status = 'active'
+                          AND membership.member_role = 'barber'
+                    )
                     "#
                 )
                 .bind(manager_grant_id)
@@ -652,8 +661,12 @@ impl PgShopProjectionQuery {
                 .bind(membership_id)
                 .bind(invited_by_user_id)
                 .bind(invited_at)
+                .bind(manager_user_id)
                 .execute(&mut *tx)
                 .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
 
                 sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
                     .bind(aggregate_shop_id)
