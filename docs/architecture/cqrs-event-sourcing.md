@@ -2,27 +2,34 @@
 
 ## Current implementation
 
-The backend uses `cqrs-es 0.5` and `postgres-es 0.5`.
+The backend uses cqrs-es 0.5 and postgres-es 0.5.
 
-- `UserAccountAggregate` handles account registration and email verification only.
-- Barber capability is derived from the canonical nullable-unique ownership relation `barber_profiles.user_id`; there is no account-level barber boolean, command, or event.
-- `ClientProfileAggregate` handles client-profile initialization, avatar changes, style-preference additions and barber follows.
+- UserAccountAggregate handles account registration and email verification only.
+- ClientProfileAggregate handles client-profile initialization, avatar changes, style-preference additions and barber follows.
 - Client-profile initialization after email verification is driven by the durable verification-recovery workflow.
-- Both account and client-profile events are persisted in PostgreSQL. Their JSONB read projections use `AccountView` and the shared `account_views` table, keyed by the account ID.
-- `barber_profiles` remains the canonical public barber profile, keyed by `barber_id`; repository queries use `user_id` only to resolve account ownership.
-- `ShopAggregate` stores one event stream per `shop_id`. A custom `Query<ShopAggregate>` projects committed events atomically into the normalized shop, membership, branch and audit tables, and the existing PostGIS `locations` table.
+- User-account and client-profile events are persisted in PostgreSQL. Their JSONB read projections use AccountView and the shared account_views table, keyed by account ID.
+- BarberProfileAggregate owns the barber identity and profile lifecycle. Its event stream is keyed by barber_id, and the initial BarberProfileCreated event records owner account, normalized display name, specialty keys, initial listing state and creation time.
+- barber_profiles is the normalized read/write projection of BarberProfileAggregate, not an independent write model. user_id is NOT NULL and UNIQUE; accountless/manual directory profiles are not supported.
+- Barber profile IDs are deterministic UUIDv5 values derived from the owning user ID, so retries and concurrent onboarding requests for one account address the same stream.
+- barber_profile_audit_events is an ordered audit projection of the same immutable BarberProfile event stream. Profile rows and audit rows are updated in one transaction.
+- ShopAggregate stores one event stream per shop_id. A custom Query<ShopAggregate> projects committed events atomically into normalized shop, membership, branch and audit rows, plus the existing PostGIS locations table.
+- ShopApp calls the shared BarberProfileApp for profile ownership and barber_id-to-account resolution. ShopAggregate remains authoritative for shop, branch, membership, invitation, manager-grant and ownership-transfer state. Future barber-to-branch assignments are shop-scoped relationships and belong to ShopAggregate, referencing barber_id rather than duplicating assignment events in BarberProfileAggregate.
 
 ## GenericQuery versus custom Query
 
-Use `GenericQuery` with `PostgresViewRepository` for serialized materialized views such as `AccountView`. This is the standard adapter for a `ViewRepository` and one view record.
+Use GenericQuery with PostgresViewRepository for serialized materialized views such as AccountView. This is the standard adapter for a ViewRepository and one view record.
 
-The shop projection has different requirements: one shop event must update multiple normalized relational tables and may insert/update PostGIS data in the same transaction. A custom implementation of the `cqrs_es::Query<ShopAggregate>` trait is appropriate here. Replacing it with `GenericQuery` would not automatically improve performance; it would move the data toward a serialized view and make relational constraints/spatial querying less direct. Keep the relational projection unless measured workload later justifies an additional purpose-built read model.
+The shop projection has different requirements: one shop event updates multiple normalized relational tables and may insert/update PostGIS data in the same transaction. A custom cqrs_es::Query<ShopAggregate> is appropriate.
 
-The custom query dispatch contract returns `()`, so projection failures cannot be returned directly through aggregate command execution. The current shop projection logs failures, uses a per-shop advisory transaction lock and bounded sequence-gap retries. This is not durable recovery. Add failure tracking/replay or another explicit repair mechanism, and verify mutation-response consistency, before production acceptance.
+The barber profile projection also uses a custom Query. One profile event must update the canonical barber_profiles row and its separate audit timeline atomically. A serialized JSONB view would be less useful for current discovery, ownership resolution and future relational joins.
 
-## Event compatibility
+Both custom query dispatch contracts return (). Projection failures therefore cannot be returned directly through aggregate command execution. The profile and shop application paths explicitly verify/replay their projections before relying on the results. Replay is ordered, idempotent and guarded by per-aggregate advisory transaction locks. This is retry-on-access recovery, not a durable background retry queue. Add failure tracking or another explicit repair mechanism before production acceptance.
 
-The current development database is disposable and can be recreated from empty migrations. On that basis, the unused legacy `BarberProfileEnabled` account event, its command and aggregate boolean have been removed; barber ownership is resolved only from `barber_profiles.user_id`.
+## Event compatibility and database lifecycle
+
+The development database is disposable and can be recreated from empty migrations. The legacy BarberProfileEnabled account event, its command and account-level barber boolean were removed; ownership is now represented by the non-null barber_profiles.user_id relation and the BarberProfileAggregate stream.
+
+The profile migration no longer backfills manually provisioned/accountless profiles from the retired account flag or legacy location scaffold. The new aggregate is the source of truth for every profile created through the application. Reset the disposable development database and apply the complete updated migration sequence before local verification.
 
 Do not apply this cleanup to a shared or production event store without an explicit event migration/upcasting strategy. Persisted event names and payloads are contracts whenever existing event data must remain readable.
 
@@ -36,9 +43,10 @@ Do not apply this cleanup to a shared or production event store without an expli
 6. Test duplicate, ordering, replay and partial-failure cases where relevant.
 7. Ensure saga/outbox failures are observable and have a deliberate retry/recovery strategy.
 8. Verify read-model ownership and authorization at query boundaries.
+9. Keep aggregate boundaries aligned with ownership: profile facts in BarberProfileAggregate; shop membership, invitations, managers, branches and assignments in ShopAggregate.
 
 ## Projection consistency
 
-Projection ownership must follow the identity of the thing being projected. An account view is keyed by account ID; a barber profile is keyed by barber ID; a shop is keyed by shop ID; and an appointment is keyed by appointment ID. Similar concepts do not make these identities interchangeable.
+Projection ownership follows the identity of the thing being projected. An account view is keyed by account ID; a barber profile and its event stream are keyed by barber_id; a shop is keyed by shop_id; and an appointment is keyed by appointment ID. Similar concepts do not make these identities interchangeable.
 
 The profile-completion score is advisory and must not be used as an authorization or readiness gate. Publish, discoverability and future bookability are explicit domain states/conditions.
