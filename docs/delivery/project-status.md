@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest B2 documentation branch HEAD:** `746481eb92e58620943908c83c5892e747320971`  
+**Latest B2 source HEAD (verification pending):** `0849411794d1e387266451dc6527221a0a9358bc`  
 **Latest user-verified B2 code HEAD:** `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
@@ -37,7 +37,7 @@ The latest PR #23 Android feed fixes still need focused device retesting. These 
 | Capability/workspace separation | Merged in PR #22 | Canonical barber ownership, typed workspace context and protected switching. |
 | Initial barber onboarding | Merged in PR #23 | Owned barber-profile creation, specialties and minimal Barber workspace. Latest focused Android fixes still need retest. |
 | B2.1 shop foundation | Implemented on PR #25 branch | Shop aggregate/events, normalized PostGIS projection, application service and authenticated shop/branch routes. Projection replay, shop-create idempotency and branch projection checks were user-verified at code HEAD `8fbae02`: regular Cargo tests 107 passed / 0 failed / 1 ignored; dedicated PostgreSQL/PostGIS E2E 1 passed / 0 failed. |
-| B2.2 membership lifecycle | Join requests, barber invitations and manager-grant lifecycle implemented and locally verified | Migrations `20261219100000_b2_membership_lifecycle.sql` and `20261220120000_b2_shop_invitation_inbox_index.sql` provide retained membership and manager-permission records. The manager-grant slice adds owner-issued appointments by public `barber_id`, invitee acceptance/decline, owner cancellation/revocation, a recipient-scoped inbox, owner grant listing, effective `is_manager` shop-summary state, and active-manager approval/rejection of barber join requests. At verified code HEAD `f733cd6`, the user confirmed **119 passed, 0 failed, 1 ignored** and the dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. Membership termination/leave and ownership transfer remain unimplemented and require separate scope selection. |
+| B2.2 membership lifecycle | Join requests, barber invitations and manager grants implemented and verified; membership termination/voluntary leave and active roster implemented, verification pending | The user verified the previous manager-grant slice at `f733cd6`: **119 passed, 0 failed, 1 ignored** and dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. The newest source slice adds owner/active-manager termination, voluntary member leave, atomic manager-grant cancellation/revocation and an owner/manager-scoped active member roster. Its local test run is pending. Ownership transfer remains unimplemented. |
 | B2 barber-to-branch assignments | Not implemented | Explicit requests, owner/manager approval or rejection, retained assignment history and eligibility-driven discovery remain backend work. |
 | B2 mobile coverage | Not implemented | Worldwide, country-neutral administrative-area identity, OSM/Nominatim resolution, geometry persistence and coverage query support remain backend work. |
 | B2 map UI | Deferred to the B2 frontend integration pass | MapLibre GL JS and Stadia vector tiles are documented; credential provisioning, secure native-to-WebView handoff, map UI and branch pin confirmation remain frontend/platform integration work after backend completion. |
@@ -79,13 +79,15 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 
 ## Current execution state
 
-At branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the B2.2 join-request, shop-invitation and manager-grant workflows have been locally verified. The user reported **119 passed, 0 failed, 1 ignored** from `cargo test` and **1 passed, 0 failed** from the dedicated PostgreSQL/PostGIS E2E. The pushed formatting-only commit is `(style): apply code formating`. PR #25 remains draft and unmerged. Membership termination/leave and ownership transfer are not part of the verified slice. The product owner has now selected both as remaining B2 work, with membership termination/voluntary leave first, then ownership transfer.
+At verified code HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the B2.2 join-request, shop-invitation and manager-grant workflows passed local verification: **119 passed, 0 failed, 1 ignored**, plus dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. The next source slice at `0849411` adds membership termination, voluntary leave and an owner/manager-scoped active roster; local verification is pending. PR #25 remains draft and unmerged.
 
 ## Verification and working rules
 
 - Earlier B2.1 baseline at `8fbae02`: **107 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**.
 - Latest user-reported verification at branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313` (2026-12-20): `cargo test` **119 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. This verifies the B2.1 foundation, join requests, barber invitations/inbox, manager invitation/grant lifecycle and delegated join-request review.
 - The formatting-only commit `f733cd6` is pushed on top of the verified implementation and test-cleanup changes.
+- The current unverified source slice adds membership termination/leave with atomic manager-grant lifecycle updates and an active member roster for authorized shop managers.
+- Agreed sequence: complete B2 backend APIs, lifecycle rules, persistence and tests; then integrate B2 workflows in the frontend (including MapLibre/Stadia); then start B3 service catalogue work.
 - Agreed sequence: complete all B2 backend APIs, lifecycle rules, persistence and tests; then integrate the B2 workflows in the frontend (including MapLibre/Stadia); then start B3 service catalogue work.
 - The earlier reported run emitted two compiler warnings. The user deferred their review; they do not block this implementation pass.
 - Do not add GitHub Actions workflows; local verification is preferred.
