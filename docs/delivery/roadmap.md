@@ -6,7 +6,7 @@
 
 The client onboarding/discovery foundation and initial barber-profile onboarding are the current platform base. PRs #22 and #23 contain the capability/workspace separation and initial owned barber-profile flow. The user reports 100 Rust tests passing and has run Android E2E; two client-side regressions were found and targeted fixes pushed afterward. Those latest fixes still need a focused retest.
 
-**B2 — shops, memberships, branches, and mobile coverage — is the active milestone.** B2.1 shop/branch foundation and the first B2.2 join-request workflow are implemented and locally verified on the draft PR #25 branch. The product owner has paused implementation after that verification; do not start another slice until explicitly told to continue. The agreed later order remains B3 service catalogue and barber-owned service management, B4 availability and schedules, then B5 booking workflow.
+**B2 — shops, memberships, branches, and mobile coverage — is the active milestone.** B2.1 and the first B2.2 join-request workflow are implemented and locally verified on the draft PR #25 branch. The shop invitation/acceptance/decline slice is implemented at `eee311ccb45f353057289ad06a1b6277992bc47d` and awaits local verification. The current scope is limited to owner-issued barber invitations and invitee responses. The agreed later order remains B3 service catalogue and barber-owned service management, B4 availability and schedules, then B5 booking workflow.
 
 Do not jump to the booking workflow while its foundations are not yet delivered. Community sharing is recorded as a later feature and is deferred behind this roadmap.
 
@@ -31,7 +31,7 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 | **B5** | Booking workflow |
 | **Later** | Payments, cancellations, reviews and business analytics |
 
-### B2 — active milestone (implementation paused after verified first slices)
+### B2 — active milestone (shop invitation workflow implemented; verification pending)
 
 - Design and implement first-class shops and shop-owned branches.
 - Support multiple authorized shop memberships per barber.
@@ -40,7 +40,7 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 - Reuse the existing PostGIS `locations` table as canonical physical locations.
 - Use OpenStreetMap-derived map tiles for branch pin selection, with a configurable production-appropriate tile provider/deployment and visible attribution.
 - Inspect and deliberately evolve `barber_location_assignments`; the current development database is disposable, so no legacy row backfill is required. Verify all migrations from an empty database.
-- Keep shop creation, joining/approval, membership lifecycle, and branch-management authorization aligned with the confirmed rules in ADR-0003. The first barber join-request workflow (request, owner approval/rejection and applicant withdrawal) is implemented and verified; shop invitations, manager lifecycle, termination/leave and ownership transfer remain later B2.2 work.
+- Keep shop creation, joining/approval, membership lifecycle, and branch-management authorization aligned with ADR-0003. The barber join-request workflow is implemented and verified. Shop invitation, invitee acceptance and decline are implemented on the branch and await local verification; this slice permits owner-issued invitations only. Manager lifecycle, termination/leave and ownership transfer remain separate later B2.2 work.
 - Keep customer home-visit destinations out of public work-arrangement data; they belong to a future reservation.
 - Defer Support-approved branch hard deletion and closed-shop owner account-deletion resolution until a future Backoffice management system exists. In B2, branch deactivation is supported but hard deletion is not; owner account deletion remains blocked while the account owns a closed shop.
 
