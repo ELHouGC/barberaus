@@ -429,6 +429,24 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .expect("shop owner can invite an account-owned barber profile");
     assert_eq!(accepted_invitation.status, "pending_acceptance");
 
+    let invited_account_inbox = shop_app
+        .list_pending_invitations(applicant_two)
+        .await
+        .expect("invited barber can list pending invitations addressed to their account");
+    assert_eq!(invited_account_inbox.len(), 1);
+    assert_eq!(invited_account_inbox[0].shop_id, shop_id);
+    assert_eq!(invited_account_inbox[0].shop_name, "Projection E2E Studio");
+    assert_eq!(
+        invited_account_inbox[0].membership_id,
+        accepted_invitation.membership_id
+    );
+
+    let other_account_inbox = shop_app
+        .list_pending_invitations(applicant_one)
+        .await
+        .expect("invitation inbox is scoped to the authenticated account");
+    assert!(other_account_inbox.is_empty());
+
     let duplicate_invitation = shop_app
         .invite_barber(owner_id, shop_id, applicant_two_barber_id)
         .await;
@@ -469,6 +487,14 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         )
         .await
         .expect("invited barber can accept the invitation");
+
+    assert!(
+        shop_app
+            .list_pending_invitations(applicant_two)
+            .await
+            .expect("accepted invitation no longer appears in pending inbox")
+            .is_empty()
+    );
 
     let duplicate_active_invitation = shop_app
         .invite_barber(owner_id, shop_id, applicant_two_barber_id)
