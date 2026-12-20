@@ -975,6 +975,189 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         ]
     );
 
+    // Membership termination and voluntary leave retain membership history
+    // and end manager permission in the same projected shop event.
+    let reappointed_manager = shop_app
+        .invite_manager(owner_id, shop_id, applicant_two_barber_id)
+        .await
+        .expect("owner can reappoint a manager after an earlier grant was revoked");
+    shop_app
+        .decide_manager_invitation(
+            applicant_two,
+            shop_id,
+            reappointed_manager.manager_grant_id,
+            true,
+        )
+        .await
+        .expect("reappointed manager can accept");
+    let second_manager = shop_app
+        .invite_manager(owner_id, shop_id, applicant_three_barber_id)
+        .await
+        .expect("owner can appoint another existing active member");
+    shop_app
+        .decide_manager_invitation(
+            applicant_three,
+            shop_id,
+            second_manager.manager_grant_id,
+            true,
+        )
+        .await
+        .expect("second manager can accept");
+
+    let manager_cannot_terminate_another_manager = shop_app
+        .terminate_membership(
+            applicant_three,
+            shop_id,
+            accepted_invitation.membership_id,
+        )
+        .await;
+    assert!(matches!(
+        manager_cannot_terminate_another_manager,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::CannotTerminateManager
+        ))
+    ));
+
+    shop_app
+        .terminate_membership(owner_id, shop_id, accepted_invitation.membership_id)
+        .await
+        .expect("owner can terminate a manager membership");
+    let terminated_manager_projection: (String, String, bool) = sqlx::query_as(
+        r#"
+        SELECT membership.membership_status, grant_row.grant_status,
+               membership.ended_at IS NOT NULL AND grant_row.ended_at IS NOT NULL
+        FROM shop_memberships AS membership
+        INNER JOIN shop_manager_grants AS grant_row
+            ON grant_row.shop_id = membership.shop_id
+           AND grant_row.membership_id = membership.membership_id
+        WHERE membership.shop_id = $1
+          AND membership.membership_id = $2
+          AND grant_row.manager_grant_id = $3
+        "#,
+    )
+    .bind(shop_id)
+    .bind(accepted_invitation.membership_id)
+    .bind(reappointed_manager.manager_grant_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read atomic manager-membership termination projection");
+    assert_eq!(
+        terminated_manager_projection,
+        ("terminated".to_string(), "revoked".to_string(), true)
+    );
+    assert!(
+        shop_app
+            .list_for_user(applicant_two)
+            .await
+            .expect("terminated member is no longer included in active shop list")
+            .is_empty()
+    );
+
+    shop_app
+        .terminate_membership(
+            applicant_three,
+            shop_id,
+            manager_review_request.membership_id,
+        )
+        .await
+        .expect("active manager can terminate an ordinary barber membership");
+    let terminated_barber: (String, bool) = sqlx::query_as(
+        r#"
+        SELECT membership_status, ended_at IS NOT NULL
+        FROM shop_memberships
+        WHERE shop_id = $1 AND membership_id = $2
+        "#,
+    )
+    .bind(shop_id)
+    .bind(manager_review_request.membership_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read manager-terminated barber membership");
+    assert_eq!(terminated_barber, ("terminated".to_string(), true));
+
+    shop_app
+        .leave_shop(applicant_three, shop_id)
+        .await
+        .expect("manager can voluntarily leave the shop");
+    let manager_leave_projection: (String, String, bool) = sqlx::query_as(
+        r#"
+        SELECT membership.membership_status, grant_row.grant_status,
+               membership.ended_at IS NOT NULL AND grant_row.ended_at IS NOT NULL
+        FROM shop_memberships AS membership
+        INNER JOIN shop_manager_grants AS grant_row
+            ON grant_row.shop_id = membership.shop_id
+           AND grant_row.membership_id = membership.membership_id
+        WHERE membership.shop_id = $1
+          AND membership.membership_id = $2
+          AND grant_row.manager_grant_id = $3
+        "#,
+    )
+    .bind(shop_id)
+    .bind(reinvitation.membership_id)
+    .bind(second_manager.manager_grant_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read manager voluntary-leave projection");
+    assert_eq!(
+        manager_leave_projection,
+        ("terminated".to_string(), "revoked".to_string(), true)
+    );
+
+    shop_app
+        .decide_join_request(
+            owner_id,
+            shop_id,
+            revoked_manager_action_after_revoke.membership_id,
+            true,
+        )
+        .await
+        .expect("shop owner can approve the remaining pending barber request");
+    shop_app
+        .leave_shop(applicant_five, shop_id)
+        .await
+        .expect("ordinary barber can voluntarily leave the shop");
+    let voluntary_leave_status: (String, bool) = sqlx::query_as(
+        r#"
+        SELECT membership_status, ended_at IS NOT NULL
+        FROM shop_memberships
+        WHERE shop_id = $1
+          AND membership_id = $2
+        "#,
+    )
+    .bind(shop_id)
+    .bind(revoked_manager_action_after_revoke.membership_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read voluntary-leave projection");
+    assert_eq!(voluntary_leave_status, ("terminated".to_string(), true));
+
+    let owner_leave = shop_app.leave_shop(owner_id, shop_id).await;
+    assert!(matches!(
+        owner_leave,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::OwnerMustTransferBeforeLeaving
+        ))
+    ));
+
+    let termination_audit: Vec<serde_json::Value> = sqlx::query_scalar(
+        r#"
+        SELECT event_payload
+        FROM shop_audit_events
+        WHERE shop_id = $1 AND event_type = 'ShopMembershipTerminated'
+        ORDER BY event_sequence
+        "#,
+    )
+    .bind(shop_id)
+    .fetch_all(&pool)
+    .await
+    .expect("read membership termination audit history");
+    assert_eq!(termination_audit.len(), 4);
+    assert_eq!(termination_audit[0]["kind"], "removed_by_shop");
+    assert_eq!(termination_audit[1]["kind"], "removed_by_shop");
+    assert_eq!(termination_audit[2]["kind"], "voluntary_leave");
+    assert_eq!(termination_audit[3]["kind"], "voluntary_leave");
+
+
     // Force the last step of ShopCreated projection to fail. The location,
     // shop, membership and branch inserts must all roll back together.
     sqlx::query("DROP TRIGGER IF EXISTS test_shop_projection_failure ON shop_audit_events")
