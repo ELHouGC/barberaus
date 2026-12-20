@@ -1189,6 +1189,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("owner can invite the proposed owner to manager permission before transfer");
 
+    let withdrawn_transfer = shop_app
+        .propose_ownership_transfer(owner_id, shop_id, approved_request.membership_id, FormerOwnerRole::Barber)
+        .await
+        .expect("owner can propose an ownership transfer");
+    shop_app
+        .withdraw_ownership_transfer(owner_id, shop_id, withdrawn_transfer)
+        .await
+        .expect("current owner can withdraw a pending transfer");
+    let withdrawn_status: String = sqlx::query_scalar(
+        "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2"
+    ).bind(shop_id).bind(withdrawn_transfer).fetch_one(&pool).await
+        .expect("read withdrawn ownership transfer");
+    assert_eq!(withdrawn_status, "withdrawn");
+
     let first_transfer = shop_app
         .propose_ownership_transfer(owner_id, shop_id, approved_request.membership_id, FormerOwnerRole::Barber)
         .await
