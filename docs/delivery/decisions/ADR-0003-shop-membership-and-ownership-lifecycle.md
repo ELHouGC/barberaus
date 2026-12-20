@@ -97,7 +97,7 @@ Local evidence at that code head: `cargo test` **111 passed, 0 failed, 1 ignored
 
 ### Shop invitation workflow — implemented, local verification pending
 
-Implemented on source/migration HEAD `b9670c681641ec4b86a8e2268858384330e61f1e`:
+Implemented on source/migration HEAD `a319f8e0fa92138bb7d0242fa3e1c56fdaff36c2`:
 - Owner-only invitation creation for an existing account-owned barber profile, addressed by public `barber_id`. The server resolves the account from the canonical profile and does not trust a client-supplied user ID.
 - The invitation creates a retained `shop_invitation` membership in `pending_acceptance`, recording the owner in `created_by_user_id`.
 - Only the invited account may accept or decline. Acceptance transitions the membership to `active`; decline is retained as `rejected` with decision/end timestamps.
