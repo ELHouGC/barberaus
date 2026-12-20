@@ -21,14 +21,8 @@ pub struct OwnedBarberProfileRecord {
     pub is_listed: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CreateOwnedBarberProfileResult {
-    Created(OwnedBarberProfileRecord),
-    AlreadyOwned,
-    InvalidSpecialties(Vec<String>),
-}
-
-/// Application port for the owned barber-profile lifecycle and its reference catalogue.
+/// Read-side queries and reference-catalogue validation for the
+/// BarberProfileAggregate's relational projection.
 #[async_trait]
 pub trait BarberProfileRepository: Send + Sync {
     async fn list_active_specialties(&self) -> Result<Vec<BarberSpecialtyRecord>, RepoError>;
@@ -38,18 +32,14 @@ pub trait BarberProfileRepository: Send + Sync {
         user_id: Uuid,
     ) -> Result<Option<OwnedBarberProfileRecord>, RepoError>;
 
-    /// Resolves a public barber profile ID to its owning account, if attached.
+    /// Resolves a profile ID to its required owning account.
     async fn get_owner_user_id_for_barber(
         &self,
         barber_id: Uuid,
     ) -> Result<Option<Uuid>, RepoError>;
 
-    /// Creates a listed profile only when all requested specialty keys are active.
-    /// Existing ownership is reported as a business outcome, not a database error.
-    async fn create_owned_profile(
+    async fn find_inactive_or_unknown_specialties(
         &self,
-        user_id: Uuid,
-        display_name: &str,
         specialty_keys: &[String],
-    ) -> Result<CreateOwnedBarberProfileResult, RepoError>;
+    ) -> Result<Vec<String>, RepoError>;
 }
