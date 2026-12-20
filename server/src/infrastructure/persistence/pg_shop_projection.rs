@@ -956,6 +956,7 @@ impl PgShopProjectionQuery {
                 kind,
                 cancelled_manager_grant_ids,
                 revoked_manager_grant_ids,
+                cancelled_ownership_transfer_ids,
                 terminated_at,
             } => {
                 let result = sqlx::query(
@@ -1023,6 +1024,31 @@ impl PgShopProjectionQuery {
                     }
                 }
 
+                for transfer_id in cancelled_ownership_transfer_ids {
+                    let result = sqlx::query(
+                        r#"
+                        UPDATE shop_ownership_transfers
+                        SET transfer_status = 'cancelled',
+                            decided_by_user_id = $4,
+                            ended_at = $5
+                        WHERE shop_id = $1
+                          AND transfer_id = $2
+                          AND proposed_owner_membership_id = $3
+                          AND transfer_status = 'pending_acceptance'
+                        "#,
+                    )
+                    .bind(aggregate_shop_id)
+                    .bind(transfer_id)
+                    .bind(membership_id)
+                    .bind(actor_user_id)
+                    .bind(terminated_at)
+                    .execute(&mut *tx)
+                    .await?;
+                    if result.rows_affected() != 1 {
+                        return Err(sqlx::Error::RowNotFound);
+                    }
+                }
+
                 sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
                     .bind(aggregate_shop_id)
                     .bind(terminated_at)
@@ -1044,7 +1070,8 @@ impl PgShopProjectionQuery {
                         "member_user_id": member_user_id,
                         "kind": termination_kind,
                         "cancelled_manager_grant_ids": cancelled_manager_grant_ids,
-                        "revoked_manager_grant_ids": revoked_manager_grant_ids
+                        "revoked_manager_grant_ids": revoked_manager_grant_ids,
+                        "cancelled_ownership_transfer_ids": cancelled_ownership_transfer_ids
                     }),
                 )
             }
