@@ -5,7 +5,7 @@
 **Merged implementation PRs:** #17–#23  
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
-**B2 review PR:** [#25 — Shop foundation and initial membership workflow](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
+**B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Latest implementation source/migration HEAD:** `b9670c681641ec4b86a8e2268858384330e61f1e`  
 **Latest user-verified B2 branch HEAD:** `24ed7cd357d4b0e4f50010176ce145d9775e75ac`  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
