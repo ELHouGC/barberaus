@@ -435,6 +435,29 @@ mod tests {
     }
 
     #[test]
+    fn manager_grant_errors_have_specific_public_problem_codes() {
+        let not_eligible = AppError::Shop(ShopDomainError::ManagerMembershipNotEligible);
+        let already_current = AppError::Shop(ShopDomainError::ManagerGrantAlreadyCurrent);
+        let invitation_missing = AppError::Shop(ShopDomainError::ManagerInvitationNotFound);
+        let grant_missing = AppError::Shop(ShopDomainError::ManagerGrantNotFound);
+        let not_pending = AppError::Shop(ShopDomainError::ManagerInvitationNotPending);
+        let not_active = AppError::Shop(ShopDomainError::ManagerGrantNotActive);
+
+        assert_eq!(classify(&not_eligible).status, S::CONFLICT);
+        assert_eq!(classify(&not_eligible).code, "MANAGER_MEMBERSHIP_NOT_ELIGIBLE");
+        assert_eq!(classify(&already_current).status, S::CONFLICT);
+        assert_eq!(classify(&already_current).code, "MANAGER_GRANT_ALREADY_CURRENT");
+        assert_eq!(classify(&invitation_missing).status, S::NOT_FOUND);
+        assert_eq!(classify(&invitation_missing).code, "MANAGER_INVITATION_NOT_FOUND");
+        assert_eq!(classify(&grant_missing).status, S::NOT_FOUND);
+        assert_eq!(classify(&grant_missing).code, "MANAGER_GRANT_NOT_FOUND");
+        assert_eq!(classify(&not_pending).status, S::CONFLICT);
+        assert_eq!(classify(&not_pending).code, "MANAGER_INVITATION_NOT_PENDING");
+        assert_eq!(classify(&not_active).status, S::CONFLICT);
+        assert_eq!(classify(&not_active).code, "MANAGER_GRANT_NOT_ACTIVE");
+    }
+
+    #[test]
     fn email_provider_outage_has_a_specific_public_error_code() {
         let error = AppError::unavailable(
             "email_provider",
