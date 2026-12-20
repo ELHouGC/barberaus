@@ -6,7 +6,7 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest B2 source HEAD (verification pending):** `22169513c614bd9e271b8fe45c103bbdfe9dbbef`  
+**Latest B2 source HEAD (verification pending):** `c13c71c9de5c8c8caab1133ab1356401338090aa`  
 **Latest user-verified B2 code HEAD:** `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`  
 **Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
 
@@ -63,7 +63,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 ## Execution status
 
-**Current implementation slice: two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` at source HEAD `22169513c614bd9e271b8fe45c103bbdfe9dbbef`; local verification is pending. The preceding membership termination/leave and roster slice remains unverified locally. This slice adds owner-only proposals to an existing active barber membership, recipient-only pending-transfer inbox, recipient accept/reject, owner withdrawal, and an atomic acceptance projection that changes both membership roles and `shops.owner_user_id`. The previous owner becomes a barber or manager as selected in the proposal; any previous-owner manager grant is created from the transfer, and any manager permission held by the promoted member is revoked. Do not start shop publication/closure in this slice.
+**Current implementation slice: two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` at source HEAD `c13c71c9de5c8c8caab1133ab1356401338090aa`; local verification is pending. The preceding membership termination/leave and roster slice remains unverified locally. This slice adds owner-only proposals to an existing active barber membership, recipient-only pending-transfer inbox, recipient accept/reject, owner withdrawal, and an atomic acceptance projection that changes both membership roles and `shops.owner_user_id`. The previous owner becomes a barber or manager as selected in the proposal; any previous-owner manager grant is created from the transfer, and any manager permission held by the promoted member is revoked. Do not start shop publication/closure in this slice.
 
 ### Implemented in this slice
 
