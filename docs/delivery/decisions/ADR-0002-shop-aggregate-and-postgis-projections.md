@@ -32,7 +32,7 @@ The first B2 slice currently implements:
 - Listing shops for which the authenticated account has an active membership.
 - Database constraints for shop ownership linkage, retained membership rows, unique branch display names within a shop, and one canonical location per branch.
 
-This is not the full B2 workflow. The first barber join-request workflow (request, owner approval/rejection and applicant withdrawal) is now implemented and locally verified. Shop invitations, manager authority, ownership transfer, barber-to-branch assignments, publication/eligibility, mobile coverage, and combined discovery remain later B2 implementation tasks.
+This is not the full B2 workflow. The barber join-request workflow is implemented and locally verified. Shop invitations, recipient inbox, invitee acceptance and decline are implemented on the branch and await local verification. Manager authority, ownership transfer, barber-to-branch assignments, publication/eligibility, mobile coverage and combined discovery remain later B2 implementation tasks.
 
 ## Projection ordering and recovery
 
@@ -73,8 +73,7 @@ The test build reports non-failing dead-code warnings for currently unused appli
 - Discovery must query shop branches through `shop_branches → locations` and barber assignments; direct `barber_location_assignments` is not by itself the new shop relationship.
 - Membership and branch-assignment authorization must be added before inviting/accepting/assigning users.
 - The existing map/location provider decisions are recorded separately in [ADR-0001](ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
-- The complete migration sequence, including B2.2, and the expanded PostgreSQL/PostGIS lifecycle/join-request E2E have been verified at branch HEAD `24ed7cd357d4b0e4f50010176ce145d9775e75ac`: regular Cargo suite **111 passed, 0 failed, 1 ignored**; dedicated E2E **1 passed, 0 failed**.
-- The product owner has paused implementation after this verified slice. Do not begin invitations or another B2 slice until explicit continuation.
+- The complete migration sequence through the first join-request workflow was verified at branch HEAD `24ed7cd357d4b0e4f50010176ce145d9775e75ac`: regular Cargo suite **111 passed, 0 failed, 1 ignored**; dedicated E2E **1 passed, 0 failed**. The later invitation and recipient-inbox changes, including migration `20261220120000_b2_shop_invitation_inbox_index.sql`, are implemented but have not yet been run locally.
 
 ## Evidence
 
@@ -83,5 +82,7 @@ The test build reports non-failing dead-code warnings for currently unused appli
 - `server/src/infrastructure/persistence/pg_shop_projection.rs`
 - `server/src/application/shop_app.rs`
 - `server/migrations/20261218190000_b2_shop_foundation.sql`
+- `server/migrations/20261219100000_b2_membership_lifecycle.sql`
+- `server/migrations/20261220120000_b2_shop_invitation_inbox_index.sql`
 - [CQRS and event-sourcing architecture](../../architecture/cqrs-event-sourcing.md)
 - [Database architecture](../../architecture/database.md)
