@@ -5,12 +5,12 @@ use crate::{
     application::{
         error::{AppError, Violation},
         ports::shop_repository::{
-            PendingShopInvitationRecord, PendingShopJoinRequestRecord, PendingShopManagerInvitationRecord,
-            ShopManagerGrantRecord, ShopSummaryRecord,
+            PendingShopInvitationRecord, PendingShopJoinRequestRecord,
+            PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopSummaryRecord,
         },
         shop_app::{
-            CreatedBranchRecord, CreatedShopRecord, MembershipInvitationRecord,
-            MembershipRequestRecord, ManagerInvitationRecord,
+            CreatedBranchRecord, CreatedShopRecord, ManagerInvitationRecord,
+            MembershipInvitationRecord, MembershipRequestRecord,
         },
     },
     domain::shop::aggregate::NewShopBranch,
@@ -177,7 +177,6 @@ impl From<MembershipInvitationRecord> for ShopInvitationResponse {
         }
     }
 }
-
 
 #[derive(Debug, Deserialize)]
 pub struct InviteShopManagerRequest {

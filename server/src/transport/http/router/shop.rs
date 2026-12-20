@@ -43,7 +43,6 @@ pub fn create_router(app_state: AppState) -> Router {
             "/api/v1/me/shops/{shop_id}/invitations/{membership_id}/decline",
             post(decline_shop_invitation),
         )
-
         .route(
             "/api/v1/me/shop-manager-invitations",
             get(list_my_shop_manager_invitations),

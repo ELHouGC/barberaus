@@ -5,8 +5,9 @@ use uuid::Uuid;
 use crate::application::ports::{
     repo_error::RepoError,
     shop_repository::{
-        PendingShopInvitationRecord, PendingShopJoinRequestRecord, PendingShopManagerInvitationRecord,
-        ShopManagerGrantRecord, ShopRepository, ShopSummaryRecord,
+        PendingShopInvitationRecord, PendingShopJoinRequestRecord,
+        PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopRepository,
+        ShopSummaryRecord,
     },
 };
 
@@ -151,7 +152,7 @@ impl ShopRepository for PgShopRepository {
                AND membership.member_role = 'barber'
             WHERE grant_row.grant_status = 'pending_acceptance'
             ORDER BY grant_row.created_at, grant_row.manager_grant_id
-            "#
+            "#,
         )
         .bind(user_id)
         .fetch_all(&self.pool)
@@ -189,7 +190,7 @@ impl ShopRepository for PgShopRepository {
             WHERE shop.shop_id = $1
               AND shop.owner_user_id = $2
             ORDER BY grant_row.created_at, grant_row.manager_grant_id
-            "#
+            "#,
         )
         .bind(shop_id)
         .bind(owner_user_id)
@@ -199,7 +200,6 @@ impl ShopRepository for PgShopRepository {
         .map(|rows| rows.into_iter().map(Into::into).collect())
     }
 }
-
 
 #[derive(sqlx::FromRow)]
 struct PendingShopManagerInvitationRow {

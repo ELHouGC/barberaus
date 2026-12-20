@@ -7,8 +7,9 @@ use crate::{
         ports::{
             barber_profile_repository::BarberProfileRepository,
             shop_repository::{
-                PendingShopInvitationRecord, PendingShopJoinRequestRecord, PendingShopManagerInvitationRecord,
-                ShopManagerGrantRecord, ShopRepository, ShopSummaryRecord,
+                PendingShopInvitationRecord, PendingShopJoinRequestRecord,
+                PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopRepository,
+                ShopSummaryRecord,
             },
         },
     },
@@ -59,7 +60,6 @@ pub struct ManagerInvitationRecord {
     pub barber_id: Uuid,
     pub status: &'static str,
 }
-
 
 fn existing_shop_creation(
     events: &[cqrs_es::EventEnvelope<crate::domain::shop::aggregate::ShopAggregate>],
@@ -462,7 +462,6 @@ impl ShopApp {
         self.ensure_projection_current(shop_id).await?;
         Ok(())
     }
-
 
     /// The current owner may invite an existing active barber member to become a manager.
     pub async fn invite_manager(

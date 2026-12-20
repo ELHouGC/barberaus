@@ -444,15 +444,27 @@ mod tests {
         let not_active = AppError::Shop(ShopDomainError::ManagerGrantNotActive);
 
         assert_eq!(classify(&not_eligible).status, S::CONFLICT);
-        assert_eq!(classify(&not_eligible).code, "MANAGER_MEMBERSHIP_NOT_ELIGIBLE");
+        assert_eq!(
+            classify(&not_eligible).code,
+            "MANAGER_MEMBERSHIP_NOT_ELIGIBLE"
+        );
         assert_eq!(classify(&already_current).status, S::CONFLICT);
-        assert_eq!(classify(&already_current).code, "MANAGER_GRANT_ALREADY_CURRENT");
+        assert_eq!(
+            classify(&already_current).code,
+            "MANAGER_GRANT_ALREADY_CURRENT"
+        );
         assert_eq!(classify(&invitation_missing).status, S::NOT_FOUND);
-        assert_eq!(classify(&invitation_missing).code, "MANAGER_INVITATION_NOT_FOUND");
+        assert_eq!(
+            classify(&invitation_missing).code,
+            "MANAGER_INVITATION_NOT_FOUND"
+        );
         assert_eq!(classify(&grant_missing).status, S::NOT_FOUND);
         assert_eq!(classify(&grant_missing).code, "MANAGER_GRANT_NOT_FOUND");
         assert_eq!(classify(&not_pending).status, S::CONFLICT);
-        assert_eq!(classify(&not_pending).code, "MANAGER_INVITATION_NOT_PENDING");
+        assert_eq!(
+            classify(&not_pending).code,
+            "MANAGER_INVITATION_NOT_PENDING"
+        );
         assert_eq!(classify(&not_active).status, S::CONFLICT);
         assert_eq!(classify(&not_active).code, "MANAGER_GRANT_NOT_ACTIVE");
     }

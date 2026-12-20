@@ -654,7 +654,7 @@ impl PgShopProjectionQuery {
                           AND membership.membership_status = 'active'
                           AND membership.member_role = 'barber'
                     )
-                    "#
+                    "#,
                 )
                 .bind(manager_grant_id)
                 .bind(aggregate_shop_id)
@@ -709,7 +709,7 @@ impl PgShopProjectionQuery {
                             AND membership.membership_status = 'active'
                             AND membership.member_role = 'barber'
                       )
-                    "#
+                    "#,
                 )
                 .bind(aggregate_shop_id)
                 .bind(manager_grant_id)
@@ -762,7 +762,7 @@ impl PgShopProjectionQuery {
                             AND membership.membership_status = 'active'
                             AND membership.member_role = 'barber'
                       )
-                    "#
+                    "#,
                 )
                 .bind(aggregate_shop_id)
                 .bind(manager_grant_id)
@@ -808,7 +808,7 @@ impl PgShopProjectionQuery {
                       AND manager_grant_id = $2
                       AND membership_id = $3
                       AND grant_status = 'pending_acceptance'
-                    "#
+                    "#,
                 )
                 .bind(aggregate_shop_id)
                 .bind(manager_grant_id)
@@ -854,7 +854,7 @@ impl PgShopProjectionQuery {
                       AND manager_grant_id = $2
                       AND membership_id = $3
                       AND grant_status = 'active'
-                    "#
+                    "#,
                 )
                 .bind(aggregate_shop_id)
                 .bind(manager_grant_id)

@@ -670,7 +670,10 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .expect("manager invitee can list their pending manager invitations");
     assert_eq!(manager_inbox.len(), 1);
     assert_eq!(manager_inbox[0].shop_id, shop_id);
-    assert_eq!(manager_inbox[0].manager_grant_id, manager_invitation.manager_grant_id);
+    assert_eq!(
+        manager_inbox[0].manager_grant_id,
+        manager_invitation.manager_grant_id
+    );
 
     assert!(
         shop_app
@@ -742,11 +745,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     assert!(member_summary[0].is_manager);
 
     let manager_cannot_appoint_another_manager = shop_app
-        .invite_manager(
-            applicant_two,
-            shop_id,
-            applicant_three_barber_id,
-        )
+        .invite_manager(applicant_two, shop_id, applicant_three_barber_id)
         .await;
     assert!(matches!(
         manager_cannot_appoint_another_manager,
@@ -873,7 +872,10 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     .fetch_one(&pool)
     .await
     .expect("read membership and revoked manager grant");
-    assert_eq!(member_after_revoke, ("active".to_string(), "revoked".to_string()));
+    assert_eq!(
+        member_after_revoke,
+        ("active".to_string(), "revoked".to_string())
+    );
     let member_summary_after_revoke = shop_app
         .list_for_user(applicant_two)
         .await
