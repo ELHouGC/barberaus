@@ -1158,6 +1158,18 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     let aggregate_ids = shop_ids.iter().map(ToString::to_string).collect::<Vec<_>>();
     let location_ids = vec![first_location_id, second_location_id, failed_location_id];
     let mut cleanup = pool.begin().await.expect("begin test cleanup transaction");
+    // Historical manager grants and ownership proposals retain RESTRICT
+    // references to memberships, so remove dependent test rows first.
+    sqlx::query("DELETE FROM shop_ownership_transfers WHERE shop_id = ANY($1)")
+        .bind(&shop_ids)
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete test ownership-transfer rows");
+    sqlx::query("DELETE FROM shop_manager_grants WHERE shop_id = ANY($1)")
+        .bind(&shop_ids)
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete test manager-grant rows");
     sqlx::query("DELETE FROM shop_audit_events WHERE shop_id = ANY($1)")
         .bind(&shop_ids)
         .execute(&mut *cleanup)
@@ -1193,6 +1205,8 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         applicant_one,
         applicant_two,
         applicant_three,
+        applicant_four,
+        applicant_five,
         non_barber_user,
     ];
     sqlx::query("DELETE FROM barber_profiles WHERE user_id = ANY($1)")
