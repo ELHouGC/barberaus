@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::{
     application::{
-        error::{AccessError, AppError, ConflictKind},
+        error::{AccessError, AppError, ConflictKind, Resource},
         ports::{
             barber_profile_repository::BarberProfileRepository,
             shop_repository::{PendingShopJoinRequestRecord, ShopRepository, ShopSummaryRecord},
@@ -35,6 +35,14 @@ pub struct CreatedBranchRecord {
 pub struct MembershipRequestRecord {
     pub shop_id: Uuid,
     pub membership_id: Uuid,
+    pub status: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MembershipInvitationRecord {
+    pub shop_id: Uuid,
+    pub membership_id: Uuid,
+    pub barber_id: Uuid,
     pub status: &'static str,
 }
 
@@ -345,7 +353,77 @@ impl ShopApp {
         })
     }
 
+    /// Invites an account-owned barber profile into the shop. Until manager
+    /// authorization exists, only the shop owner may issue invitations.
+    pub async fn invite_barber(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        barber_id: Uuid,
+    ) -> Result<MembershipInvitationRecord, AppError> {
+        let invited_user_id = self
+            .barber_profiles
+            .get_owner_user_id_for_barber(barber_id)
+            .await?
+            .ok_or(AppError::NotFound(Resource::BarberProfile))?;
+
+        self.ensure_projection_current(shop_id).await?;
+        let membership_id = Uuid::new_v4();
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::InviteBarber {
+                    actor_user_id,
+                    invited_user_id,
+                    membership_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+
+        Ok(MembershipInvitationRecord {
+            shop_id,
+            membership_id,
+            barber_id,
+            status: "pending_acceptance",
+        })
+    }
+
+    /// Only the invited account may accept or decline its pending invitation.
+    pub async fn decide_shop_invitation(
+        &self,
+        invited_user_id: Uuid,
+        shop_id: Uuid,
+        membership_id: Uuid,
+        accepted: bool,
+    ) -> Result<(), AppError> {
+        if accepted
+            && self
+                .barber_profiles
+                .get_owned_profile(invited_user_id)
+                .await?
+                .is_none()
+        {
+            return Err(AppError::User(UserDomainError::NotABarber));
+        }
+
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideShopInvitation {
+                    actor_user_id: invited_user_id,
+                    membership_id,
+                    accepted,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
     /// Until manager-grant lifecycle commands are available, only the shop
+    /// owner can review a barber's pending request.    /// Until manager-grant lifecycle commands are available, only the shop
     /// owner can review a barber's pending request.
     pub async fn decide_join_request(
         &self,
