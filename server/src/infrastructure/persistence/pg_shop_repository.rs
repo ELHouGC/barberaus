@@ -5,8 +5,8 @@ use uuid::Uuid;
 use crate::application::ports::{
     repo_error::RepoError,
     shop_repository::{
-        PendingShopInvitationRecord, PendingShopJoinRequestRecord, ShopRepository,
-        ShopSummaryRecord,
+        PendingShopInvitationRecord, PendingShopJoinRequestRecord, PendingShopManagerInvitationRecord,
+        ShopManagerGrantRecord, ShopRepository, ShopSummaryRecord,
     },
 };
 
@@ -60,7 +60,7 @@ impl ShopRepository for PgShopRepository {
     async fn list_pending_join_requests(
         &self,
         shop_id: Uuid,
-        owner_user_id: Uuid,
+        actor_user_id: Uuid,
     ) -> Result<Vec<PendingShopJoinRequestRecord>, RepoError> {
         sqlx::query_as::<_, PendingJoinRequestRow>(
             r#"
@@ -77,12 +77,26 @@ impl ShopRepository for PgShopRepository {
             INNER JOIN barber_profiles AS barber
                 ON barber.user_id = membership.user_id
             WHERE shop.shop_id = $1
-              AND shop.owner_user_id = $2
+              AND (
+                  shop.owner_user_id = $2
+                  OR EXISTS (
+                      SELECT 1
+                      FROM shop_manager_grants AS manager_grant
+                      INNER JOIN shop_memberships AS manager_membership
+                          ON manager_membership.shop_id = manager_grant.shop_id
+                         AND manager_membership.membership_id = manager_grant.membership_id
+                         AND manager_membership.user_id = $2
+                         AND manager_membership.membership_status = 'active'
+                         AND manager_membership.member_role = 'barber'
+                      WHERE manager_grant.shop_id = shop.shop_id
+                        AND manager_grant.grant_status = 'active'
+                  )
+              )
             ORDER BY membership.created_at, membership.membership_id
             "#,
         )
         .bind(shop_id)
-        .bind(owner_user_id)
+        .bind(actor_user_id)
         .fetch_all(&self.pool)
         .await
         .map_err(db_err("shop.list_pending_join_requests"))
@@ -112,6 +126,120 @@ impl ShopRepository for PgShopRepository {
         .await
         .map_err(db_err("shop.list_pending_invitations_for_user"))
         .map(|rows| rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn list_pending_manager_invitations_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<PendingShopManagerInvitationRecord>, RepoError> {
+        sqlx::query_as::<_, PendingShopManagerInvitationRow>(
+            r#"
+            SELECT
+                grant_row.shop_id,
+                shop.name AS shop_name,
+                grant_row.manager_grant_id,
+                grant_row.created_at AS invited_at
+            FROM shop_manager_grants AS grant_row
+            INNER JOIN shops AS shop ON shop.shop_id = grant_row.shop_id
+            INNER JOIN shop_memberships AS membership
+                ON membership.shop_id = grant_row.shop_id
+               AND membership.membership_id = grant_row.membership_id
+               AND membership.user_id = $1
+               AND membership.membership_status = 'active'
+               AND membership.member_role = 'barber'
+            WHERE grant_row.grant_status = 'pending_acceptance'
+            ORDER BY grant_row.created_at, grant_row.manager_grant_id
+            "#
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("shop.list_pending_manager_invitations_for_user"))
+        .map(|rows| rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn list_manager_grants_for_owner(
+        &self,
+        shop_id: Uuid,
+        owner_user_id: Uuid,
+    ) -> Result<Vec<ShopManagerGrantRecord>, RepoError> {
+        sqlx::query_as::<_, ShopManagerGrantRow>(
+            r#"
+            SELECT
+                grant_row.manager_grant_id,
+                membership.membership_id,
+                membership.user_id,
+                barber.barber_id,
+                barber.display_name,
+                grant_row.grant_status AS status,
+                grant_row.created_at
+            FROM shops AS shop
+            INNER JOIN shop_manager_grants AS grant_row
+                ON grant_row.shop_id = shop.shop_id
+               AND grant_row.grant_status IN ('pending_acceptance', 'active')
+            INNER JOIN shop_memberships AS membership
+                ON membership.shop_id = grant_row.shop_id
+               AND membership.membership_id = grant_row.membership_id
+               AND membership.membership_status = 'active'
+               AND membership.member_role = 'barber'
+            INNER JOIN barber_profiles AS barber
+                ON barber.user_id = membership.user_id
+            WHERE shop.shop_id = $1
+              AND shop.owner_user_id = $2
+            ORDER BY grant_row.created_at, grant_row.manager_grant_id
+            "#
+        )
+        .bind(shop_id)
+        .bind(owner_user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("shop.list_manager_grants_for_owner"))
+        .map(|rows| rows.into_iter().map(Into::into).collect())
+    }
+}
+
+
+#[derive(sqlx::FromRow)]
+struct PendingShopManagerInvitationRow {
+    shop_id: Uuid,
+    shop_name: String,
+    manager_grant_id: Uuid,
+    invited_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<PendingShopManagerInvitationRow> for PendingShopManagerInvitationRecord {
+    fn from(row: PendingShopManagerInvitationRow) -> Self {
+        Self {
+            shop_id: row.shop_id,
+            shop_name: row.shop_name,
+            manager_grant_id: row.manager_grant_id,
+            invited_at: row.invited_at,
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct ShopManagerGrantRow {
+    manager_grant_id: Uuid,
+    membership_id: Uuid,
+    user_id: Uuid,
+    barber_id: Uuid,
+    display_name: String,
+    status: String,
+    created_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<ShopManagerGrantRow> for ShopManagerGrantRecord {
+    fn from(row: ShopManagerGrantRow) -> Self {
+        Self {
+            manager_grant_id: row.manager_grant_id,
+            membership_id: row.membership_id,
+            user_id: row.user_id,
+            barber_id: row.barber_id,
+            display_name: row.display_name,
+            status: row.status,
+            created_at: row.created_at,
+        }
     }
 }
 
