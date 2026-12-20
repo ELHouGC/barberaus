@@ -56,7 +56,7 @@ pub struct MembershipInvitationRecord {
 pub struct ManagerInvitationRecord {
     pub shop_id: Uuid,
     pub manager_grant_id: Uuid,
-    pub membership_id: Uuid,
+    pub barber_id: Uuid,
     pub status: &'static str,
 }
 
@@ -469,8 +469,14 @@ impl ShopApp {
         &self,
         actor_user_id: Uuid,
         shop_id: Uuid,
-        membership_id: Uuid,
+        barber_id: Uuid,
     ) -> Result<ManagerInvitationRecord, AppError> {
+        let manager_user_id = self
+            .barber_profiles
+            .get_owner_user_id_for_barber(barber_id)
+            .await?
+            .ok_or(AppError::NotFound(Resource::BarberProfile))?;
+
         self.ensure_projection_current(shop_id).await?;
         let manager_grant_id = Uuid::new_v4();
         self.cqrs
@@ -478,7 +484,7 @@ impl ShopApp {
                 &shop_id.to_string(),
                 ShopCommand::InviteManager {
                     actor_user_id,
-                    membership_id,
+                    manager_user_id,
                     manager_grant_id,
                 },
             )
@@ -488,7 +494,7 @@ impl ShopApp {
         Ok(ManagerInvitationRecord {
             shop_id,
             manager_grant_id,
-            membership_id,
+            barber_id,
             status: "pending_acceptance",
         })
     }
