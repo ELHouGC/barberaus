@@ -63,7 +63,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 ## Execution status
 
-**Current implementation slice: membership termination, voluntary leave and the active-member roster API.** Implemented on `feat/b2-shop-domain-foundation` at source HEAD `0849411794d1e387266451dc6527221a0a9358bc`; local verification is pending. It adds owner/active-manager termination of barber memberships, member-initiated leave, atomic cancellation/revocation of pending/active manager grants in the same shop event/projection transaction, owner/manager authorization restrictions, and an owner/active-manager-only active roster endpoint returning membership IDs and manager status. The preceding B2.2 foundation passed **119 tests, 0 failed, 1 ignored**, plus the dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. Do not start ownership transfer in this slice.
+**Current implementation slice: membership termination, voluntary leave and the active-member roster API.** Implemented on `feat/b2-shop-domain-foundation` at source HEAD `184cd55314d7f795a63c15e155e8d747f45ad53f`; local verification is pending. It adds owner/active-manager termination of barber memberships, member-initiated leave, atomic cancellation/revocation of pending/active manager grants in the same shop event/projection transaction, owner/manager authorization restrictions, and an owner/active-manager-only active roster endpoint returning membership IDs and manager status. The preceding B2.2 foundation passed **119 tests, 0 failed, 1 ignored**, plus the dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. Do not start ownership transfer in this slice.
 
 ### Implemented in this slice
 
