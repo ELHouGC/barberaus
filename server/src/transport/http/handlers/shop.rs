@@ -10,8 +10,8 @@ use crate::{
     transport::{
         dto::shop::{
             BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest,
-            MembershipRequestResponse, PendingShopJoinRequestResponse, ShopCreatedResponse,
-            ShopSummaryResponse,
+            InviteShopBarberRequest, MembershipRequestResponse, PendingShopJoinRequestResponse,
+            ShopCreatedResponse, ShopInvitationResponse, ShopSummaryResponse,
         },
         http::extractors::auth_context::AuthContext,
         response::ApiResponse,
@@ -44,6 +44,47 @@ pub async fn submit_shop_join_request(
         .await?;
 
     Ok(Json(ApiResponse::success(request.into())))
+}
+
+pub async fn invite_shop_barber(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+    payload: Result<Json<InviteShopBarberRequest>, JsonRejection>,
+) -> Result<Json<ApiResponse<ShopInvitationResponse>>, AppError> {
+    let Json(payload) = payload.map_err(|_| {
+        AppError::Validation(vec![Violation {
+            pointer: "/".to_string(),
+            key: "validation.invalid_json",
+        }])
+    })?;
+
+    let invitation = state.shop_app
+        .invite_barber(auth.user_id(), shop_id, payload.barber_id)
+        .await?;
+    Ok(Json(ApiResponse::success(invitation.into())))
+}
+
+pub async fn accept_shop_invitation(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state.shop_app
+        .decide_shop_invitation(auth.user_id(), shop_id, membership_id, true)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn decline_shop_invitation(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state.shop_app
+        .decide_shop_invitation(auth.user_id(), shop_id, membership_id, false)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
 }
 
 pub async fn list_pending_shop_join_requests(
