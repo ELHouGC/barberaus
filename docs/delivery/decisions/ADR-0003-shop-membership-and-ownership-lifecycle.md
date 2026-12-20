@@ -95,9 +95,9 @@ The schema migration `server/migrations/20261219100000_b2_membership_lifecycle.s
 
 Local evidence at that code head: `cargo test` **111 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**.
 
-### Shop invitation workflow — implemented, local verification pending
+### Shop invitation workflow — implemented and locally verified
 
-Implemented on source/migration HEAD `a319f8e0fa92138bb7d0242fa3e1c56fdaff36c2`:
+Implemented and locally verified at code HEAD `7bee38ff1add131c0627f49f0c185d12f82b4112` (2026-12-20):
 - Owner-only invitation creation for an existing account-owned barber profile, addressed by public `barber_id`. The server resolves the account from the canonical profile and does not trust a client-supplied user ID.
 - The invitation creates a retained `shop_invitation` membership in `pending_acceptance`, recording the owner in `created_by_user_id`.
 - Only the invited account may accept or decline. Acceptance transitions the membership to `active`; decline is retained as `rejected` with decision/end timestamps.
@@ -112,9 +112,24 @@ Implemented on source/migration HEAD `a319f8e0fa92138bb7d0242fa3e1c56fdaff36c2`:
   - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/accept`.
   - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/decline`.
 - Added aggregate tests and PostgreSQL/PostGIS E2E coverage for owner-only invitation, invitee-only response, profile resolution, recipient-only inbox visibility, inbox removal after acceptance, acceptance, decline, repeated-response rejection, cross-path uniqueness, re-invitation, timestamps and audit events.
-- These new tests have **not yet been run locally**. Do not infer verification from the tests being present.
+- The user reported `cargo test`: **115 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E: **1 passed, 0 failed**.
 
-Manager-issued membership invitations are not enabled in this slice. Manager invitation/acceptance/revocation and persisted manager authorization remain a separate future workflow. Membership termination/voluntary leave and ownership transfer also remain unimplemented.
+### Manager-grant lifecycle — implemented on branch; local verification pending
+
+Added after the verified barber-invitation workflow, at code HEAD `736383715b5b92eb80cf2f222e38946d14749794`:
+
+- The owner can appoint an existing active barber member by inviting the member's public `barber_id`. The server resolves the account through the canonical barber profile and the aggregate checks for active membership in that shop.
+- Only the invited account may accept or decline. The owner may cancel a pending manager invitation or revoke an accepted manager grant.
+- Manager authority remains separate from `shop_memberships.member_role`; managers remain barber members. Shop summaries expose the effective `is_manager` capability.
+- Authorization requires both an active manager grant and its linked active barber membership.
+- Active managers may list and approve/reject barber join requests. They cannot issue barber invitations, appoint/revoke managers, manage branches or transfer ownership.
+- Added an account-scoped manager-invitation inbox and owner-scoped current manager-grant listing.
+- Added manager lifecycle domain events, aggregate commands, transactional manager-grant and audit projections, repository queries, DTOs, authenticated HTTP routes and problem-code mappings.
+- Declined, cancelled and revoked grants are retained; later invitation attempts use new grant IDs.
+- Added aggregate tests and expanded PostgreSQL/PostGIS E2E coverage for authorization, inbox scoping, lifecycle timestamps/audit rows, request approval/rejection and loss of authority after revocation.
+- These new manager-grant tests **have not yet been run locally**. Do not infer verification from source or test presence.
+
+Membership termination/voluntary leave and ownership transfer remain unimplemented.
 
 ## Alternatives considered
 
@@ -125,7 +140,7 @@ Manager-issued membership invitations are not enabled in this slice. Manager inv
 
 ## Consequences and follow-up
 
-- Remaining B2.2 implementation must add manager-grant lifecycle, membership termination/leave and ownership-transfer commands/events. Manager-authorized endpoints must wait until current persisted manager grants are checked. The shop invitation workflow in this slice is owner-issued only.
+- Remaining B2.2 implementation must add membership termination/leave and ownership-transfer commands/events. Membership termination must end any pending/active manager grant in the same transaction. Current manager-authorized join-request review checks both the persisted grant and active linked membership. The new manager-grant slice is not yet locally verified.
 - Projection updates for membership end, manager grant end and ownership transfer must be in the same database transaction as the audit sequence.
 - Notifications are emitted only after successful state transitions; delivery retries/outbox integration are a separate concern and must not be mixed into domain authorization.
 - Branch-assignment requests, assignment approval, discoverability, mobile coverage, and discovery composition remain later B2 work.
@@ -137,6 +152,8 @@ Manager-issued membership invitations are not enabled in this slice. Manager inv
 - `server/migrations/20261219100000_b2_membership_lifecycle.sql`
 - `server/migrations/20261220120000_b2_shop_invitation_inbox_index.sql`
 - `server/src/domain/shop/aggregate.rs`
+- `server/src/infrastructure/persistence/pg_shop_projection.rs`
+- `server/src/infrastructure/persistence/shop_projection_e2e.rs`
 - `server/src/domain/shop/events.rs`
 - `server/src/application/shop_app.rs`
 - `server/src/infrastructure/persistence/pg_shop_projection.rs`
