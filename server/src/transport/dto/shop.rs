@@ -197,7 +197,6 @@ impl From<PendingShopInvitationRecord> for PendingShopInvitationResponse {
 }
 
 #[derive(Debug, Serialize)]
-pub struct PendingShopJoinRequestResponse {#[derive(Debug, Serialize)]
 pub struct PendingShopJoinRequestResponse {
     pub membership_id: Uuid,
     pub barber_id: Uuid,
