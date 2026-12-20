@@ -10,6 +10,7 @@ use crate::{
             accept_shop_invitation, accept_shop_manager_invitation, approve_shop_join_request,
             cancel_shop_manager_invitation, create_my_shop, create_shop_branch,
             deactivate_shop_branch, decline_shop_invitation, decline_shop_manager_invitation,
+            leave_shop, terminate_shop_membership,
             invite_shop_barber, invite_shop_manager, list_my_shop_invitations,
             list_my_shop_manager_invitations, list_my_shops, list_pending_shop_join_requests,
             list_shop_manager_grants, reactivate_shop_branch, reject_shop_join_request,
@@ -29,6 +30,14 @@ pub fn create_router(app_state: AppState) -> Router {
         .route(
             "/api/v1/shops/{shop_id}/join-requests/{membership_id}/withdraw",
             post(withdraw_shop_join_request),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/memberships/{membership_id}/terminate",
+            post(terminate_shop_membership),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/leave",
+            post(leave_shop),
         )
         .route("/api/v1/me/shop-invitations", get(list_my_shop_invitations))
         .route(
