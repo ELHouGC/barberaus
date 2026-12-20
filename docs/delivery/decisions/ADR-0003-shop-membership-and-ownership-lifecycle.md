@@ -114,9 +114,9 @@ Implemented and locally verified at code HEAD `7bee38ff1add131c0627f49f0c185d12f
 - Added aggregate tests and PostgreSQL/PostGIS E2E coverage for owner-only invitation, invitee-only response, profile resolution, recipient-only inbox visibility, inbox removal after acceptance, acceptance, decline, repeated-response rejection, cross-path uniqueness, re-invitation, timestamps and audit events.
 - The user reported `cargo test`: **115 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E: **1 passed, 0 failed**.
 
-### Manager-grant lifecycle — implemented on branch; local verification pending
+### Manager-grant lifecycle — implemented and locally verified
 
-Added after the verified barber-invitation workflow, at code HEAD `830adafb23c66a56e7e2dbbf1b5ce1f74dfd67af`:
+Added after the verified barber-invitation workflow and locally verified at code HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`:
 
 - The owner can appoint an existing active barber member by inviting the member's public `barber_id`. The server resolves the account through the canonical barber profile and the aggregate checks for active membership in that shop.
 - Only the invited account may accept or decline. The owner may cancel a pending manager invitation or revoke an accepted manager grant.
@@ -127,7 +127,7 @@ Added after the verified barber-invitation workflow, at code HEAD `830adafb23c66
 - Added manager lifecycle domain events, aggregate commands, transactional manager-grant and audit projections, repository queries, DTOs, authenticated HTTP routes and problem-code mappings.
 - Declined, cancelled and revoked grants are retained; later invitation attempts use new grant IDs.
 - Added aggregate tests and expanded PostgreSQL/PostGIS E2E coverage for authorization, inbox scoping, lifecycle timestamps/audit rows, request approval/rejection and loss of authority after revocation.
-- These new manager-grant tests **have not yet been run locally**. Do not infer verification from source or test presence.
+- The user reported the complete `cargo test` suite: **119 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E: **1 passed, 0 failed**.
 
 Membership termination/voluntary leave and ownership transfer remain unimplemented.
 
@@ -140,7 +140,7 @@ Membership termination/voluntary leave and ownership transfer remain unimplement
 
 ## Consequences and follow-up
 
-- Remaining B2.2 implementation must add membership termination/leave and ownership-transfer commands/events. Membership termination must end any pending/active manager grant in the same transaction. Current manager-authorized join-request review checks both the persisted grant and active linked membership. The new manager-grant slice is not yet locally verified.
+- Remaining B2 backend implementation must add membership termination/leave and ownership-transfer commands/events. Membership termination must end any pending/active manager grant in the same shop event/projection transaction. Manager-grant and delegated join-request review are locally verified.
 - Projection updates for membership end, manager grant end and ownership transfer must be in the same database transaction as the audit sequence.
 - Notifications are emitted only after successful state transitions; delivery retries/outbox integration are a separate concern and must not be mixed into domain authorization.
 - Branch-assignment requests, assignment approval, discoverability, mobile coverage, and discovery composition remain later B2 work.
