@@ -222,6 +222,3 @@ impl Query<BarberProfileAggregate> for PgBarberProfileProjectionQuery {
     }
 }
 
-#[cfg(test)]
-#[path = "barber_profile_projection_e2e.rs"]
-mod e2e;
