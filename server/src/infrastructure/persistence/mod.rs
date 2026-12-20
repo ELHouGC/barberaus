@@ -29,4 +29,7 @@ pub mod pg_shop_projection;
 pub mod pg_shop_repository;
 
 #[cfg(test)]
+mod barber_profile_projection_e2e;
+
+#[cfg(test)]
 mod shop_projection_e2e;
