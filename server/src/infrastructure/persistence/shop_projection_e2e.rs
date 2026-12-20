@@ -282,7 +282,12 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     seed_barber(&pool, applicant_two, "Join Request Applicant Two").await;
     seed_barber(&pool, applicant_three, "Join Request Applicant Three").await;
     seed_barber(&pool, applicant_six, "Ownership Transfer Exit Applicant").await;
-    seed_barber(&pool, applicant_seven, "Ownership Transfer Termination Applicant").await;
+    seed_barber(
+        &pool,
+        applicant_seven,
+        "Ownership Transfer Termination Applicant",
+    )
+    .await;
     seed_owner(&pool, non_barber_user).await;
 
     let non_barber_request = shop_app.request_to_join(non_barber_user, shop_id).await;
@@ -760,21 +765,27 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .find(|member| member.user_id == applicant_two)
         .expect("roster includes active manager");
     assert!(roster_manager.is_manager);
-    assert_eq!(roster_manager.membership_id, accepted_invitation.membership_id);
+    assert_eq!(
+        roster_manager.membership_id,
+        accepted_invitation.membership_id
+    );
 
     let manager_roster = shop_app
         .list_active_members(applicant_two, shop_id)
         .await
         .expect("active manager can list the active shop roster");
     assert_eq!(manager_roster.len(), 4);
-    assert!(manager_roster.iter().any(|member| member.user_id == owner_id));
+    assert!(
+        manager_roster
+            .iter()
+            .any(|member| member.user_id == owner_id)
+    );
 
     let ordinary_member_roster = shop_app
         .list_active_members(applicant_one, shop_id)
         .await
         .expect("ordinary barber cannot read management roster");
     assert!(ordinary_member_roster.is_empty());
-
 
     let manager_cannot_appoint_another_manager = shop_app
         .invite_manager(applicant_two, shop_id, applicant_three_barber_id)
@@ -1037,11 +1048,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .expect("second manager can accept");
 
     let manager_cannot_terminate_another_manager = shop_app
-        .terminate_membership(
-            applicant_three,
-            shop_id,
-            accepted_invitation.membership_id,
-        )
+        .terminate_membership(applicant_three, shop_id, accepted_invitation.membership_id)
         .await;
     assert!(matches!(
         manager_cannot_terminate_another_manager,
@@ -1231,7 +1238,12 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("another barber can request to join");
     shop_app
-        .decide_join_request(owner_id, shop_id, termination_membership.membership_id, true)
+        .decide_join_request(
+            owner_id,
+            shop_id,
+            termination_membership.membership_id,
+            true,
+        )
         .await
         .expect("owner can approve the second additional barber");
     let cancelled_by_termination = shop_app
@@ -1278,17 +1290,24 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("owner can withdraw the fresh proposal");
 
-    let applicant_one_barber_id: Uuid = sqlx::query_scalar(
-        "SELECT barber_id FROM barber_profiles WHERE user_id=$1"
-    ).bind(applicant_one).fetch_one(&pool).await
-        .expect("resolve proposed owner's barber profile");
+    let applicant_one_barber_id: Uuid =
+        sqlx::query_scalar("SELECT barber_id FROM barber_profiles WHERE user_id=$1")
+            .bind(applicant_one)
+            .fetch_one(&pool)
+            .await
+            .expect("resolve proposed owner's barber profile");
     let pending_grant_for_promoted_owner = shop_app
         .invite_manager(owner_id, shop_id, applicant_one_barber_id)
         .await
         .expect("owner can invite the proposed owner to manager permission before transfer");
 
     let withdrawn_transfer = shop_app
-        .propose_ownership_transfer(owner_id, shop_id, approved_request.membership_id, FormerOwnerRole::Barber)
+        .propose_ownership_transfer(
+            owner_id,
+            shop_id,
+            approved_request.membership_id,
+            FormerOwnerRole::Barber,
+        )
         .await
         .expect("owner can propose an ownership transfer");
     shop_app
@@ -1296,13 +1315,22 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("current owner can withdraw a pending transfer");
     let withdrawn_status: String = sqlx::query_scalar(
-        "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2"
-    ).bind(shop_id).bind(withdrawn_transfer).fetch_one(&pool).await
-        .expect("read withdrawn ownership transfer");
+        "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2",
+    )
+    .bind(shop_id)
+    .bind(withdrawn_transfer)
+    .fetch_one(&pool)
+    .await
+    .expect("read withdrawn ownership transfer");
     assert_eq!(withdrawn_status, "withdrawn");
 
     let first_transfer = shop_app
-        .propose_ownership_transfer(owner_id, shop_id, approved_request.membership_id, FormerOwnerRole::Barber)
+        .propose_ownership_transfer(
+            owner_id,
+            shop_id,
+            approved_request.membership_id,
+            FormerOwnerRole::Barber,
+        )
         .await
         .expect("owner can propose transfer to an active barber member");
     let transfer_inbox = shop_app
@@ -1316,13 +1344,22 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("proposed owner can reject transfer");
     let rejected_transfer_status: String = sqlx::query_scalar(
-        "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2"
-    ).bind(shop_id).bind(first_transfer).fetch_one(&pool).await
-        .expect("read rejected ownership transfer");
+        "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2",
+    )
+    .bind(shop_id)
+    .bind(first_transfer)
+    .fetch_one(&pool)
+    .await
+    .expect("read rejected ownership transfer");
     assert_eq!(rejected_transfer_status, "rejected");
 
     let accepted_transfer = shop_app
-        .propose_ownership_transfer(owner_id, shop_id, approved_request.membership_id, FormerOwnerRole::Manager)
+        .propose_ownership_transfer(
+            owner_id,
+            shop_id,
+            approved_request.membership_id,
+            FormerOwnerRole::Manager,
+        )
         .await
         .expect("owner can create a fresh transfer after rejection");
     shop_app
@@ -1337,21 +1374,33 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
            WHERE shop.shop_id=$1"#
     ).bind(shop_id).bind(owner_id).bind(accepted_transfer).fetch_one(&pool).await
         .expect("read accepted ownership transfer projection");
-    assert_eq!(owner_projection, (applicant_one, "barber".to_string(), "accepted".to_string()));
+    assert_eq!(
+        owner_projection,
+        (applicant_one, "barber".to_string(), "accepted".to_string())
+    );
     let promoted_owner_pending_grant: String = sqlx::query_scalar(
-        "SELECT grant_status FROM shop_manager_grants WHERE shop_id=$1 AND manager_grant_id=$2"
-    ).bind(shop_id).bind(pending_grant_for_promoted_owner.manager_grant_id).fetch_one(&pool).await
-        .expect("read manager invitation cancelled by ownership transfer");
+        "SELECT grant_status FROM shop_manager_grants WHERE shop_id=$1 AND manager_grant_id=$2",
+    )
+    .bind(shop_id)
+    .bind(pending_grant_for_promoted_owner.manager_grant_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read manager invitation cancelled by ownership transfer");
     assert_eq!(promoted_owner_pending_grant, "cancelled");
     let former_owner_manager: String = sqlx::query_scalar(
         "SELECT grant_status FROM shop_manager_grants WHERE shop_id=$1 AND membership_id=(SELECT membership_id FROM shop_memberships WHERE shop_id=$1 AND user_id=$2)"
     ).bind(shop_id).bind(owner_id).fetch_one(&pool).await
         .expect("former owner receives selected manager grant");
     assert_eq!(former_owner_manager, "active");
-    let new_owner_roster = shop_app.list_active_members(applicant_one, shop_id).await
+    let new_owner_roster = shop_app
+        .list_active_members(applicant_one, shop_id)
+        .await
         .expect("new owner can manage member roster");
-    assert!(new_owner_roster.iter().any(|member| member.user_id == owner_id && member.is_manager));
-
+    assert!(
+        new_owner_roster
+            .iter()
+            .any(|member| member.user_id == owner_id && member.is_manager)
+    );
 
     let termination_audit: Vec<serde_json::Value> = sqlx::query_scalar(
         r#"
@@ -1382,7 +1431,6 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         termination_audit[5]["cancelled_ownership_transfer_ids"][0],
         serde_json::json!(cancelled_by_termination)
     );
-
 
     // Force the last step of ShopCreated projection to fail. The location,
     // shop, membership and branch inserts must all roll back together.

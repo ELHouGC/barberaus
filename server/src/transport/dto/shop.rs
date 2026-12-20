@@ -6,8 +6,8 @@ use crate::{
         error::{AppError, Violation},
         ports::shop_repository::{
             PendingShopInvitationRecord, PendingShopJoinRequestRecord,
-            PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord, ShopManagerGrantRecord, ShopMemberRecord,
-            ShopSummaryRecord,
+            PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
+            ShopManagerGrantRecord, ShopMemberRecord, ShopSummaryRecord,
         },
         shop_app::{
             CreatedBranchRecord, CreatedShopRecord, ManagerInvitationRecord,
@@ -333,9 +333,14 @@ pub struct PendingShopOwnershipTransferResponse {
 }
 impl From<PendingShopOwnershipTransferRecord> for PendingShopOwnershipTransferResponse {
     fn from(t: PendingShopOwnershipTransferRecord) -> Self {
-        Self { shop_id:t.shop_id, shop_name:t.shop_name, transfer_id:t.transfer_id,
-            previous_owner_user_id:t.previous_owner_user_id, previous_owner_role:t.previous_owner_role,
-            proposed_at:t.proposed_at }
+        Self {
+            shop_id: t.shop_id,
+            shop_name: t.shop_name,
+            transfer_id: t.transfer_id,
+            previous_owner_user_id: t.previous_owner_user_id,
+            previous_owner_role: t.previous_owner_role,
+            proposed_at: t.proposed_at,
+        }
     }
 }
 

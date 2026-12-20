@@ -8,8 +8,8 @@ use crate::{
             barber_profile_repository::BarberProfileRepository,
             shop_repository::{
                 PendingShopInvitationRecord, PendingShopJoinRequestRecord,
-                PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord, ShopManagerGrantRecord, ShopMemberRecord,
-                ShopRepository, ShopSummaryRecord,
+                PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
+                ShopManagerGrantRecord, ShopMemberRecord, ShopRepository, ShopSummaryRecord,
             },
         },
     },
@@ -574,9 +574,13 @@ impl ShopApp {
     }
 
     pub async fn list_pending_ownership_transfers(
-        &self, user_id: Uuid,
+        &self,
+        user_id: Uuid,
     ) -> Result<Vec<PendingShopOwnershipTransferRecord>, AppError> {
-        self.repository.list_pending_ownership_transfers_for_user(user_id).await.map_err(Into::into)
+        self.repository
+            .list_pending_ownership_transfers_for_user(user_id)
+            .await
+            .map_err(Into::into)
     }
 
     pub async fn list_manager_grants(
@@ -627,46 +631,74 @@ impl ShopApp {
     }
 
     pub async fn propose_ownership_transfer(
-        &self, owner_user_id: Uuid, shop_id: Uuid, proposed_owner_membership_id: Uuid,
+        &self,
+        owner_user_id: Uuid,
+        shop_id: Uuid,
+        proposed_owner_membership_id: Uuid,
         previous_owner_role: FormerOwnerRole,
     ) -> Result<Uuid, AppError> {
         self.ensure_projection_current(shop_id).await?;
         let transfer_id = Uuid::new_v4();
-        self.cqrs.execute(&shop_id.to_string(), ShopCommand::ProposeOwnershipTransfer {
-            actor_user_id: owner_user_id, transfer_id, proposed_owner_membership_id, previous_owner_role,
-        }).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::ProposeOwnershipTransfer {
+                    actor_user_id: owner_user_id,
+                    transfer_id,
+                    proposed_owner_membership_id,
+                    previous_owner_role,
+                },
+            )
+            .await?;
         self.ensure_projection_current(shop_id).await?;
         Ok(transfer_id)
     }
 
     pub async fn decide_ownership_transfer(
-        &self, actor_user_id: Uuid, shop_id: Uuid, transfer_id: Uuid, accepted: bool,
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        transfer_id: Uuid,
+        accepted: bool,
     ) -> Result<(), AppError> {
         self.ensure_projection_current(shop_id).await?;
-        self.cqrs.execute(&shop_id.to_string(), ShopCommand::DecideOwnershipTransfer {
-            actor_user_id, transfer_id, accepted, previous_owner_manager_grant_id: Uuid::new_v4(),
-        }).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideOwnershipTransfer {
+                    actor_user_id,
+                    transfer_id,
+                    accepted,
+                    previous_owner_manager_grant_id: Uuid::new_v4(),
+                },
+            )
+            .await?;
         self.ensure_projection_current(shop_id).await?;
         Ok(())
     }
 
     pub async fn withdraw_ownership_transfer(
-        &self, owner_user_id: Uuid, shop_id: Uuid, transfer_id: Uuid,
+        &self,
+        owner_user_id: Uuid,
+        shop_id: Uuid,
+        transfer_id: Uuid,
     ) -> Result<(), AppError> {
         self.ensure_projection_current(shop_id).await?;
-        self.cqrs.execute(&shop_id.to_string(), ShopCommand::WithdrawOwnershipTransfer {
-            actor_user_id: owner_user_id, transfer_id,
-        }).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::WithdrawOwnershipTransfer {
+                    actor_user_id: owner_user_id,
+                    transfer_id,
+                },
+            )
+            .await?;
         self.ensure_projection_current(shop_id).await?;
         Ok(())
     }
 
     /// An active barber member may leave. Shop owners must transfer ownership first.
-    pub async fn leave_shop(
-        &self,
-        member_user_id: Uuid,
-        shop_id: Uuid,
-    ) -> Result<(), AppError> {
+    pub async fn leave_shop(&self, member_user_id: Uuid, shop_id: Uuid) -> Result<(), AppError> {
         self.ensure_projection_current(shop_id).await?;
         self.cqrs
             .execute(
