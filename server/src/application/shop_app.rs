@@ -11,8 +11,8 @@ use crate::{
                 ShopManagerGrantRecord, ShopMemberRecord, ShopRepository, ShopSummaryRecord,
             },
         },
+        barber_profile_app::BarberProfileApp,
     },
-    barber_profile_app::BarberProfileApp,
     cqrs::{ShopCqrs, ShopProjectionRecoveryError},
     domain::{
         errors::UserDomainError,
