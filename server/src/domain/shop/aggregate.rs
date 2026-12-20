@@ -1136,8 +1136,12 @@ impl Aggregate for ShopAggregate {
             ShopEvent::ShopOwnershipTransferAccepted { transfer_id, from_membership_id, proposed_owner_membership_id, previous_owner_user_id, proposed_owner_user_id, previous_owner_role, previous_owner_manager_grant_id, .. } => {
                 if let Some(previous) = self.memberships.iter_mut().find(|m| m.membership_id == from_membership_id) { previous.role = ShopMembershipRole::Barber; }
                 if let Some(next) = self.memberships.iter_mut().find(|m| m.membership_id == proposed_owner_membership_id) { next.role = ShopMembershipRole::Owner; }
-                for grant in self.manager_grants.iter_mut().filter(|g| g.membership_id == proposed_owner_membership_id && g.status == ShopManagerGrantStatus::Active) {
-                    grant.status = ShopManagerGrantStatus::Revoked;
+                for grant in self.manager_grants.iter_mut().filter(|g| g.membership_id == proposed_owner_membership_id) {
+                    match grant.status {
+                        ShopManagerGrantStatus::PendingAcceptance => grant.status = ShopManagerGrantStatus::Cancelled,
+                        ShopManagerGrantStatus::Active => grant.status = ShopManagerGrantStatus::Revoked,
+                        _ => {}
+                    }
                 }
                 self.owner_user_id = Some(proposed_owner_user_id);
                 if let Some(grant_id) = previous_owner_manager_grant_id {
