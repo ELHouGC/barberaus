@@ -744,8 +744,14 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         ))
     ));
 
+    let applicant_four_barber_id: Uuid =
+        sqlx::query_scalar("SELECT barber_id FROM barber_profiles WHERE user_id = $1")
+            .bind(applicant_four)
+            .fetch_one(&pool)
+            .await
+            .expect("resolve manager-review applicant barber ID");
     let manager_cannot_issue_barber_invitation = shop_app
-        .invite_barber(applicant_two, shop_id, applicant_four_barber_id(&pool, applicant_four).await)
+        .invite_barber(applicant_two, shop_id, applicant_four_barber_id)
         .await;
     assert!(matches!(
         manager_cannot_issue_barber_invitation,
