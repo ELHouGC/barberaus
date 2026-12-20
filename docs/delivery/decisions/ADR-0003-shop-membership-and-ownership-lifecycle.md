@@ -75,32 +75,43 @@ Migration: `server/migrations/20261219100000_b2_membership_lifecycle.sql`.
 
 The schema provides foreign keys, state/timestamp checks and unique pending/current indexes. Domain commands and transactional projections remain responsible for checking membership status/role, current ownership, inviter authority and atomic multi-row updates. A persisted manager grant alone must never authorize a user whose membership is no longer active.
 
-## Implementation status (2026-12-19)
+## Implementation status (2026-12-20)
 
-The schema migration `server/migrations/20261219100000_b2_membership_lifecycle.sql` and the first membership workflow are implemented and locally verified on branch HEAD `24ed7cd357d4b0e4f50010176ce145d9775e75ac`.
+The schema migration `server/migrations/20261219100000_b2_membership_lifecycle.sql` and first barber-request workflow are implemented and locally verified at code HEAD `24ed7cd357d4b0e4f50010176ce145d9775e75ac`.
 
-Implemented workflow:
-- The applicant must own a barber profile before submitting a request.
-- A barber request creates a retained `shop_memberships` row in `pending_approval`.
-- The shop owner can approve or reject the request. Approval activates the membership; rejection retains a terminal `rejected` record.
-- The applicant can withdraw their own pending request; the terminal `withdrawn` record is retained.
-- The owner can list pending requests; the query filters by the current owner identity.
-- Domain events and transactional projections update `shop_memberships` and `shop_audit_events`.
-- Duplicate pending/active requests are rejected, and a later rejoin uses a new membership ID.
+### Barber-request workflow — locally verified
 
-Authenticated routes implemented:
-- `POST /api/v1/shops/{shop_id}/join-requests`
-- `GET /api/v1/me/shops/{shop_id}/join-requests`
-- `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/approve`
-- `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/reject`
-- `POST /api/v1/shops/{shop_id}/join-requests/{membership_id}/withdraw`
+- Applicant must own a barber profile before submitting a request.
+- Request creates a retained `shop_memberships` row in `pending_approval`.
+- Owner approval activates membership; owner rejection records terminal `rejected`; applicant withdrawal records terminal `withdrawn`.
+- Pending request listing is owner-filtered. Aggregate events and transactional projections update `shop_memberships` and `shop_audit_events`.
+- Duplicate active/pending requests are rejected; rejoining uses a new membership ID.
+- Routes:
+  - `POST /api/v1/shops/{shop_id}/join-requests`
+  - `GET /api/v1/me/shops/{shop_id}/join-requests`
+  - `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/approve`
+  - `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/reject`
+  - `POST /api/v1/shops/{shop_id}/join-requests/{membership_id}/withdraw`
 
-**Local verification at the stated branch HEAD (2026-12-19):**
-- `cargo test`: **111 passed, 0 failed, 1 ignored**.
-- Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**. The E2E applied the complete migration sequence and checked the join-request lifecycle and owner visibility.
-- The test build emitted non-failing dead-code warnings for currently unused `AppError::BarberProfile`, `AccessError::{TenantContextRequired, MembershipNotFound}` and `Resource::BarberProfile`.
+Local evidence at that code head: `cargo test` **111 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**.
 
-Review authorization is deliberately owner-only until manager-grant lifecycle and persisted manager authorization are implemented. Shop invitations/acceptance, manager invitation/acceptance/revocation, membership termination/voluntary leave and ownership transfer remain unimplemented. The product owner has paused further implementation; no next slice is authorized until explicitly resumed.
+### Shop invitation workflow — implemented, local verification pending
+
+Implemented on feature branch HEAD `eee311ccb45f353057289ad06a1b6277992bc47d`:
+- Owner-only invitation creation for an existing account-owned barber profile, addressed by public `barber_id`. The server resolves the account from the canonical profile and does not trust a client-supplied user ID.
+- The invitation creates a retained `shop_invitation` membership in `pending_acceptance`, recording the owner in `created_by_user_id`.
+- Only the invited account may accept or decline. Acceptance transitions the membership to `active`; decline is retained as `rejected` with decision/end timestamps.
+- Re-invitation after decline creates a new membership ID; existing membership history remains.
+- Pending and active uniqueness checks are shared with the existing request path, preventing simultaneous requests and invitations or duplicate active membership.
+- Added `ShopBarberInvited`, `ShopInvitationAccepted` and `ShopInvitationDeclined` domain events with transactional `shop_memberships` and `shop_audit_events` projection updates.
+- Added authenticated routes:
+  - `POST /api/v1/me/shops/{shop_id}/invitations` — body `{ "barber_id": "..." }`.
+  - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/accept`.
+  - `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/decline`.
+- Added aggregate tests and PostgreSQL/PostGIS E2E coverage for owner-only invitation, invitee-only response, profile resolution, acceptance, decline, repeated-response rejection, cross-path uniqueness, re-invitation, timestamps and audit events.
+- These new tests have **not yet been run locally**. Do not infer verification from the tests being present.
+
+Manager-issued membership invitations are not enabled in this slice. Manager invitation/acceptance/revocation and persisted manager authorization remain a separate future workflow. Membership termination/voluntary leave and ownership transfer also remain unimplemented.
 
 ## Alternatives considered
 
