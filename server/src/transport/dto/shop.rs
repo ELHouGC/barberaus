@@ -14,8 +14,20 @@ use crate::{
             MembershipInvitationRecord, MembershipRequestRecord,
         },
     },
-    domain::shop::aggregate::NewShopBranch,
+    domain::shop::{aggregate::NewShopBranch, events::FormerOwnerRole},
 };
+
+#[derive(Debug, Deserialize)]
+pub struct ProposeOwnershipTransferRequest {
+    pub proposed_owner_membership_id: Uuid,
+    pub previous_owner_role: FormerOwnerRole,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OwnershipTransferResponse {
+    pub transfer_id: Uuid,
+    pub status: &'static str,
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CreateShopBranchRequest {
