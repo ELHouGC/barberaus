@@ -26,7 +26,7 @@ use crate::{
         shop_app::ShopApp,
     },
     config::{AppEnvironment, Config},
-    cqrs::{create_cqrs_framework, create_shop_cqrs},
+    cqrs::{create_barber_profile_cqrs, create_cqrs_framework, create_shop_cqrs},
     infrastructure::{
         argon2_password_hasher::Argon2PasswordHasher,
         email_sender::{ConsoleEmailSender, ResendEmailSender},
@@ -137,9 +137,11 @@ impl AppState {
 
         let barber_profile_repository: Arc<dyn BarberProfileRepository> =
             Arc::new(PgBarberProfileRepository::new(db_pool.clone()));
-        let barber_profile_app = Arc::new(BarberProfileApp::new(Arc::clone(
-            &barber_profile_repository,
-        )));
+        let barber_profile_cqrs = create_barber_profile_cqrs(db_pool.clone());
+        let barber_profile_app = Arc::new(BarberProfileApp::new(
+            barber_profile_cqrs,
+            Arc::clone(&barber_profile_repository),
+        ));
 
         let shop_repository: Arc<dyn ShopRepository> =
             Arc::new(PgShopRepository::new(db_pool.clone()));
