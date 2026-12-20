@@ -127,7 +127,7 @@ impl Aggregate for BarberProfileAggregate {
 
 #[cfg(test)]
 mod tests {
-    use cqrs_es::{Aggregate, CqrsFramework, EventStore, mem_store::MemStore};
+    use cqrs_es::{CqrsFramework, EventStore, mem_store::MemStore};
     use uuid::Uuid;
 
     use super::{BarberProfileAggregate, BarberProfileCommand, barber_profile_id_for_user};
