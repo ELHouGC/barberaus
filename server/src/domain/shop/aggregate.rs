@@ -1146,7 +1146,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn branch_deactivation_is_reversible_and_preserves_the_branch() {    #[tokio::test]
     async fn branch_deactivation_is_reversible_and_preserves_the_branch() {
         let shop_id = Uuid::new_v4();
         let owner_id = Uuid::new_v4();
