@@ -6,8 +6,9 @@
 **B2 review PR:** [#25 — Shop and first-branch foundation](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
+**Latest implementation HEAD:** `eee311ccb45f353057289ad06a1b6277992bc47d`  
 **Latest user-verified B2 code HEAD:** `24ed7cd357d4b0e4f50010176ce145d9775e75ac`  
-**Membership request workflow:** locally verified on 2026-12-19
+**Current slice:** shop invitations and barber acceptance/decline — implementation added; local verification pending
 
 ## Current state
 
@@ -58,26 +59,39 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-**Not implemented yet:** shop invitations/acceptance, manager invitation/acceptance/revocation and manager-authorized approval, membership termination/voluntary leave, ownership transfer, notifications/outbox boundaries and their integration tests.
+**Not implemented yet:** manager invitation/acceptance/revocation and persisted manager authorization, membership termination/voluntary leave, ownership transfer, notifications/outbox boundaries and their integration tests.
 
 ## Execution status
 
-**Paused at product-owner direction (2026-12-19).** Do not start another B2 slice until the product owner explicitly says “continue.”
+**Current slice: B2.2 shop invitations and barber acceptance/decline.** Implementation is committed on `feat/b2-shop-domain-foundation` at `eee311ccb45f353057289ad06a1b6277992bc47d`; local verification is pending.
 
-### Latest local verification
+### Implemented in this slice
 
-Tested branch head: `24ed7cd357d4b0e4f50010176ce145d9775e75ac`.
+- Shop owner can invite an existing account-owned barber profile by its public `barber_id`. The server resolves the profile to its account and does not accept a client-supplied `user_id`.
+- Invitation creates a retained `shop_invitation` membership row in `pending_acceptance`, with the owner recorded as `created_by_user_id`.
+- Only the invited account can accept or decline. Acceptance changes the membership to `active`; decline is retained as `rejected` with terminal timestamps.
+- A declined invitation can be reissued with a new membership ID; prior membership history remains.
+- Join requests and shop invitations share the active/pending membership uniqueness constraints.
+- Aggregate commands/events, transactional PostgreSQL/audit projections, HTTP DTOs/handlers/routes and error mappings are added.
+- Invitation creation is owner-only in this slice. Manager-issued membership invitations are not enabled because manager-grant lifecycle and persisted manager authorization are a separate later slice.
 
-- `cargo test`: **111 passed, 0 failed, 1 ignored**.
-- Dedicated PostgreSQL/PostGIS E2E (`shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`): **1 passed, 0 failed**.
-- The E2E applied the complete migration sequence, including B2.2, and exercised join-request submission, owner approval/rejection, applicant withdrawal, owner-only pending-list visibility, duplicate pending-request protection and non-barber rejection.
-- The build emitted dead-code warnings for currently unused `AppError::BarberProfile`, `AccessError::{TenantContextRequired, MembershipNotFound}` and `Resource::BarberProfile`; there were no test failures.
+### API added
 
-### Planned when work resumes
+- `POST /api/v1/me/shops/{shop_id}/invitations` — JSON body: `{ "barber_id": "..." }`.
+- `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/accept`.
+- `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/decline`.
 
-The next planned B2.2 slice is shop invitations and barber acceptance/decline. This is recorded for handoff only; it is **not authorized to begin**. Manager invitation/acceptance/revocation and persisted manager authorization, membership termination/leave, and ownership transfer remain later B2.2 slices.
+### Tests added; local verification pending
 
-Do not start branch assignment, mobile-coverage, discovery or map implementation as part of this paused work. Do not start B3 services, B4 schedules or B5 booking.
+- Domain tests cover pending → active acceptance, owner-only invitation, invitee-only response, decline retention, repeated-response rejection, re-invitation with a new ID, duplicate active/pending prevention and cross-path uniqueness with barber join requests.
+- The dedicated PostgreSQL/PostGIS E2E now covers profile resolution, unknown barber IDs, authorization, invitation persistence, acceptance, decline, re-invitation, lifecycle timestamps and audit projection events.
+- These new checks have not yet been run locally. Do not treat source/test additions as passing verification.
+
+### Verification required
+
+After syncing the branch, run from `server/`: `cargo fmt`, `cargo test`, and `cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture` against the dedicated PostgreSQL/PostGIS test database.
+
+Once these results are reviewed, stop. Do not begin manager-grant lifecycle, membership termination/leave, ownership transfer, branch assignments, mobile coverage, discovery or map work without a separate explicit authorization. B3 services, B4 schedules and B5 booking remain out of scope.
 
 ## Source and architecture facts
 
