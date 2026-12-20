@@ -63,6 +63,19 @@ impl BarberProfileRepository for PgBarberProfileRepository {
         Ok(row.map(Into::into))
     }
 
+    async fn get_owner_user_id_for_barber(
+        &self,
+        barber_id: Uuid,
+    ) -> Result<Option<Uuid>, RepoError> {
+        sqlx::query_scalar::<_, Uuid>(
+            "SELECT user_id FROM barber_profiles WHERE barber_id = $1 AND user_id IS NOT NULL",
+        )
+        .bind(barber_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_err("barber_profile.get_owner_user_id"))
+    }
+
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
     async fn create_owned_profile(
         &self,
