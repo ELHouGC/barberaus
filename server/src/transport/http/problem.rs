@@ -258,6 +258,41 @@ fn shop(e: &ShopDomainError) -> Spec {
             "MEMBERSHIP_INVITATION_NOT_PENDING",
             "Membership invitation is no longer pending",
         ),
+        ManagerMembershipNotEligible => spec(
+            S::CONFLICT,
+            "MANAGER_MEMBERSHIP_NOT_ELIGIBLE",
+            "Manager permission requires an active barber membership",
+        ),
+        ManagerGrantAlreadyCurrent => spec(
+            S::CONFLICT,
+            "MANAGER_GRANT_ALREADY_CURRENT",
+            "The member already has pending or active manager permission",
+        ),
+        ManagerGrantAlreadyExists => spec(
+            S::CONFLICT,
+            "MANAGER_GRANT_ALREADY_EXISTS",
+            "Manager grant ID already exists",
+        ),
+        ManagerInvitationNotFound => spec(
+            S::NOT_FOUND,
+            "MANAGER_INVITATION_NOT_FOUND",
+            "Manager invitation not found",
+        ),
+        ManagerInvitationNotPending => spec(
+            S::CONFLICT,
+            "MANAGER_INVITATION_NOT_PENDING",
+            "Manager invitation is no longer pending",
+        ),
+        ManagerGrantNotFound => spec(
+            S::NOT_FOUND,
+            "MANAGER_GRANT_NOT_FOUND",
+            "Manager grant not found",
+        ),
+        ManagerGrantNotActive => spec(
+            S::CONFLICT,
+            "MANAGER_GRANT_NOT_ACTIVE",
+            "Manager grant is not active",
+        ),
     }
 }
 
