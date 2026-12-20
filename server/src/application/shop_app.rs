@@ -585,6 +585,19 @@ impl ShopApp {
             .map_err(Into::into)
     }
 
+    /// Lists active shop members for the owner or a currently active manager.
+    pub async fn list_active_members(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<Vec<ShopMemberRecord>, AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.repository
+            .list_active_members_for_manager(shop_id, actor_user_id)
+            .await
+            .map_err(Into::into)
+    }
+
     /// The owner or an active manager may terminate an ordinary barber membership.
     /// The membership and any current manager grants are ended by one shop event.
     pub async fn terminate_membership(
