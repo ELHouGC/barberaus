@@ -642,6 +642,296 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         ]
     );
 
+    // Exercise the manager permission lifecycle and current-state authorization.
+    let applicant_four = Uuid::new_v4();
+    let applicant_five = Uuid::new_v4();
+    seed_barber(&pool, applicant_four, "Manager Review Applicant").await;
+    seed_barber(&pool, applicant_five, "Post Revocation Applicant").await;
+
+    let manager_invitation = shop_app
+        .invite_manager(owner_id, shop_id, accepted_invitation.membership_id)
+        .await
+        .expect("owner can invite an existing active barber member as manager");
+    assert_eq!(manager_invitation.status, "pending_acceptance");
+
+    let manager_inbox = shop_app
+        .list_pending_manager_invitations(applicant_two)
+        .await
+        .expect("manager invitee can list their pending manager invitations");
+    assert_eq!(manager_inbox.len(), 1);
+    assert_eq!(manager_inbox[0].shop_id, shop_id);
+    assert_eq!(manager_inbox[0].manager_grant_id, manager_invitation.manager_grant_id);
+
+    assert!(
+        shop_app
+            .list_pending_manager_invitations(applicant_three)
+            .await
+            .expect("manager inbox is account-scoped")
+            .is_empty()
+    );
+
+    let wrong_manager_acceptance = shop_app
+        .decide_manager_invitation(
+            applicant_three,
+            shop_id,
+            manager_invitation.manager_grant_id,
+            true,
+        )
+        .await;
+    assert!(matches!(
+        wrong_manager_acceptance,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::Forbidden
+        ))
+    ));
+
+    shop_app
+        .decide_manager_invitation(
+            applicant_two,
+            shop_id,
+            manager_invitation.manager_grant_id,
+            true,
+        )
+        .await
+        .expect("the invited active member can accept manager permission");
+
+    assert!(
+        shop_app
+            .list_pending_manager_invitations(applicant_two)
+            .await
+            .expect("accepted manager invitation leaves the pending inbox")
+            .is_empty()
+    );
+
+    let owner_manager_list = shop_app
+        .list_manager_grants(owner_id, shop_id)
+        .await
+        .expect("owner can list current manager grants");
+    assert_eq!(owner_manager_list.len(), 1);
+    assert_eq!(
+        owner_manager_list[0].manager_grant_id,
+        manager_invitation.manager_grant_id
+    );
+    assert_eq!(owner_manager_list[0].user_id, applicant_two);
+    assert_eq!(owner_manager_list[0].status, "active");
+
+    assert!(
+        shop_app
+            .list_manager_grants(applicant_two, shop_id)
+            .await
+            .expect("manager-grant administration list is owner-scoped")
+            .is_empty()
+    );
+
+    let member_summary = shop_app
+        .list_for_user(applicant_two)
+        .await
+        .expect("manager remains an ordinary barber member");
+    assert_eq!(member_summary.len(), 1);
+    assert_eq!(member_summary[0].membership_role, "barber");
+
+    let manager_cannot_appoint_another_manager = shop_app
+        .invite_manager(
+            applicant_two,
+            shop_id,
+            reinvitation.membership_id,
+        )
+        .await;
+    assert!(matches!(
+        manager_cannot_appoint_another_manager,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::Forbidden
+        ))
+    ));
+
+    let manager_cannot_issue_barber_invitation = shop_app
+        .invite_barber(applicant_two, shop_id, applicant_four_barber_id(&pool, applicant_four).await)
+        .await;
+    assert!(matches!(
+        manager_cannot_issue_barber_invitation,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::Forbidden
+        ))
+    ));
+
+    let manager_review_request = shop_app
+        .request_to_join(applicant_four, shop_id)
+        .await
+        .expect("another barber can submit a request while a manager grant is active");
+    let manager_pending_requests = shop_app
+        .list_pending_join_requests(applicant_two, shop_id)
+        .await
+        .expect("active manager can see pending join requests");
+    assert_eq!(manager_pending_requests.len(), 1);
+    assert_eq!(
+        manager_pending_requests[0].membership_id,
+        manager_review_request.membership_id
+    );
+    shop_app
+        .decide_join_request(
+            applicant_two,
+            shop_id,
+            manager_review_request.membership_id,
+            true,
+        )
+        .await
+        .expect("active manager can approve a pending barber request");
+
+    let revoked_manager_action = shop_app
+        .decide_join_request(
+            applicant_two,
+            shop_id,
+            manager_review_request.membership_id,
+            false,
+        )
+        .await;
+    assert!(matches!(
+        revoked_manager_action,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::MembershipRequestNotPending
+        ))
+    ));
+
+    shop_app
+        .revoke_manager_grant(owner_id, shop_id, manager_invitation.manager_grant_id)
+        .await
+        .expect("owner can revoke an accepted manager grant");
+
+    let revoked_manager_action_after_revoke = shop_app
+        .request_to_join(applicant_five, shop_id)
+        .await
+        .expect("a new barber can submit a request after manager revocation");
+    let manager_cannot_list_after_revoke = shop_app
+        .list_pending_join_requests(applicant_two, shop_id)
+        .await
+        .expect("revoked manager no longer sees pending requests");
+    assert!(manager_cannot_list_after_revoke.is_empty());
+
+    let manager_cannot_approve_after_revoke = shop_app
+        .decide_join_request(
+            applicant_two,
+            shop_id,
+            revoked_manager_action_after_revoke.membership_id,
+            true,
+        )
+        .await;
+    assert!(matches!(
+        manager_cannot_approve_after_revoke,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::Forbidden
+        ))
+    ));
+
+    let member_after_revoke = sqlx::query_as::<_, (String, String)>(
+        r#"
+        SELECT membership.membership_status, grant_row.grant_status
+        FROM shop_memberships AS membership
+        INNER JOIN shop_manager_grants AS grant_row
+            ON grant_row.shop_id = membership.shop_id
+           AND grant_row.membership_id = membership.membership_id
+        WHERE membership.shop_id = $1
+          AND grant_row.manager_grant_id = $2
+        "#,
+    )
+    .bind(shop_id)
+    .bind(manager_invitation.manager_grant_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read membership and revoked manager grant");
+    assert_eq!(member_after_revoke, ("active".to_string(), "revoked".to_string()));
+
+    let declined_manager_invitation = shop_app
+        .invite_manager(owner_id, shop_id, reinvitation.membership_id)
+        .await
+        .expect("owner can invite a different active member as manager");
+    shop_app
+        .decide_manager_invitation(
+            applicant_three,
+            shop_id,
+            declined_manager_invitation.manager_grant_id,
+            false,
+        )
+        .await
+        .expect("invited member can decline manager permission");
+
+    let cancelled_manager_invitation = shop_app
+        .invite_manager(owner_id, shop_id, reinvitation.membership_id)
+        .await
+        .expect("owner can re-invite after a declined manager invitation");
+    shop_app
+        .cancel_manager_invitation(
+            owner_id,
+            shop_id,
+            cancelled_manager_invitation.manager_grant_id,
+        )
+        .await
+        .expect("owner can cancel a pending manager invitation");
+
+    let manager_grant_rows: Vec<(Uuid, String, bool, bool)> = sqlx::query_as(
+        r#"
+        SELECT
+            manager_grant_id,
+            grant_status,
+            decided_at IS NOT NULL,
+            ended_at IS NOT NULL
+        FROM shop_manager_grants
+        WHERE shop_id = $1
+          AND manager_grant_id = ANY($2)
+        ORDER BY manager_grant_id
+        "#,
+    )
+    .bind(shop_id)
+    .bind(vec![
+        manager_invitation.manager_grant_id,
+        declined_manager_invitation.manager_grant_id,
+        cancelled_manager_invitation.manager_grant_id,
+    ])
+    .fetch_all(&pool)
+    .await
+    .expect("read retained manager grant lifecycle rows");
+    let grants_by_id = manager_grant_rows
+        .into_iter()
+        .map(|row| (row.0, (row.1, row.2, row.3)))
+        .collect::<std::collections::HashMap<_, _>>();
+    assert_eq!(
+        grants_by_id.get(&manager_invitation.manager_grant_id),
+        Some(&("revoked".to_string(), true, true))
+    );
+    assert_eq!(
+        grants_by_id.get(&declined_manager_invitation.manager_grant_id),
+        Some(&("declined".to_string(), true, true))
+    );
+    assert_eq!(
+        grants_by_id.get(&cancelled_manager_invitation.manager_grant_id),
+        Some(&("cancelled".to_string(), true, true))
+    );
+
+    let manager_audit_events: Vec<String> = sqlx::query_scalar(
+        r#"
+        SELECT event_type
+        FROM shop_audit_events
+        WHERE shop_id = $1
+          AND event_type LIKE 'ShopManager%'
+        ORDER BY event_sequence
+        "#,
+    )
+    .bind(shop_id)
+    .fetch_all(&pool)
+    .await
+    .expect("read manager lifecycle audit events");
+    assert_eq!(
+        manager_audit_events,
+        vec![
+            "ShopManagerInvited",
+            "ShopManagerInvitationAccepted",
+            "ShopManagerGrantRevoked",
+            "ShopManagerInvited",
+            "ShopManagerInvitationDeclined",
+            "ShopManagerInvited",
+            "ShopManagerInvitationCancelled",
+        ]
+    );
+
     // Force the last step of ShopCreated projection to fail. The location,
     // shop, membership and branch inserts must all roll back together.
     sqlx::query("DROP TRIGGER IF EXISTS test_shop_projection_failure ON shop_audit_events")
