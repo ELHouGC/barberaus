@@ -148,7 +148,7 @@ impl AppState {
         let shop_app = Arc::new(ShopApp::new(
             create_shop_cqrs(db_pool.clone()),
             shop_repository,
-            barber_profile_repository,
+            Arc::clone(&barber_profile_app),
         ));
 
         let client_profile_app = Arc::new(ClientProfileApp::new(
