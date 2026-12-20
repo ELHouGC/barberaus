@@ -1,0 +1,148 @@
+use std::sync::Arc;
+
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use uuid::Uuid;
+
+use crate::{
+    application::{
+        barber_profile_app::BarberProfileApp,
+        ports::barber_profile_repository::BarberProfileRepository,
+    },
+    cqrs::create_barber_profile_cqrs,
+    domain::{
+        errors::UserDomainError,
+        barber_profile::aggregate::barber_profile_id_for_user,
+    },
+    infrastructure::persistence::pg_barber_profile_repository::PgBarberProfileRepository,
+};
+
+#[tokio::test]
+#[ignore = "requires a dedicated PostgreSQL database in TEST_DATABASE_URL"]
+async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history() {
+    let database_url = std::env::var("TEST_DATABASE_URL")
+        .expect("set TEST_DATABASE_URL to a dedicated PostgreSQL test database");
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("connect to TEST_DATABASE_URL");
+
+    sqlx::migrate!()
+        .run(&pool)
+        .await
+        .expect("apply the complete migration sequence to the test database");
+
+    let owner_user_id = Uuid::new_v4();
+    sqlx::query(
+        r#"
+        INSERT INTO user_credentials (user_id, email, password_hash, full_name)
+        VALUES ($1, $2, 'test-only-password-hash', 'Barber Profile E2E Owner')
+        "#,
+    )
+    .bind(owner_user_id)
+    .bind(format!("barber-profile-{owner_user_id}@example.test"))
+    .execute(&pool)
+    .await
+    .expect("seed profile owner account");
+
+    let repository: Arc<dyn BarberProfileRepository> =
+        Arc::new(PgBarberProfileRepository::new(pool.clone()));
+    let app = BarberProfileApp::new(create_barber_profile_cqrs(pool.clone()), repository);
+    let barber_id = barber_profile_id_for_user(owner_user_id);
+
+    let profile = app
+        .create_profile(
+            owner_user_id,
+            "  Event Sourced Barber  ".to_string(),
+            vec!["fades_and_tapers".to_string(), "beard_grooming".to_string()],
+        )
+        .await
+        .expect("create barber profile through BarberProfileAggregate");
+
+    assert_eq!(profile.barber_id, barber_id);
+    assert_eq!(profile.display_name, "Event Sourced Barber");
+    assert_eq!(
+        profile.specialties,
+        ["fades_and_tapers", "beard_grooming"]
+    );
+    assert!(profile.is_listed);
+
+    let stored_owner: Uuid = sqlx::query_scalar(
+        "SELECT user_id FROM barber_profiles WHERE barber_id = $1",
+    )
+    .bind(barber_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read account owner from barber profile projection");
+    assert_eq!(stored_owner, owner_user_id);
+
+    let event_rows: (i64, String, String) = sqlx::query_as(
+        r#"
+        SELECT COUNT(*)::BIGINT, MIN(event_type), MIN(aggregate_type)
+        FROM events
+        WHERE aggregate_id = $1 AND aggregate_type = 'BarberProfile'
+        "#,
+    )
+    .bind(barber_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("read persisted BarberProfile event stream");
+    assert_eq!(
+        event_rows,
+        (1, "BarberProfileCreated".to_string(), "BarberProfile".to_string())
+    );
+
+    let audit_row: (i64, String, Uuid, String) = sqlx::query_as(
+        r#"
+        SELECT event_sequence, event_type, actor_user_id, event_payload->'BarberProfileCreated'->>'display_name'
+        FROM barber_profile_audit_events
+        WHERE barber_id = $1
+        "#,
+    )
+    .bind(barber_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read projected barber profile audit timeline");
+    assert_eq!(
+        audit_row,
+        (1, "BarberProfileCreated".to_string(), owner_user_id, "Event Sourced Barber".to_string())
+    );
+
+    assert_eq!(
+        app.get_owner_user_id_for_barber(barber_id)
+            .await
+            .expect("resolve shop integration through the canonical profile projection"),
+        Some(owner_user_id)
+    );
+
+    let duplicate = app
+        .create_profile(
+            owner_user_id,
+            "Another Name".to_string(),
+            vec!["haircutting".to_string()],
+        )
+        .await;
+    assert!(matches!(
+        duplicate,
+        Err(crate::application::error::AppError::User(
+            UserDomainError::ProfileAlreadyExists
+        ))
+    ));
+
+    let user_id_is_required: bool = sqlx::query_scalar(
+        r#"
+        SELECT is_nullable = 'NO'
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'barber_profiles'
+          AND column_name = 'user_id'
+        "#,
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("inspect barber profile ownership constraint");
+    assert!(user_id_is_required);
+}
+
+#[allow(dead_code)]
+async fn _pool_type_is_explicit(_: &PgPool) {}
