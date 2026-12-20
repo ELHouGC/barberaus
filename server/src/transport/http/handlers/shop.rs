@@ -13,7 +13,8 @@ use crate::{
             InviteShopBarberRequest, InviteShopManagerRequest, MembershipRequestResponse,
             PendingShopInvitationResponse, PendingShopJoinRequestResponse,
             PendingShopManagerInvitationResponse, ShopCreatedResponse, ShopInvitationResponse,
-            ShopManagerGrantResponse, ShopManagerInvitationResponse, ShopSummaryResponse,
+            ShopManagerGrantResponse, ShopManagerInvitationResponse, ShopMemberResponse,
+            ShopSummaryResponse,
         },
         http::extractors::auth_context::AuthContext,
         response::ApiResponse,
@@ -205,6 +206,22 @@ pub async fn list_shop_manager_grants(
         .collect();
 
     Ok(Json(ApiResponse::success(grants)))
+}
+
+pub async fn list_shop_members(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+) -> Result<Json<ApiResponse<Vec<ShopMemberResponse>>>, AppError> {
+    let members = state
+        .shop_app
+        .list_active_members(auth.user_id(), shop_id)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+
+    Ok(Json(ApiResponse::success(members)))
 }
 
 pub async fn list_pending_shop_join_requests(
