@@ -62,7 +62,7 @@ pub async fn list_my_shop_invitations(
     Ok(Json(ApiResponse::success(invitations)))
 }
 
-pub async fn invite_shop_barber(pub async fn invite_shop_barber(
+pub async fn invite_shop_barber(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(shop_id): Path<uuid::Uuid>,
