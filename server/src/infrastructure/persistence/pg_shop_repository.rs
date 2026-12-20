@@ -38,22 +38,17 @@ impl ShopRepository for PgShopRepository {
                       AND manager_grant.membership_id = membership.membership_id
                       AND manager_grant.grant_status = 'active'
                 ) AS is_manager,
-                COUNT(branch.branch_id)::BIGINT AS branch_count,
+                (
+                    SELECT COUNT(*)::BIGINT
+                    FROM shop_branches AS branch
+                    WHERE branch.shop_id = shop.shop_id
+                ) AS branch_count,
                 shop.created_at
             FROM shops AS shop
             INNER JOIN shop_memberships AS membership
                 ON membership.shop_id = shop.shop_id
                AND membership.user_id = $1
                AND membership.membership_status = 'active'
-            LEFT JOIN shop_branches AS branch
-                ON branch.shop_id = shop.shop_id
-            GROUP BY
-                shop.shop_id,
-                shop.name,
-                shop.description,
-                shop.status,
-                membership.member_role,
-                shop.created_at
             ORDER BY shop.created_at DESC, shop.shop_id
             "#,
         )
