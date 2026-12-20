@@ -1081,6 +1081,10 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             .is_empty()
     );
 
+    let pending_grant_for_terminated_barber = shop_app
+        .invite_manager(owner_id, shop_id, applicant_four_barber_id)
+        .await
+        .expect("owner can issue a pending manager invitation to an active barber");
     shop_app
         .terminate_membership(
             applicant_three,
@@ -1089,19 +1093,29 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         )
         .await
         .expect("active manager can terminate an ordinary barber membership");
-    let terminated_barber: (String, bool) = sqlx::query_as(
+    let terminated_barber: (String, String, bool) = sqlx::query_as(
         r#"
-        SELECT membership_status, ended_at IS NOT NULL
-        FROM shop_memberships
-        WHERE shop_id = $1 AND membership_id = $2
+        SELECT membership.membership_status, grant_row.grant_status,
+               membership.ended_at IS NOT NULL AND grant_row.ended_at IS NOT NULL
+        FROM shop_memberships AS membership
+        INNER JOIN shop_manager_grants AS grant_row
+            ON grant_row.shop_id = membership.shop_id
+           AND grant_row.membership_id = membership.membership_id
+        WHERE membership.shop_id = $1
+          AND membership.membership_id = $2
+          AND grant_row.manager_grant_id = $3
         "#,
     )
     .bind(shop_id)
     .bind(manager_review_request.membership_id)
+    .bind(pending_grant_for_terminated_barber.manager_grant_id)
     .fetch_one(&pool)
     .await
-    .expect("read manager-terminated barber membership");
-    assert_eq!(terminated_barber, ("terminated".to_string(), true));
+    .expect("read terminated barber and cancelled pending manager grant");
+    assert_eq!(
+        terminated_barber,
+        ("terminated".to_string(), "cancelled".to_string(), true)
+    );
 
     shop_app
         .leave_shop(applicant_three, shop_id)
