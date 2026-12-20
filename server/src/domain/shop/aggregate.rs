@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::domain::errors::ShopDomainError;
 
-use super::events::{ShopBranchSnapshot, ShopEvent};
+use super::events::{ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShopMembershipOrigin {
@@ -187,6 +187,13 @@ pub enum ShopCommand {
         actor_user_id: Uuid,
         manager_grant_id: Uuid,
     },
+    TerminateMembership {
+        actor_user_id: Uuid,
+        membership_id: Uuid,
+    },
+    LeaveShop {
+        actor_user_id: Uuid,
+    },
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -254,6 +261,28 @@ impl ShopAggregate {
         }
 
         Ok(())
+    }
+
+    fn manager_grants_to_end(&self, membership_id: Uuid) -> (Vec<Uuid>, Vec<Uuid>) {
+        let cancelled = self
+            .manager_grants
+            .iter()
+            .filter(|grant| {
+                grant.membership_id == membership_id
+                    && grant.status == ShopManagerGrantStatus::PendingAcceptance
+            })
+            .map(|grant| grant.manager_grant_id)
+            .collect();
+        let revoked = self
+            .manager_grants
+            .iter()
+            .filter(|grant| {
+                grant.membership_id == membership_id
+                    && grant.status == ShopManagerGrantStatus::Active
+            })
+            .map(|grant| grant.manager_grant_id)
+            .collect();
+        (cancelled, revoked)
     }
 }
 
@@ -750,6 +779,82 @@ impl Aggregate for ShopAggregate {
                 )
                 .await;
             }
+            ShopCommand::TerminateMembership {
+                actor_user_id,
+                membership_id,
+            } => {
+                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                self.require_owner_or_manager(actor_user_id)?;
+
+                let membership = self
+                    .memberships
+                    .iter()
+                    .find(|membership| membership.membership_id == membership_id)
+                    .ok_or(ShopDomainError::MembershipNotFound)?;
+                if membership.status != ShopMembershipStatus::Active {
+                    return Err(ShopDomainError::MembershipNotActive);
+                }
+                if membership.role == ShopMembershipRole::Owner {
+                    return Err(ShopDomainError::CannotTerminateOwner);
+                }
+
+                let member_user_id = membership.user_id;
+                let target_is_manager = self.manager_grants.iter().any(|grant| {
+                    grant.membership_id == membership_id
+                        && grant.status == ShopManagerGrantStatus::Active
+                });
+                let actor_is_owner = self.owner_user_id == Some(actor_user_id);
+                if target_is_manager && !actor_is_owner {
+                    return Err(ShopDomainError::CannotTerminateManager);
+                }
+
+                let (cancelled_manager_grant_ids, revoked_manager_grant_ids) =
+                    self.manager_grants_to_end(membership_id);
+                sink.write(
+                    ShopEvent::ShopMembershipTerminated {
+                        membership_id,
+                        member_user_id,
+                        actor_user_id,
+                        kind: ShopMembershipTerminationKind::RemovedByShop,
+                        cancelled_manager_grant_ids,
+                        revoked_manager_grant_ids,
+                        terminated_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
+            ShopCommand::LeaveShop { actor_user_id } => {
+                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                let membership = self
+                    .memberships
+                    .iter()
+                    .find(|membership| {
+                        membership.user_id == actor_user_id
+                            && membership.status == ShopMembershipStatus::Active
+                    })
+                    .ok_or(ShopDomainError::MembershipNotActive)?;
+                if membership.role == ShopMembershipRole::Owner {
+                    return Err(ShopDomainError::OwnerMustTransferBeforeLeaving);
+                }
+
+                let membership_id = membership.membership_id;
+                let (cancelled_manager_grant_ids, revoked_manager_grant_ids) =
+                    self.manager_grants_to_end(membership_id);
+                sink.write(
+                    ShopEvent::ShopMembershipTerminated {
+                        membership_id,
+                        member_user_id: actor_user_id,
+                        actor_user_id,
+                        kind: ShopMembershipTerminationKind::VoluntaryLeave,
+                        cancelled_manager_grant_ids,
+                        revoked_manager_grant_ids,
+                        terminated_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
         }
 
         Ok(())
@@ -927,6 +1032,27 @@ impl Aggregate for ShopAggregate {
                     .find(|grant| grant.manager_grant_id == manager_grant_id)
                 {
                     grant.status = ShopManagerGrantStatus::Revoked;
+                }
+            }
+            ShopEvent::ShopMembershipTerminated {
+                membership_id,
+                cancelled_manager_grant_ids,
+                revoked_manager_grant_ids,
+                ..
+            } => {
+                if let Some(membership) = self
+                    .memberships
+                    .iter_mut()
+                    .find(|membership| membership.membership_id == membership_id)
+                {
+                    membership.status = ShopMembershipStatus::Terminated;
+                }
+                for grant in &mut self.manager_grants {
+                    if cancelled_manager_grant_ids.contains(&grant.manager_grant_id) {
+                        grant.status = ShopManagerGrantStatus::Cancelled;
+                    } else if revoked_manager_grant_ids.contains(&grant.manager_grant_id) {
+                        grant.status = ShopManagerGrantStatus::Revoked;
+                    }
                 }
             }
         }
