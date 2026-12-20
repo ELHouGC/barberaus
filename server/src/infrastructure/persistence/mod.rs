@@ -1,3 +1,4 @@
+pub mod pg_barber_profile_projection;
 use crate::application::ports::repo_error::RepoError;
 
 pub mod pg_auth_repository;
