@@ -68,6 +68,21 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 **Previous completed backend slice: membership termination, roster and two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` and locally verified at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The transfer lifecycle includes owner-only proposals to an existing active barber membership, recipient-only inbox/accept/reject, owner withdrawal, atomic acceptance projection updating both membership roles and both shop owner pointers, and manager-grant cleanup. A pending transfer targeting a member is cancelled atomically if that member leaves or is terminated; the E2E verifies both exit paths and that the owner can create a fresh proposal afterward.
 
+### Local verification for the current BarberProfile slice — pending
+
+This correction intentionally changes the initial development migrations because the development database is disposable. Recreate the local development database and the dedicated PostgreSQL/PostGIS database used by `TEST_DATABASE_URL` from empty, then apply the complete updated migration sequence. This is a deliberate schema rebuild, not a workaround for a stale SQLx migration binary; do not carry old migration history into this clean reset.
+
+From `server/`, run:
+
+```powershell
+cargo fmt
+cargo test
+cargo test barber_profile_cqrs_projects_onboarding_and_retains_its_event_history -- --ignored --nocapture
+cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture
+```
+
+Run the two ignored PostgreSQL E2E tests sequentially against the dedicated disposable `TEST_DATABASE_URL`. The profile E2E verifies source-event persistence, atomic projection rollback, retry-on-access recovery, account ownership and audit history. The shop E2E verifies that existing shop creation, membership and invitation flows seed and resolve barber profiles through the aggregate-backed application service.
+
 ### Shop invitation workflow
 
 - Shop owner can invite an existing account-owned barber profile by its public `barber_id`. The server resolves the profile to its account and does not accept a client-supplied `user_id`.
