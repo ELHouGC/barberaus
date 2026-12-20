@@ -188,7 +188,9 @@ pub fn create_barber_profile_cqrs(pool: PgPool) -> Arc<BarberProfileCqrs> {
         PersistedEventStore::new_event_store(PostgresEventRepository::new(pool.clone()));
     let replay_store =
         PersistedEventStore::new_event_store(PostgresEventRepository::new(pool.clone()));
-    let command_projection = Arc::new(PgBarberProfileProjectionQuery::new(pool.clone()));
+    // The command framework owns its query. Keep the recovery handle separate:
+    // Query is implemented by the concrete projection type, not by Arc<T>.
+    let command_projection = PgBarberProfileProjectionQuery::new(pool.clone());
     let projection = Arc::new(PgBarberProfileProjectionQuery::new(pool));
 
     let framework = CqrsFramework::new(command_store, vec![Box::new(command_projection)], ());
