@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;
 
 use crate::{
@@ -144,5 +144,3 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     assert!(user_id_is_required);
 }
 
-#[allow(dead_code)]
-async fn _pool_type_is_explicit(_: &PgPool) {}
