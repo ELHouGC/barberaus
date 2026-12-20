@@ -9,10 +9,7 @@ use crate::{
         ports::barber_profile_repository::BarberProfileRepository,
     },
     cqrs::create_barber_profile_cqrs,
-    domain::{
-        errors::UserDomainError,
-        barber_profile::aggregate::barber_profile_id_for_user,
-    },
+    domain::{barber_profile::aggregate::barber_profile_id_for_user, errors::UserDomainError},
     infrastructure::persistence::pg_barber_profile_repository::PgBarberProfileRepository,
 };
 
@@ -143,19 +140,15 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
 
     assert_eq!(profile.barber_id, barber_id);
     assert_eq!(profile.display_name, "Event Sourced Barber");
-    assert_eq!(
-        profile.specialties,
-        ["fades_and_tapers", "beard_grooming"]
-    );
+    assert_eq!(profile.specialties, ["fades_and_tapers", "beard_grooming"]);
     assert!(profile.is_listed);
 
-    let stored_owner: Uuid = sqlx::query_scalar(
-        "SELECT user_id FROM barber_profiles WHERE barber_id = $1",
-    )
-    .bind(barber_id)
-    .fetch_one(&pool)
-    .await
-    .expect("read account owner from barber profile projection");
+    let stored_owner: Uuid =
+        sqlx::query_scalar("SELECT user_id FROM barber_profiles WHERE barber_id = $1")
+            .bind(barber_id)
+            .fetch_one(&pool)
+            .await
+            .expect("read account owner from barber profile projection");
     assert_eq!(stored_owner, owner_user_id);
 
     let event_rows: (i64, String, String) = sqlx::query_as(
@@ -171,7 +164,11 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .expect("read persisted BarberProfile event stream");
     assert_eq!(
         event_rows,
-        (1, "BarberProfileCreated".to_string(), "BarberProfile".to_string())
+        (
+            1,
+            "BarberProfileCreated".to_string(),
+            "BarberProfile".to_string()
+        )
     );
 
     let audit_row: (i64, String, Uuid, String) = sqlx::query_as(
@@ -187,7 +184,12 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .expect("read projected barber profile audit timeline");
     assert_eq!(
         audit_row,
-        (1, "BarberProfileCreated".to_string(), owner_user_id, "Event Sourced Barber".to_string())
+        (
+            1,
+            "BarberProfileCreated".to_string(),
+            owner_user_id,
+            "Event Sourced Barber".to_string()
+        )
     );
 
     assert_eq!(
@@ -228,13 +230,11 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     // Clean up this isolated E2E identity while retaining the production rule
     // that a profile cannot be detached from its owning account.
     let mut cleanup = pool.begin().await.expect("begin profile E2E cleanup");
-    sqlx::query(
-        "DELETE FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1",
-    )
-    .bind(barber_id.to_string())
-    .execute(&mut *cleanup)
-    .await
-    .expect("delete profile event stream");
+    sqlx::query("DELETE FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1")
+        .bind(barber_id.to_string())
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete profile event stream");
     sqlx::query("DELETE FROM barber_profile_audit_events WHERE barber_id = $1")
         .bind(barber_id)
         .execute(&mut *cleanup)
@@ -252,4 +252,3 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         .expect("delete test account");
     cleanup.commit().await.expect("commit profile E2E cleanup");
 }
-

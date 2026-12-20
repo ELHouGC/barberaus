@@ -127,13 +127,11 @@ impl Aggregate for BarberProfileAggregate {
 
 #[cfg(test)]
 mod tests {
-    use cqrs_es::{
-        Aggregate, CqrsFramework, EventStore, mem_store::MemStore,
-    };
+    use cqrs_es::{Aggregate, CqrsFramework, EventStore, mem_store::MemStore};
     use uuid::Uuid;
 
     use super::{BarberProfileAggregate, BarberProfileCommand, barber_profile_id_for_user};
-    use crate::domain::{errors::BarberDomainError, barber_profile::events::BarberProfileEvent};
+    use crate::domain::{barber_profile::events::BarberProfileEvent, errors::BarberDomainError};
 
     #[tokio::test]
     async fn onboarding_creates_one_profile_event_and_rebuilds_aggregate_state() {
@@ -172,7 +170,10 @@ mod tests {
         let aggregate = store.load_aggregate(&barber_id.to_string()).await.unwrap();
         assert_eq!(aggregate.aggregate.barber_id, Some(barber_id));
         assert_eq!(aggregate.aggregate.owner_user_id, Some(owner_user_id));
-        assert_eq!(aggregate.aggregate.display_name.as_deref(), Some("Barber Name"));
+        assert_eq!(
+            aggregate.aggregate.display_name.as_deref(),
+            Some("Barber Name")
+        );
         assert_eq!(aggregate.aggregate.specialties.len(), 2);
         assert!(aggregate.aggregate.is_listed);
     }
@@ -190,8 +191,13 @@ mod tests {
             specialties: vec!["haircutting".to_string()],
         };
 
-        cqrs.execute(&barber_id.to_string(), command()).await.unwrap();
-        let error = cqrs.execute(&barber_id.to_string(), command()).await.unwrap_err();
+        cqrs.execute(&barber_id.to_string(), command())
+            .await
+            .unwrap();
+        let error = cqrs
+            .execute(&barber_id.to_string(), command())
+            .await
+            .unwrap_err();
 
         assert!(matches!(
             error,

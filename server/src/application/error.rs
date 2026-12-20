@@ -152,9 +152,7 @@ impl From<ShopDomainError> for AppError {
 impl From<crate::cqrs::BarberProfileProjectionRecoveryError> for AppError {
     fn from(error: crate::cqrs::BarberProfileProjectionRecoveryError) -> Self {
         match error {
-            crate::cqrs::BarberProfileProjectionRecoveryError::EventStore(source) => {
-                source.into()
-            }
+            crate::cqrs::BarberProfileProjectionRecoveryError::EventStore(source) => source.into(),
             crate::cqrs::BarberProfileProjectionRecoveryError::Projection(source) => {
                 AppError::Unavailable {
                     dependency: "barber_profile_projection",

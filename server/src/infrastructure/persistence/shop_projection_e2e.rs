@@ -102,11 +102,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         create_barber_profile_cqrs(pool.clone()),
         barber_profile_repository,
     ));
-    let shop_app = ShopApp::new(
-        Arc::clone(&cqrs),
-        shop_repository,
-        barber_profile_app,
-    );
+    let shop_app = ShopApp::new(Arc::clone(&cqrs), shop_repository, barber_profile_app);
 
     let shop_idempotency_key = Uuid::new_v4();
     let created_shop = shop_app
