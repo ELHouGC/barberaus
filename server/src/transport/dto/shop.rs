@@ -5,11 +5,12 @@ use crate::{
     application::{
         error::{AppError, Violation},
         ports::shop_repository::{
-            PendingShopInvitationRecord, PendingShopJoinRequestRecord, ShopSummaryRecord,
+            PendingShopInvitationRecord, PendingShopJoinRequestRecord, PendingShopManagerInvitationRecord,
+            ShopManagerGrantRecord, ShopSummaryRecord,
         },
         shop_app::{
             CreatedBranchRecord, CreatedShopRecord, MembershipInvitationRecord,
-            MembershipRequestRecord,
+            MembershipRequestRecord, ManagerInvitationRecord,
         },
     },
     domain::shop::aggregate::NewShopBranch,
@@ -173,6 +174,75 @@ impl From<MembershipInvitationRecord> for ShopInvitationResponse {
             membership_id: invitation.membership_id,
             barber_id: invitation.barber_id,
             status: invitation.status,
+        }
+    }
+}
+
+
+#[derive(Debug, Deserialize)]
+pub struct InviteShopManagerRequest {
+    pub membership_id: Uuid,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ShopManagerInvitationResponse {
+    pub shop_id: Uuid,
+    pub membership_id: Uuid,
+    pub manager_grant_id: Uuid,
+    pub status: &'static str,
+}
+
+impl From<ManagerInvitationRecord> for ShopManagerInvitationResponse {
+    fn from(invitation: ManagerInvitationRecord) -> Self {
+        Self {
+            shop_id: invitation.shop_id,
+            membership_id: invitation.membership_id,
+            manager_grant_id: invitation.manager_grant_id,
+            status: invitation.status,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct PendingShopManagerInvitationResponse {
+    pub shop_id: Uuid,
+    pub shop_name: String,
+    pub manager_grant_id: Uuid,
+    pub invited_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<PendingShopManagerInvitationRecord> for PendingShopManagerInvitationResponse {
+    fn from(invitation: PendingShopManagerInvitationRecord) -> Self {
+        Self {
+            shop_id: invitation.shop_id,
+            shop_name: invitation.shop_name,
+            manager_grant_id: invitation.manager_grant_id,
+            invited_at: invitation.invited_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ShopManagerGrantResponse {
+    pub manager_grant_id: Uuid,
+    pub membership_id: Uuid,
+    pub user_id: Uuid,
+    pub barber_id: Uuid,
+    pub display_name: String,
+    pub status: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<ShopManagerGrantRecord> for ShopManagerGrantResponse {
+    fn from(grant: ShopManagerGrantRecord) -> Self {
+        Self {
+            manager_grant_id: grant.manager_grant_id,
+            membership_id: grant.membership_id,
+            user_id: grant.user_id,
+            barber_id: grant.barber_id,
+            display_name: grant.display_name,
+            status: grant.status,
+            created_at: grant.created_at,
         }
     }
 }
