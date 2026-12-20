@@ -292,6 +292,7 @@ pub struct ShopSummaryResponse {
     pub description: Option<String>,
     pub status: String,
     pub membership_role: String,
+    pub is_manager: bool,
     pub branch_count: i64,
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
@@ -304,6 +305,7 @@ impl From<ShopSummaryRecord> for ShopSummaryResponse {
             description: shop.description,
             status: shop.status,
             membership_role: shop.membership_role,
+            is_manager: shop.is_manager,
             branch_count: shop.branch_count,
             created_at: shop.created_at,
         }
