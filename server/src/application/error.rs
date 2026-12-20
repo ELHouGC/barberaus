@@ -102,6 +102,11 @@ impl From<UserDomainError> for AppError {
         Self::User(e)
     }
 }
+impl From<BarberDomainError> for AppError {
+    fn from(e: BarberDomainError) -> Self {
+        Self::BarberProfile(e)
+    }
+}
 
 impl<E> From<cqrs_es::AggregateError<E>> for AppError
 where
@@ -141,5 +146,21 @@ impl From<RepoError> for AppError {
 impl From<ShopDomainError> for AppError {
     fn from(error: ShopDomainError) -> Self {
         Self::Shop(error)
+    }
+}
+
+impl From<crate::cqrs::BarberProfileProjectionRecoveryError> for AppError {
+    fn from(error: crate::cqrs::BarberProfileProjectionRecoveryError) -> Self {
+        match error {
+            crate::cqrs::BarberProfileProjectionRecoveryError::EventStore(source) => {
+                source.into()
+            }
+            crate::cqrs::BarberProfileProjectionRecoveryError::Projection(source) => {
+                AppError::Unavailable {
+                    dependency: "barber_profile_projection",
+                    source: Box::new(source),
+                }
+            }
+        }
     }
 }
