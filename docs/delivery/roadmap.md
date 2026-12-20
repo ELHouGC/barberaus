@@ -6,7 +6,7 @@
 
 The client onboarding/discovery foundation and initial barber-profile onboarding are the current platform base. PRs #22 and #23 contain the capability/workspace separation and initial owned barber-profile flow. The user reports 100 Rust tests passing and has run Android E2E; two client-side regressions were found and targeted fixes pushed afterward. Those latest fixes still need a focused retest.
 
-**B2 — shops, memberships, branches, and mobile coverage — is the active milestone.** B2.1 and the first B2.2 join-request workflow are implemented and locally verified on the draft PR #25 branch. The shop invitation, recipient inbox, acceptance and decline slice is implemented at source/migration HEAD `a319f8e0fa92138bb7d0242fa3e1c56fdaff36c2` and awaits local verification. The current scope is limited to owner-issued barber invitations, account-scoped inbox listing and invitee responses. The agreed later order remains B3 service catalogue and barber-owned service management, B4 availability and schedules, then B5 booking workflow.
+**B2 — shops, memberships, branches, and mobile coverage — is the active milestone.** B2.1, barber join requests, and owner-issued barber invitations with recipient inbox/acceptance/decline are locally verified on the draft PR #25 branch. Manager-grant lifecycle and manager-authorized join-request review have since been implemented at code HEAD `736383715b5b92eb80cf2f222e38946d14749794`; the new manager slice awaits local verification. Remaining B2.2 work includes membership termination/voluntary leave and two-party ownership transfer. The agreed later order remains B3 service catalogue and barber-owned service management, B4 availability and schedules, then B5 booking workflow.
 
 Do not jump to the booking workflow while its foundations are not yet delivered. Community sharing is recorded as a later feature and is deferred behind this roadmap.
 
@@ -31,7 +31,7 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 | **B5** | Booking workflow |
 | **Later** | Payments, cancellations, reviews and business analytics |
 
-### B2 — active milestone (shop invitation and inbox workflow implemented; verification pending)
+### B2 — active milestone (manager-grant lifecycle implemented; verification pending)
 
 - Design and implement first-class shops and shop-owned branches.
 - Support multiple authorized shop memberships per barber.
@@ -40,7 +40,7 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 - Reuse the existing PostGIS `locations` table as canonical physical locations.
 - Use OpenStreetMap-derived map tiles for branch pin selection, with a configurable production-appropriate tile provider/deployment and visible attribution.
 - Inspect and deliberately evolve `barber_location_assignments`; the current development database is disposable, so no legacy row backfill is required. Verify all migrations from an empty database.
-- Keep shop creation, joining/approval, membership lifecycle, and branch-management authorization aligned with ADR-0003. The barber join-request workflow is implemented and verified. Shop invitation, recipient inbox, invitee acceptance and decline are implemented on the branch and await local verification; this slice permits owner-issued invitations only. Manager lifecycle, termination/leave and ownership transfer remain separate later B2.2 work.
+- Keep shop creation, joining/approval, membership lifecycle, and branch-management authorization aligned with ADR-0003. Barber join requests and owner-issued shop invitations with recipient inbox/acceptance/decline are locally verified. The manager-grant lifecycle now supports owner-issued appointments by public barber ID, invitee acceptance/decline, owner cancellation/revocation and manager-authorized join-request review; this newest code slice awaits local verification. Membership termination/leave and ownership transfer remain later B2.2 work.
 - Keep customer home-visit destinations out of public work-arrangement data; they belong to a future reservation.
 - Defer Support-approved branch hard deletion and closed-shop owner account-deletion resolution until a future Backoffice management system exists. In B2, branch deactivation is supported but hard deletion is not; owner account deletion remains blocked while the account owns a closed shop.
 
