@@ -649,7 +649,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     seed_barber(&pool, applicant_five, "Post Revocation Applicant").await;
 
     let manager_invitation = shop_app
-        .invite_manager(owner_id, shop_id, accepted_invitation.membership_id)
+        .invite_manager(owner_id, shop_id, applicant_two_barber_id)
         .await
         .expect("owner can invite an existing active barber member as manager");
     assert_eq!(manager_invitation.status, "pending_acceptance");
@@ -729,12 +729,13 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .expect("manager remains an ordinary barber member");
     assert_eq!(member_summary.len(), 1);
     assert_eq!(member_summary[0].membership_role, "barber");
+    assert!(member_summary[0].is_manager);
 
     let manager_cannot_appoint_another_manager = shop_app
         .invite_manager(
             applicant_two,
             shop_id,
-            reinvitation.membership_id,
+            applicant_three_barber_id,
         )
         .await;
     assert!(matches!(
@@ -845,9 +846,15 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     .await
     .expect("read membership and revoked manager grant");
     assert_eq!(member_after_revoke, ("active".to_string(), "revoked".to_string()));
+    let member_summary_after_revoke = shop_app
+        .list_for_user(applicant_two)
+        .await
+        .expect("manager membership remains visible after revocation");
+    assert_eq!(member_summary_after_revoke.len(), 1);
+    assert!(!member_summary_after_revoke[0].is_manager);
 
     let declined_manager_invitation = shop_app
-        .invite_manager(owner_id, shop_id, reinvitation.membership_id)
+        .invite_manager(owner_id, shop_id, applicant_three_barber_id)
         .await
         .expect("owner can invite a different active member as manager");
     shop_app
@@ -861,7 +868,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .expect("invited member can decline manager permission");
 
     let cancelled_manager_invitation = shop_app
-        .invite_manager(owner_id, shop_id, reinvitation.membership_id)
+        .invite_manager(owner_id, shop_id, applicant_three_barber_id)
         .await
         .expect("owner can re-invite after a declined manager invitation");
     shop_app
