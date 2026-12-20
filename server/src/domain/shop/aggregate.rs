@@ -586,7 +586,7 @@ impl Aggregate for ShopAggregate {
                 membership_id,
                 manager_grant_id,
             } => {
-                let shop_id = self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                let _shop_id = self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
                 self.require_owner(actor_user_id)?;
                 self.ensure_open_for_management()?;
 
@@ -616,19 +616,19 @@ impl Aggregate for ShopAggregate {
                 {
                     return Err(ShopDomainError::ManagerGrantAlreadyExists);
                 }
+                let manager_user_id = membership.user_id;
 
                 sink.write(
                     ShopEvent::ShopManagerInvited {
                         manager_grant_id,
                         membership_id,
-                        manager_user_id: membership.user_id,
+                        manager_user_id,
                         invited_by_user_id: actor_user_id,
                         invited_at: Utc::now(),
                     },
                     self,
                 )
                 .await;
-                let _ = shop_id;
             }
             ShopCommand::DecideManagerInvitation {
                 actor_user_id,
@@ -644,12 +644,14 @@ impl Aggregate for ShopAggregate {
                 if grant.status != ShopManagerGrantStatus::PendingAcceptance {
                     return Err(ShopDomainError::ManagerInvitationNotPending);
                 }
+                let membership_id = grant.membership_id;
                 let membership = self
                     .memberships
                     .iter()
-                    .find(|membership| membership.membership_id == grant.membership_id)
+                    .find(|membership| membership.membership_id == membership_id)
                     .ok_or(ShopDomainError::ManagerMembershipNotEligible)?;
-                if membership.user_id != actor_user_id {
+                let manager_user_id = membership.user_id;
+                if manager_user_id != actor_user_id {
                     return Err(ShopDomainError::Forbidden);
                 }
                 if membership.status != ShopMembershipStatus::Active
@@ -663,8 +665,8 @@ impl Aggregate for ShopAggregate {
                     sink.write(
                         ShopEvent::ShopManagerInvitationAccepted {
                             manager_grant_id,
-                            membership_id: grant.membership_id,
-                            manager_user_id: actor_user_id,
+                            membership_id,
+                            manager_user_id,
                             accepted_at: Utc::now(),
                         },
                         self,
@@ -674,8 +676,8 @@ impl Aggregate for ShopAggregate {
                     sink.write(
                         ShopEvent::ShopManagerInvitationDeclined {
                             manager_grant_id,
-                            membership_id: grant.membership_id,
-                            manager_user_id: actor_user_id,
+                            membership_id,
+                            manager_user_id,
                             declined_at: Utc::now(),
                         },
                         self,
