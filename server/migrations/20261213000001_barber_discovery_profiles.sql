@@ -2,7 +2,7 @@
 -- without a Barberaus account; manually provisioned/accountless directory rows
 -- are no longer supported. Writes are projected from BarberProfileAggregate.
 CREATE TABLE barber_profiles (
-    barber_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    barber_id UUID PRIMARY KEY,
     user_id UUID NOT NULL UNIQUE
         REFERENCES user_credentials(user_id) ON DELETE RESTRICT,
 
