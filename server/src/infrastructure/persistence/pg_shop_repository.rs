@@ -4,7 +4,10 @@ use uuid::Uuid;
 
 use crate::application::ports::{
     repo_error::RepoError,
-    shop_repository::{PendingShopJoinRequestRecord, ShopRepository, ShopSummaryRecord},
+    shop_repository::{
+        PendingShopInvitationRecord, PendingShopJoinRequestRecord, ShopRepository,
+        ShopSummaryRecord,
+    },
 };
 
 pub struct PgShopRepository {
@@ -85,7 +88,54 @@ impl ShopRepository for PgShopRepository {
         .map_err(db_err("shop.list_pending_join_requests"))
         .map(|rows| rows.into_iter().map(Into::into).collect())
     }
+    async fn list_pending_invitations_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<PendingShopInvitationRecord>, RepoError> {
+        sqlx::query_as::<_, PendingShopInvitationRow>(
+            r#"
+            SELECT
+                membership.shop_id,
+                shop.name AS shop_name,
+                membership.membership_id,
+                membership.created_at AS invited_at
+            FROM shop_memberships AS membership
+            INNER JOIN shops AS shop ON shop.shop_id = membership.shop_id
+            WHERE membership.user_id = $1
+              AND membership.membership_origin = 'shop_invitation'
+              AND membership.membership_status = 'pending_acceptance'
+            ORDER BY membership.created_at, membership.membership_id
+            "#,
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("shop.list_pending_invitations_for_user"))
+        .map(|rows| rows.into_iter().map(Into::into).collect())
+    }
 }
+
+#[derive(sqlx::FromRow)]
+struct PendingShopInvitationRow {
+    shop_id: Uuid,
+    shop_name: String,
+    membership_id: Uuid,
+    invited_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<PendingShopInvitationRow> for PendingShopInvitationRecord {
+    fn from(row: PendingShopInvitationRow) -> Self {
+        Self {
+            shop_id: row.shop_id,
+            shop_name: row.shop_name,
+            membership_id: row.membership_id,
+            invited_at: row.invited_at,
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct ShopSummaryRow {}
 
 #[derive(sqlx::FromRow)]
 struct ShopSummaryRow {
