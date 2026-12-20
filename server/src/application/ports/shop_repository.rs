@@ -52,6 +52,16 @@ pub struct ShopManagerGrantRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingShopOwnershipTransferRecord {
+    pub shop_id: Uuid,
+    pub shop_name: String,
+    pub transfer_id: Uuid,
+    pub previous_owner_user_id: Uuid,
+    pub previous_owner_role: String,
+    pub proposed_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShopMemberRecord {
     pub membership_id: Uuid,
     pub user_id: Uuid,
@@ -92,6 +102,8 @@ pub trait ShopRepository: Send + Sync {
         shop_id: Uuid,
         owner_user_id: Uuid,
     ) -> Result<Vec<ShopManagerGrantRecord>, RepoError>;
+
+    async fn list_pending_ownership_transfers_for_user(&self, user_id: Uuid) -> Result<Vec<PendingShopOwnershipTransferRecord>, RepoError>;
 
     /// Lists active shop members for the owner or an active manager.
     async fn list_active_members_for_manager(
