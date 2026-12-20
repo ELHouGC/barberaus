@@ -133,4 +133,14 @@ pub enum ShopDomainError {
     ManagerGrantNotFound,
     #[error("Manager grant is not active")]
     ManagerGrantNotActive,
+    #[error("Membership was not found")]
+    MembershipNotFound,
+    #[error("Membership is not active")]
+    MembershipNotActive,
+    #[error("The shop owner cannot be removed as a member")]
+    CannotTerminateOwner,
+    #[error("A manager cannot terminate another manager's membership")]
+    CannotTerminateManager,
+    #[error("Shop ownership must be transferred before the owner can leave")]
+    OwnerMustTransferBeforeLeaving,
 }
