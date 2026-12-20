@@ -392,6 +392,228 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .expect("pending request list reflects decisions");
     assert!(pending_after_decisions.is_empty());
 
+    let applicant_two_barber_id: Uuid = sqlx::query_scalar(
+        "SELECT barber_id FROM barber_profiles WHERE user_id = $1",
+    )
+    .bind(applicant_two)
+    .fetch_one(&pool)
+    .await
+    .expect("resolve second applicant's public barber ID");
+    let applicant_three_barber_id: Uuid = sqlx::query_scalar(
+        "SELECT barber_id FROM barber_profiles WHERE user_id = $1",
+    )
+    .bind(applicant_three)
+    .fetch_one(&pool)
+    .await
+    .expect("resolve third applicant's public barber ID");
+
+    let missing_barber_invitation = shop_app
+        .invite_barber(owner_id, shop_id, Uuid::new_v4())
+        .await;
+    assert!(matches!(
+        missing_barber_invitation,
+        Err(AppError::NotFound(crate::application::error::Resource::BarberProfile))
+    ));
+
+    let unauthorized_invitation = shop_app
+        .invite_barber(applicant_one, shop_id, applicant_two_barber_id)
+        .await;
+    assert!(matches!(
+        unauthorized_invitation,
+        Err(AppError::Shop(crate::domain::errors::ShopDomainError::Forbidden))
+    ));
+
+    let accepted_invitation = shop_app
+        .invite_barber(owner_id, shop_id, applicant_two_barber_id)
+        .await
+        .expect("shop owner can invite an account-owned barber profile");
+    assert_eq!(accepted_invitation.status, "pending_acceptance");
+
+    let duplicate_invitation = shop_app
+        .invite_barber(owner_id, shop_id, applicant_two_barber_id)
+        .await;
+    assert!(matches!(
+        duplicate_invitation,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::MembershipAlreadyPending
+        ))
+    ));
+
+    let request_against_pending_invitation = shop_app.request_to_join(applicant_two, shop_id).await;
+    assert!(matches!(
+        request_against_pending_invitation,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::MembershipAlreadyPending
+        ))
+    ));
+
+    let wrong_invitee_acceptance = shop_app
+        .decide_shop_invitation(
+            applicant_one,
+            shop_id,
+            accepted_invitation.membership_id,
+            true,
+        )
+        .await;
+    assert!(matches!(
+        wrong_invitee_acceptance,
+        Err(AppError::Shop(crate::domain::errors::ShopDomainError::Forbidden))
+    ));
+
+    shop_app
+        .decide_shop_invitation(
+            applicant_two,
+            shop_id,
+            accepted_invitation.membership_id,
+            true,
+        )
+        .await
+        .expect("invited barber can accept the invitation");
+
+    let duplicate_active_invitation = shop_app
+        .invite_barber(owner_id, shop_id, applicant_two_barber_id)
+        .await;
+    assert!(matches!(
+        duplicate_active_invitation,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::MembershipAlreadyActive
+        ))
+    ));
+
+    let declined_invitation = shop_app
+        .invite_barber(owner_id, shop_id, applicant_three_barber_id)
+        .await
+        .expect("shop owner can invite a second barber");
+    shop_app
+        .decide_shop_invitation(
+            applicant_three,
+            shop_id,
+            declined_invitation.membership_id,
+            false,
+        )
+        .await
+        .expect("invited barber can decline the invitation");
+
+    let repeated_invitation_response = shop_app
+        .decide_shop_invitation(
+            applicant_three,
+            shop_id,
+            declined_invitation.membership_id,
+            true,
+        )
+        .await;
+    assert!(matches!(
+        repeated_invitation_response,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::MembershipInvitationNotPending
+        ))
+    ));
+
+    let reinvitation = shop_app
+        .invite_barber(owner_id, shop_id, applicant_three_barber_id)
+        .await
+        .expect("a declined invitation can be followed by a new invitation");
+    assert_ne!(reinvitation.membership_id, declined_invitation.membership_id);
+    shop_app
+        .decide_shop_invitation(
+            applicant_three,
+            shop_id,
+            reinvitation.membership_id,
+            true,
+        )
+        .await
+        .expect("barber can accept a new invitation after declining the old one");
+
+    let invitation_rows: Vec<(Uuid, String, String, Option<Uuid>, bool, bool)> =
+        sqlx::query_as(
+            r#"
+            SELECT
+                membership_id,
+                membership_origin,
+                membership_status,
+                created_by_user_id,
+                decided_at IS NOT NULL,
+                ended_at IS NOT NULL
+            FROM shop_memberships
+            WHERE shop_id = $1
+              AND membership_id = ANY($2)
+            ORDER BY membership_id
+            "#,
+        )
+        .bind(shop_id)
+        .bind(vec![
+            accepted_invitation.membership_id,
+            declined_invitation.membership_id,
+            reinvitation.membership_id,
+        ])
+        .fetch_all(&pool)
+        .await
+        .expect("read persisted invitation lifecycle states");
+
+    let invitations_by_id = invitation_rows
+        .into_iter()
+        .map(|row| (row.0, (row.1, row.2, row.3, row.4, row.5)))
+        .collect::<std::collections::HashMap<_, _>>();
+    assert_eq!(
+        invitations_by_id.get(&accepted_invitation.membership_id),
+        Some(&(
+            "shop_invitation".to_string(),
+            "active".to_string(),
+            Some(owner_id),
+            true,
+            false,
+        ))
+    );
+    assert_eq!(
+        invitations_by_id.get(&declined_invitation.membership_id),
+        Some(&(
+            "shop_invitation".to_string(),
+            "rejected".to_string(),
+            Some(owner_id),
+            true,
+            true,
+        ))
+    );
+    assert_eq!(
+        invitations_by_id.get(&reinvitation.membership_id),
+        Some(&(
+            "shop_invitation".to_string(),
+            "active".to_string(),
+            Some(owner_id),
+            true,
+            false,
+        ))
+    );
+
+    let invitation_audit_events: Vec<String> = sqlx::query_scalar(
+        r#"
+        SELECT event_type
+        FROM shop_audit_events
+        WHERE shop_id = $1
+          AND event_type IN (
+              'ShopBarberInvited',
+              'ShopInvitationAccepted',
+              'ShopInvitationDeclined'
+          )
+        ORDER BY event_sequence
+        "#,
+    )
+    .bind(shop_id)
+    .fetch_all(&pool)
+    .await
+    .expect("read invitation audit events");
+    assert_eq!(
+        invitation_audit_events,
+        vec![
+            "ShopBarberInvited",
+            "ShopInvitationAccepted",
+            "ShopBarberInvited",
+            "ShopInvitationDeclined",
+            "ShopBarberInvited",
+            "ShopInvitationAccepted",
+        ]
+    );
+
     // Force the last step of ShopCreated projection to fail. The location,
     // shop, membership and branch inserts must all roll back together.
     sqlx::query("DROP TRIGGER IF EXISTS test_shop_projection_failure ON shop_audit_events")
