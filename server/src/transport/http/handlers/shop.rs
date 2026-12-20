@@ -10,8 +10,9 @@ use crate::{
     transport::{
         dto::shop::{
             BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest,
-            InviteShopBarberRequest, MembershipRequestResponse, PendingShopJoinRequestResponse,
-            ShopCreatedResponse, ShopInvitationResponse, ShopSummaryResponse,
+            InviteShopBarberRequest, MembershipRequestResponse, PendingShopInvitationResponse,
+            PendingShopJoinRequestResponse, ShopCreatedResponse, ShopInvitationResponse,
+            ShopSummaryResponse,
         },
         http::extractors::auth_context::AuthContext,
         response::ApiResponse,
@@ -46,7 +47,22 @@ pub async fn submit_shop_join_request(
     Ok(Json(ApiResponse::success(request.into())))
 }
 
-pub async fn invite_shop_barber(
+pub async fn list_my_shop_invitations(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<PendingShopInvitationResponse>>>, AppError> {
+    let invitations = state
+        .shop_app
+        .list_pending_invitations(auth.user_id())
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+
+    Ok(Json(ApiResponse::success(invitations)))
+}
+
+pub async fn invite_shop_barber(pub async fn invite_shop_barber(
     State(state): State<AppState>,
     auth: AuthContext,
     Path(shop_id): Path<uuid::Uuid>,
