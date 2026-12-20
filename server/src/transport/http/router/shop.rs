@@ -7,11 +7,13 @@ use crate::{
     state::AppState,
     transport::{
         http::handlers::shop::{
-            accept_shop_invitation, approve_shop_join_request, create_my_shop, create_shop_branch,
-            deactivate_shop_branch, decline_shop_invitation, invite_shop_barber,
-            list_my_shop_invitations, list_my_shops, list_pending_shop_join_requests,
-            reactivate_shop_branch, reject_shop_join_request, submit_shop_join_request,
-            withdraw_shop_join_request,
+            accept_shop_invitation, accept_shop_manager_invitation, approve_shop_join_request,
+            cancel_shop_manager_invitation, create_my_shop, create_shop_branch,
+            deactivate_shop_branch, decline_shop_invitation, decline_shop_manager_invitation,
+            invite_shop_barber, invite_shop_manager, list_my_shop_invitations,
+            list_my_shop_manager_invitations, list_my_shops, list_pending_shop_join_requests,
+            list_shop_manager_grants, reactivate_shop_branch, reject_shop_join_request,
+            revoke_shop_manager_grant, submit_shop_join_request, withdraw_shop_join_request,
         },
         middlewares::auth::require_auth,
     },
@@ -40,6 +42,35 @@ pub fn create_router(app_state: AppState) -> Router {
         .route(
             "/api/v1/me/shops/{shop_id}/invitations/{membership_id}/decline",
             post(decline_shop_invitation),
+        )
+
+        .route(
+            "/api/v1/me/shop-manager-invitations",
+            get(list_my_shop_manager_invitations),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/manager-invitations",
+            post(invite_shop_manager),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/manager-invitations/{manager_grant_id}/accept",
+            post(accept_shop_manager_invitation),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/manager-invitations/{manager_grant_id}/decline",
+            post(decline_shop_manager_invitation),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/manager-invitations/{manager_grant_id}/cancel",
+            post(cancel_shop_manager_invitation),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/manager-grants",
+            get(list_shop_manager_grants),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/manager-grants/{manager_grant_id}/revoke",
+            post(revoke_shop_manager_grant),
         )
         .route(
             "/api/v1/me/shops/{shop_id}/join-requests",
