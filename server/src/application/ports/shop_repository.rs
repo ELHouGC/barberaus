@@ -23,7 +23,16 @@ pub struct PendingShopJoinRequestRecord {
     pub submitted_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingShopInvitationRecord {
+    pub shop_id: Uuid,
+    pub shop_name: String,
+    pub membership_id: Uuid,
+    pub invited_at: DateTime<Utc>,
+}
+
 #[async_trait]
+pub trait ShopRepository: Send + Sync {#[async_trait]
 pub trait ShopRepository: Send + Sync {
     /// Lists shops for which the account currently has an active membership.
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<ShopSummaryRecord>, RepoError>;
@@ -35,4 +44,10 @@ pub trait ShopRepository: Send + Sync {
         shop_id: Uuid,
         owner_user_id: Uuid,
     ) -> Result<Vec<PendingShopJoinRequestRecord>, RepoError>;
+
+    /// Lists only pending invitations addressed to this authenticated account.
+    async fn list_pending_invitations_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<PendingShopInvitationRecord>, RepoError>;
 }
