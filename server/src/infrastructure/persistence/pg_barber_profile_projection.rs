@@ -5,8 +5,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::barber_profile::{
-    aggregate::BarberProfileAggregate,
-    events::BarberProfileEvent,
+    aggregate::BarberProfileAggregate, events::BarberProfileEvent,
 };
 
 pub struct PgBarberProfileProjectionQuery {
@@ -51,17 +50,16 @@ impl PgBarberProfileProjectionQuery {
         expected_event_count: i64,
         expected_last_sequence: Option<i64>,
     ) -> Result<bool, sqlx::Error> {
-        let (projected_count, projected_last_sequence): (i64, Option<i64>) =
-            sqlx::query_as(
-                r#"
+        let (projected_count, projected_last_sequence): (i64, Option<i64>) = sqlx::query_as(
+            r#"
                 SELECT COUNT(*)::BIGINT, MAX(event_sequence)
                 FROM barber_profile_audit_events
                 WHERE barber_id = $1
                 "#,
-            )
-            .bind(barber_id)
-            .fetch_one(&self.pool)
-            .await?;
+        )
+        .bind(barber_id)
+        .fetch_one(&self.pool)
+        .await?;
 
         Ok(projected_count == expected_event_count
             && projected_last_sequence == expected_last_sequence)
@@ -97,7 +95,9 @@ impl PgBarberProfileProjectionQuery {
             sqlx::Error::Protocol(format!("invalid BarberProfile aggregate ID: {error}"))
         })?;
         let event_sequence = i64::try_from(envelope.sequence).map_err(|error| {
-            sqlx::Error::Protocol(format!("BarberProfile event sequence exceeds BIGINT: {error}"))
+            sqlx::Error::Protocol(format!(
+                "BarberProfile event sequence exceeds BIGINT: {error}"
+            ))
         })?;
 
         let mut tx = self.pool.begin().await?;
@@ -184,8 +184,9 @@ impl PgBarberProfileProjectionQuery {
             }
         };
 
-        let event_payload = to_value(&envelope.payload)
-            .map_err(|error| sqlx::Error::Protocol(format!("serialize BarberProfile event: {error}")))?;
+        let event_payload = to_value(&envelope.payload).map_err(|error| {
+            sqlx::Error::Protocol(format!("serialize BarberProfile event: {error}"))
+        })?;
 
         sqlx::query(
             r#"
@@ -210,11 +211,7 @@ impl PgBarberProfileProjectionQuery {
 
 #[async_trait]
 impl Query<BarberProfileAggregate> for PgBarberProfileProjectionQuery {
-    async fn dispatch(
-        &self,
-        aggregate_id: &str,
-        events: &[EventEnvelope<BarberProfileAggregate>],
-    ) {
+    async fn dispatch(&self, aggregate_id: &str, events: &[EventEnvelope<BarberProfileAggregate>]) {
         if let Err(error) = self.project_events(aggregate_id, events).await {
             tracing::error!(
                 aggregate_id,

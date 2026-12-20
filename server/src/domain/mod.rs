@@ -1,5 +1,5 @@
-pub mod barber_profile;
 pub mod appointment;
+pub mod barber_profile;
 pub mod errors;
 pub mod shop;
 pub mod user;

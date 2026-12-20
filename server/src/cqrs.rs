@@ -4,16 +4,15 @@ use postgres_es::{PostgresEventRepository, PostgresViewRepository};
 use sqlx::PgPool;
 use std::sync::Arc;
 
+use crate::domain::shop::aggregate::{ShopAggregate, ShopCommand};
+use crate::domain::views::account_view::AccountView;
 use crate::domain::{
     barber_profile::aggregate::{BarberProfileAggregate, BarberProfileCommand},
     errors::{BarberDomainError, ShopDomainError},
     user::{
-        account_aggregate::UserAccountAggregate,
-        client_profile_aggregate::ClientProfileAggregate,
+        account_aggregate::UserAccountAggregate, client_profile_aggregate::ClientProfileAggregate,
     },
 };
-use crate::domain::views::account_view::AccountView;
-use crate::domain::shop::aggregate::{ShopAggregate, ShopCommand};
 use crate::infrastructure::persistence::{
     pg_barber_profile_projection::PgBarberProfileProjectionQuery,
     pg_shop_projection::PgShopProjectionQuery,
@@ -81,7 +80,6 @@ pub fn create_cqrs_framework(
     )
 }
 
-
 pub type BarberProfileEventStore =
     PersistedEventStore<PostgresEventRepository, BarberProfileAggregate>;
 pub type BarberProfileCqrsFramework =
@@ -115,10 +113,7 @@ impl BarberProfileCqrs {
     pub async fn load_events(
         &self,
         aggregate_id: &str,
-    ) -> Result<
-        Vec<EventEnvelope<BarberProfileAggregate>>,
-        AggregateError<BarberDomainError>,
-    > {
+    ) -> Result<Vec<EventEnvelope<BarberProfileAggregate>>, AggregateError<BarberDomainError>> {
         self.replay_store.load_events(aggregate_id).await
     }
 
@@ -196,11 +191,7 @@ pub fn create_barber_profile_cqrs(pool: PgPool) -> Arc<BarberProfileCqrs> {
     let command_projection = Arc::new(PgBarberProfileProjectionQuery::new(pool.clone()));
     let projection = Arc::new(PgBarberProfileProjectionQuery::new(pool));
 
-    let framework = CqrsFramework::new(
-        command_store,
-        vec![Box::new(command_projection)],
-        (),
-    );
+    let framework = CqrsFramework::new(command_store, vec![Box::new(command_projection)], ());
 
     Arc::new(BarberProfileCqrs {
         framework,

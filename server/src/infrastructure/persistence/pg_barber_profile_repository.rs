@@ -67,13 +67,11 @@ impl BarberProfileRepository for PgBarberProfileRepository {
         &self,
         barber_id: Uuid,
     ) -> Result<Option<Uuid>, RepoError> {
-        sqlx::query_scalar::<_, Uuid>(
-            "SELECT user_id FROM barber_profiles WHERE barber_id = $1",
-        )
-        .bind(barber_id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(db_err("barber_profile.get_owner_user_id"))
+        sqlx::query_scalar::<_, Uuid>("SELECT user_id FROM barber_profiles WHERE barber_id = $1")
+            .bind(barber_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db_err("barber_profile.get_owner_user_id"))
     }
 
     async fn find_inactive_or_unknown_specialties(

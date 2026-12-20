@@ -3,15 +3,13 @@ use uuid::Uuid;
 
 use crate::{
     application::{
-        error::{AccessError, AppError, ConflictKind, Resource},
-        ports::{
-            shop_repository::{
-                PendingShopInvitationRecord, PendingShopJoinRequestRecord,
-                PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
-                ShopManagerGrantRecord, ShopMemberRecord, ShopRepository, ShopSummaryRecord,
-            },
-        },
         barber_profile_app::BarberProfileApp,
+        error::{AccessError, AppError, ConflictKind, Resource},
+        ports::shop_repository::{
+            PendingShopInvitationRecord, PendingShopJoinRequestRecord,
+            PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
+            ShopManagerGrantRecord, ShopMemberRecord, ShopRepository, ShopSummaryRecord,
+        },
     },
     cqrs::{ShopCqrs, ShopProjectionRecoveryError},
     domain::{

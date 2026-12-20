@@ -10,8 +10,8 @@ use crate::{
     },
     cqrs::BarberProfileCqrs,
     domain::{
-        errors::UserDomainError,
         barber_profile::aggregate::{BarberProfileCommand, barber_profile_id_for_user},
+        errors::UserDomainError,
     },
 };
 
@@ -21,10 +21,7 @@ pub struct BarberProfileApp {
 }
 
 impl BarberProfileApp {
-    pub fn new(
-        cqrs: Arc<BarberProfileCqrs>,
-        repository: Arc<dyn BarberProfileRepository>,
-    ) -> Self {
+    pub fn new(cqrs: Arc<BarberProfileCqrs>, repository: Arc<dyn BarberProfileRepository>) -> Self {
         Self { cqrs, repository }
     }
 
@@ -40,7 +37,8 @@ impl BarberProfileApp {
         user_id: Uuid,
     ) -> Result<Option<OwnedBarberProfileRecord>, AppError> {
         let barber_id = barber_profile_id_for_user(user_id);
-        self.cqrs.ensure_projection(&barber_id.to_string())
+        self.cqrs
+            .ensure_projection(&barber_id.to_string())
             .await
             .map_err(AppError::from)?;
         self.repository
@@ -56,7 +54,8 @@ impl BarberProfileApp {
         &self,
         barber_id: Uuid,
     ) -> Result<Option<Uuid>, AppError> {
-        self.cqrs.ensure_projection(&barber_id.to_string())
+        self.cqrs
+            .ensure_projection(&barber_id.to_string())
             .await
             .map_err(AppError::from)?;
         self.repository
@@ -78,7 +77,8 @@ impl BarberProfileApp {
 
         // Repair a previously committed event before deciding whether this
         // account already owns a profile (e.g. client lost the prior response).
-        self.cqrs.ensure_projection(&barber_id.to_string())
+        self.cqrs
+            .ensure_projection(&barber_id.to_string())
             .await
             .map_err(AppError::from)?;
 
@@ -116,7 +116,8 @@ impl BarberProfileApp {
 
         // Query dispatch is asynchronous and reports errors through its
         // handler. Verify/repair the relational projection before returning.
-        self.cqrs.ensure_projection(&barber_id.to_string())
+        self.cqrs
+            .ensure_projection(&barber_id.to_string())
             .await
             .map_err(AppError::from)?;
 
@@ -132,10 +133,7 @@ impl BarberProfileApp {
     }
 }
 
-fn validate_profile_input(
-    display_name: &str,
-    specialty_keys: &[String],
-) -> Result<(), AppError> {
+fn validate_profile_input(display_name: &str, specialty_keys: &[String]) -> Result<(), AppError> {
     let mut violations = Vec::new();
 
     if display_name.is_empty() {
@@ -169,10 +167,7 @@ fn validate_profile_input(
     }
 }
 
-fn invalid_specialty_error(
-    specialty_keys: &[String],
-    invalid: &[String],
-) -> AppError {
+fn invalid_specialty_error(specialty_keys: &[String], invalid: &[String]) -> AppError {
     let violations = specialty_keys
         .iter()
         .enumerate()
@@ -192,8 +187,7 @@ mod tests {
 
     #[test]
     fn create_requires_a_public_display_name_and_specialty() {
-        let Err(AppError::Validation(errors)) =
-            validate_profile_input("", &Vec::<String>::new())
+        let Err(AppError::Validation(errors)) = validate_profile_input("", &Vec::<String>::new())
         else {
             panic!("expected validation errors");
         };
