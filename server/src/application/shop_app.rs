@@ -6,7 +6,10 @@ use crate::{
         error::{AccessError, AppError, ConflictKind, Resource},
         ports::{
             barber_profile_repository::BarberProfileRepository,
-            shop_repository::{PendingShopJoinRequestRecord, ShopRepository, ShopSummaryRecord},
+            shop_repository::{
+                PendingShopInvitationRecord, PendingShopJoinRequestRecord, ShopRepository,
+                ShopSummaryRecord,
+            },
         },
     },
     cqrs::{ShopCqrs, ShopProjectionRecoveryError},
@@ -466,7 +469,17 @@ impl ShopApp {
         Ok(())
     }
 
-    pub async fn list_pending_join_requests(
+    pub async fn list_pending_invitations(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<PendingShopInvitationRecord>, AppError> {
+        self.repository
+            .list_pending_invitations_for_user(user_id)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn list_pending_join_requests(    pub async fn list_pending_join_requests(
         &self,
         owner_user_id: Uuid,
         shop_id: Uuid,
