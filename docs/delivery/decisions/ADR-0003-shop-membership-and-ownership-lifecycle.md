@@ -129,9 +129,9 @@ Added after the verified barber-invitation workflow and locally verified at code
 - Added aggregate tests and expanded PostgreSQL/PostGIS E2E coverage for authorization, inbox scoping, lifecycle timestamps/audit rows, request approval/rejection and loss of authority after revocation.
 - The user reported the complete `cargo test` suite: **119 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E: **1 passed, 0 failed**.
 
-Membership termination/voluntary leave and two-party ownership transfer have been implemented on the branch and are pending local verification.
+Membership termination/voluntary leave, the active member roster and two-party ownership transfer are implemented and locally verified at branch HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011` (2026-12-20).
 
-### Membership termination and voluntary leave — implemented; local verification pending
+### Membership termination and voluntary leave — implemented and locally verified
 
 The current branch adds `TerminateMembership` and `LeaveShop` commands and a single `ShopMembershipTerminated` event. The event retains the membership row, ends any pending manager invitation (cancelled) or active manager grant (revoked), and cancels any pending ownership transfer targeting that member as part of one transactional projection/audit update. The added transfer-ID list has a serde default so previously stored membership-termination events remain readable.
 
@@ -141,16 +141,16 @@ The current branch adds `TerminateMembership` and `LeaveShop` commands and a sin
 - The owner cannot leave until ownership has been transferred.
 - PostgreSQL/PostGIS E2E coverage exercises pending-transfer cancellation both when the proposed owner voluntarily leaves and when the owner terminates that member.
 - The active member roster endpoint is available to the owner or an active manager and returns membership IDs, barber identity, role and effective manager status, so authorized management workflows can address specific memberships.
-- Local `cargo test` and PostgreSQL/PostGIS E2E verification for this slice are pending.
+- Verified together with the ownership-transfer slice at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`: full `cargo test` **122 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS lifecycle E2E **1 passed, 0 failed**.
 
-### Ownership transfer — implemented; local verification pending
+### Ownership transfer — implemented and locally verified
 
 - Only the current owner can propose transfer to an existing active barber membership.
 - The proposed owner receives a recipient-scoped inbox entry and alone may accept or reject; the current owner may withdraw while pending.
 - Acceptance promotes the target's existing membership, demotes the previous owner's existing membership, and updates both `shops.owner_user_id` and `shops.owner_membership_id` in the same projection transaction.
 - The previous owner becomes a barber or receives a manager grant as selected by the proposal. Any pending or active manager grant held by the promoted owner is cancelled or revoked during the same acceptance transaction.
 - Rejected, withdrawn and membership-exit-cancelled proposals remain in `shop_ownership_transfers` history; a new proposal receives a new transfer ID. If the proposed owner leaves or is terminated before accepting, the pending transfer is cancelled in the same membership-termination projection transaction.
-- Local aggregate and PostgreSQL/PostGIS E2E verification is pending.
+- Local verification is complete at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`: full `cargo test` **122 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS lifecycle E2E **1 passed, 0 failed**. The E2E exercises proposal, inbox, withdrawal, rejection, acceptance, projection updates, manager-grant cleanup, voluntary-leave cancellation and owner-termination cancellation.
 
 ## Alternatives considered
 
@@ -161,7 +161,7 @@ The current branch adds `TerminateMembership` and `LeaveShop` commands and a sin
 
 ## Consequences and follow-up
 
-- Ownership transfer, membership termination/leave and roster implementation are present on the branch but require local verification. Termination must end manager grants and cancel a pending transfer targeting the exiting member in the same shop event/projection transaction. Manager-grant and delegated join-request review are locally verified.
+- Ownership transfer, membership termination/leave and roster implementation are locally verified at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The full backend suite reports 122 passed / 0 failed / 1 ignored, and the dedicated PostgreSQL/PostGIS lifecycle E2E reports 1 passed / 0 failed. Termination ends manager grants and cancels a pending transfer targeting the exiting member in the same shop event/projection transaction.
 - Projection updates for membership end, manager grant end and ownership transfer must be in the same database transaction as the audit sequence.
 - Notifications are emitted only after successful state transitions; delivery retries/outbox integration are a separate concern and must not be mixed into domain authorization.
 - Branch-assignment requests, assignment approval, discoverability, mobile coverage, and discovery composition remain later B2 work.
