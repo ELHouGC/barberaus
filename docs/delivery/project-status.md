@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest B2 source HEAD (verification pending):** `184cd55314d7f795a63c15e155e8d747f45ad53f`  
+**Latest B2 source HEAD (verification pending):** `22169513c614bd9e271b8fe45c103bbdfe9dbbef`  
 **Latest user-verified B2 code HEAD:** `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
@@ -79,7 +79,7 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 
 ## Current execution state
 
-At verified code HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the B2.2 join-request, shop-invitation and manager-grant workflows passed local verification: **119 passed, 0 failed, 1 ignored**, plus dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. The next source slice at `184cd55` adds membership termination, voluntary leave and an owner/manager-scoped active roster; local verification is pending. PR #25 remains draft and unmerged.
+At verified code HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the B2.2 join-request, shop-invitation and manager-grant workflows passed local verification: **119 passed, 0 failed, 1 ignored**, plus dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. The membership termination/leave/roster slice and the subsequent ownership-transfer slice are implemented at the latest branch head; both require local verification. The transfer slice adds two-party proposal, recipient inbox, accept/reject/withdraw and atomic owner/membership/manager projection updates. PR #25 remains draft and unmerged.
 
 ## Verification and working rules
 
