@@ -79,7 +79,7 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 
 ## Current execution state
 
-At verified code HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the B2.2 join-request, shop-invitation and manager-grant workflows passed local verification: **119 passed, 0 failed, 1 ignored**, plus dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. The next source slice at `0849411` adds membership termination, voluntary leave and an owner/manager-scoped active roster; local verification is pending. PR #25 remains draft and unmerged.
+At verified code HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the B2.2 join-request, shop-invitation and manager-grant workflows passed local verification: **119 passed, 0 failed, 1 ignored**, plus dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. The next source slice at `184cd55` adds membership termination, voluntary leave and an owner/manager-scoped active roster; local verification is pending. PR #25 remains draft and unmerged.
 
 ## Verification and working rules
 
