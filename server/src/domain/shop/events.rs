@@ -26,6 +26,7 @@ pub enum ShopOwnershipTransferStatus {
     Accepted,
     Rejected,
     Withdrawn,
+    Cancelled,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +180,8 @@ pub enum ShopEvent {
         kind: ShopMembershipTerminationKind,
         cancelled_manager_grant_ids: Vec<Uuid>,
         revoked_manager_grant_ids: Vec<Uuid>,
+        #[serde(default)]
+        cancelled_ownership_transfer_ids: Vec<Uuid>,
         terminated_at: DateTime<Utc>,
     },
 }
