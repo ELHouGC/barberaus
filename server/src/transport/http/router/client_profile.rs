@@ -79,7 +79,7 @@ mod tests {
             },
         },
         config::Config,
-        cqrs::create_cqrs_framework,
+        cqrs::{create_barber_profile_cqrs, create_cqrs_framework},
         domain::user::active_workspace::ActiveWorkspace,
         infrastructure::{
             argon2_password_hasher::Argon2PasswordHasher,
@@ -184,9 +184,10 @@ mod tests {
                 ),
             ),
         );
-        let barber_profile_app = Arc::new(BarberProfileApp::new(Arc::new(
-            PgBarberProfileRepository::new(db_pool.clone()),
-        )));
+        let barber_profile_app = Arc::new(BarberProfileApp::new(
+            create_barber_profile_cqrs(db_pool.clone()),
+            Arc::clone(&barber_profile_app),
+        ));
         let client_profile_app = Arc::new(
             crate::application::client_profile_app::ClientProfileApp::new(
                 client_cqrs,
