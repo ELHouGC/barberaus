@@ -8,7 +8,7 @@ use crate::{
             barber_profile_repository::BarberProfileRepository,
             shop_repository::{
                 PendingShopInvitationRecord, PendingShopJoinRequestRecord,
-                PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopMemberRecord,
+                PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord, ShopManagerGrantRecord, ShopMemberRecord,
                 ShopRepository, ShopSummaryRecord,
             },
         },
@@ -571,6 +571,12 @@ impl ShopApp {
             .list_pending_manager_invitations_for_user(user_id)
             .await
             .map_err(Into::into)
+    }
+
+    pub async fn list_pending_ownership_transfers(
+        &self, user_id: Uuid,
+    ) -> Result<Vec<PendingShopOwnershipTransferRecord>, AppError> {
+        self.repository.list_pending_ownership_transfers_for_user(user_id).await.map_err(Into::into)
     }
 
     pub async fn list_manager_grants(
