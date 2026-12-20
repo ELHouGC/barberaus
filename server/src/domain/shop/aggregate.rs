@@ -171,7 +171,7 @@ pub enum ShopCommand {
     },
     InviteManager {
         actor_user_id: Uuid,
-        membership_id: Uuid,
+        manager_user_id: Uuid,
         manager_grant_id: Uuid,
     },
     DecideManagerInvitation {
@@ -583,7 +583,7 @@ impl Aggregate for ShopAggregate {
             }
             ShopCommand::InviteManager {
                 actor_user_id,
-                membership_id,
+                manager_user_id,
                 manager_grant_id,
             } => {
                 let _shop_id = self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
@@ -593,13 +593,13 @@ impl Aggregate for ShopAggregate {
                 let membership = self
                     .memberships
                     .iter()
-                    .find(|membership| membership.membership_id == membership_id)
+                    .find(|membership| {
+                        membership.user_id == manager_user_id
+                            && membership.status == ShopMembershipStatus::Active
+                            && membership.role == ShopMembershipRole::Barber
+                    })
                     .ok_or(ShopDomainError::ManagerMembershipNotEligible)?;
-                if membership.status != ShopMembershipStatus::Active
-                    || membership.role != ShopMembershipRole::Barber
-                {
-                    return Err(ShopDomainError::ManagerMembershipNotEligible);
-                }
+                let membership_id = membership.membership_id;
                 if self.manager_grants.iter().any(|grant| {
                     grant.membership_id == membership_id
                         && matches!(
@@ -616,8 +616,6 @@ impl Aggregate for ShopAggregate {
                 {
                     return Err(ShopDomainError::ManagerGrantAlreadyExists);
                 }
-                let manager_user_id = membership.user_id;
-
                 sink.write(
                     ShopEvent::ShopManagerInvited {
                         manager_grant_id,
@@ -1715,7 +1713,7 @@ mod tests {
             &shop_id.to_string(),
             ShopCommand::InviteManager {
                 actor_user_id: owner_id,
-                membership_id: pending_membership_id,
+                manager_user_id: member_id,
                 manager_grant_id: Uuid::new_v4(),
             },
         ).await;
@@ -1741,7 +1739,7 @@ mod tests {
             &shop_id.to_string(),
             ShopCommand::InviteManager {
                 actor_user_id: member_id,
-                membership_id: active_membership_id,
+                manager_user_id: member_id,
                 manager_grant_id: grant_id,
             },
         ).await;
@@ -1754,7 +1752,7 @@ mod tests {
             &shop_id.to_string(),
             ShopCommand::InviteManager {
                 actor_user_id: owner_id,
-                membership_id: pending_membership_id,
+                manager_user_id: member_id,
                 manager_grant_id: grant_id,
             },
         )
@@ -1765,7 +1763,7 @@ mod tests {
             &shop_id.to_string(),
             ShopCommand::InviteManager {
                 actor_user_id: owner_id,
-                membership_id: pending_membership_id,
+                manager_user_id: member_id,
                 manager_grant_id: Uuid::new_v4(),
             },
         ).await;
@@ -1839,7 +1837,7 @@ mod tests {
             &shop_id.to_string(),
             ShopCommand::InviteManager {
                 actor_user_id: owner_id,
-                membership_id: manager_membership_id,
+                manager_user_id: manager_id,
                 manager_grant_id: grant_id,
             },
         ).await.unwrap();
@@ -1872,7 +1870,7 @@ mod tests {
             &shop_id.to_string(),
             ShopCommand::InviteManager {
                 actor_user_id: manager_id,
-                membership_id: request_id,
+                manager_user_id: applicant_id,
                 manager_grant_id: Uuid::new_v4(),
             },
         ).await;
@@ -1966,7 +1964,7 @@ mod tests {
             &shop_id.to_string(),
             ShopCommand::InviteManager {
                 actor_user_id: owner_id,
-                membership_id,
+                manager_user_id: manager_id,
                 manager_grant_id: first_grant_id,
             },
         ).await.unwrap();
@@ -1982,7 +1980,7 @@ mod tests {
             &shop_id.to_string(),
             ShopCommand::InviteManager {
                 actor_user_id: owner_id,
-                membership_id,
+                manager_user_id: manager_id,
                 manager_grant_id: next_grant_id,
             },
         ).await.unwrap();
