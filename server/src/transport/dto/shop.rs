@@ -6,7 +6,8 @@ use crate::{
         error::{AppError, Violation},
         ports::shop_repository::{
             PendingShopInvitationRecord, PendingShopJoinRequestRecord,
-            PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopSummaryRecord,
+            PendingShopManagerInvitationRecord, ShopManagerGrantRecord, ShopMemberRecord,
+            ShopSummaryRecord,
         },
         shop_app::{
             CreatedBranchRecord, CreatedShopRecord, ManagerInvitationRecord,
@@ -280,6 +281,31 @@ impl From<PendingShopJoinRequestRecord> for PendingShopJoinRequestResponse {
             barber_id: request.barber_id,
             display_name: request.display_name,
             submitted_at: request.submitted_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ShopMemberResponse {
+    pub membership_id: Uuid,
+    pub user_id: Uuid,
+    pub barber_id: Uuid,
+    pub display_name: String,
+    pub member_role: String,
+    pub is_manager: bool,
+    pub joined_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<ShopMemberRecord> for ShopMemberResponse {
+    fn from(member: ShopMemberRecord) -> Self {
+        Self {
+            membership_id: member.membership_id,
+            user_id: member.user_id,
+            barber_id: member.barber_id,
+            display_name: member.display_name,
+            member_role: member.member_role,
+            is_manager: member.is_manager,
+            joined_at: member.joined_at,
         }
     }
 }
