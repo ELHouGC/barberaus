@@ -6,8 +6,8 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest B2 source HEAD (verification pending):** `c13c71c9de5c8c8caab1133ab1356401338090aa`  
-**Latest user-verified B2 code HEAD:** `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`  
+**Latest B2 source HEAD (locally verified):** `ff0e8daf86dc89742a9f40d7b6bef64941072011`  
+**Latest user-verified B2 code HEAD:** `ff0e8daf86dc89742a9f40d7b6bef64941072011`  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
 **Deferred:** payments, cancellations, reviews, analytics, Backoffice support workflows and community sharing
@@ -37,7 +37,7 @@ The latest PR #23 Android feed fixes still need focused device retesting. These 
 | Capability/workspace separation | Merged in PR #22 | Canonical barber ownership, typed workspace context and protected switching. |
 | Initial barber onboarding | Merged in PR #23 | Owned barber-profile creation, specialties and minimal Barber workspace. Latest focused Android fixes still need retest. |
 | B2.1 shop foundation | Implemented on PR #25 branch | Shop aggregate/events, normalized PostGIS projection, application service and authenticated shop/branch routes. Projection replay, shop-create idempotency and branch projection checks were user-verified at code HEAD `8fbae02`: regular Cargo tests 107 passed / 0 failed / 1 ignored; dedicated PostgreSQL/PostGIS E2E 1 passed / 0 failed. |
-| B2.2 membership lifecycle | Join requests, barber invitations and manager grants implemented and verified; membership termination/leave/roster and ownership transfer implemented, verification pending | The user verified the earlier manager-grant slice at `f733cd6`: **119 passed, 0 failed, 1 ignored** and dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. The current branch adds termination/voluntary leave, active roster, two-party ownership transfer, and atomic cancellation of a pending transfer when its proposed owner leaves or is terminated; the E2E covers both voluntary leave and owner-driven termination. These newer slices are not locally verified yet. |
+| B2.2 membership lifecycle | Implemented and locally verified on PR #25 branch | At HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`, the user ran `cargo fmt`, then `cargo test`: **122 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**. Coverage includes join requests, shop invitations, manager grants, membership termination/voluntary leave, the active roster, two-party ownership transfer, and atomic cancellation of a pending transfer when the proposed owner leaves or is terminated. |
 | B2 barber-to-branch assignments | Not implemented | Explicit requests, owner/manager approval or rejection, retained assignment history and eligibility-driven discovery remain backend work. |
 | B2 mobile coverage | Not implemented | Worldwide, country-neutral administrative-area identity, OSM/Nominatim resolution, geometry persistence and coverage query support remain backend work. |
 | B2 map UI | Deferred to the B2 frontend integration pass | MapLibre GL JS and Stadia vector tiles are documented; credential provisioning, secure native-to-WebView handoff, map UI and branch pin confirmation remain frontend/platform integration work after backend completion. |
