@@ -6,7 +6,7 @@
 
 The client onboarding/discovery foundation and initial barber-profile onboarding are the current platform base. PRs #22 and #23 contain the capability/workspace separation and initial owned barber-profile flow. The user reports 100 Rust tests passing and has run Android E2E; two client-side regressions were found and targeted fixes pushed afterward. Those latest fixes still need a focused retest.
 
-**B2 — shops, memberships, branches, and mobile coverage — is the active milestone.** B2.1, barber join requests, owner-issued barber invitations and manager-grant lifecycle with delegated join-request review are implemented and locally verified on the draft PR #25 branch at HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`. The user reported **119 passed, 0 failed, 1 ignored** and the dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. Membership termination/voluntary leave and two-party ownership transfer remain unimplemented and require separate scope selection. The agreed later order remains B3 service catalogue and barber-owned service management, B4 availability and schedules, then B5 booking workflow.
+**B2 — shops, memberships, branches, and mobile coverage — is the active milestone.** B2.1, barber join requests, owner-issued barber invitations and manager-grant lifecycle with delegated join-request review are implemented and locally verified on the draft PR #25 branch at HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`. The user reported **119 passed, 0 failed, 1 ignored** and the dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. Membership termination/voluntary leave, two-party ownership transfer, shop publication/visibility/closure, branch assignments, mobile coverage, unified discovery and lifecycle integrations remain backend work. The product owner has selected a backend-first sequence: complete B2 backend, then integrate B2 frontend, then begin B3. The agreed later order remains B3 service catalogue and barber-owned service management, B4 availability and schedules, then B5 booking workflow.
 
 Do not jump to the booking workflow while its foundations are not yet delivered. Community sharing is recorded as a later feature and is deferred behind this roadmap.
 
@@ -31,7 +31,7 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 | **B5** | Booking workflow |
 | **Later** | Payments, cancellations, reviews and business analytics |
 
-### B2 — active milestone (shop, membership and manager-grant foundation locally verified)
+### B2 — active milestone (complete backend first, then frontend integration)
 
 - Design and implement first-class shops and shop-owned branches.
 - Support multiple authorized shop memberships per barber.
@@ -40,7 +40,7 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 - Reuse the existing PostGIS `locations` table as canonical physical locations.
 - Use OpenStreetMap-derived map tiles for branch pin selection, with a configurable production-appropriate tile provider/deployment and visible attribution.
 - Inspect and deliberately evolve `barber_location_assignments`; the current development database is disposable, so no legacy row backfill is required. Verify all migrations from an empty database.
-- Keep shop creation, joining/approval, manager-grant lifecycle and branch-management authorization aligned with ADR-0003. Barber join requests, owner-issued shop invitations and the manager-grant lifecycle (including delegated join-request review) are locally verified at branch HEAD `f733cd6`. Membership termination/leave and ownership transfer remain unimplemented B2.2 work and require separate scope selection.
+- Keep shop creation, joining/approval, manager-grant lifecycle and branch-management authorization aligned with ADR-0003. The current implemented slice is locally verified at `f733cd6`. Complete B2 backend in this order: (1) membership termination/voluntary leave, (2) ownership transfer, (3) shop publication/visibility/closure, (4) barber-to-branch assignment lifecycle, (5) worldwide mobile coverage and unified discovery, and (6) required notification/account-deletion integration. Once backend acceptance criteria are met, carry out the dedicated frontend integration pass, including MapLibre/Stadia branch-location UX. Start B3 only after that pass.
 - Keep customer home-visit destinations out of public work-arrangement data; they belong to a future reservation.
 - Defer Support-approved branch hard deletion and closed-shop owner account-deletion resolution until a future Backoffice management system exists. In B2, branch deactivation is supported but hard deletion is not; owner account deletion remains blocked while the account owns a closed shop.
 
