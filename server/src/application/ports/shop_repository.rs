@@ -31,17 +31,35 @@ pub struct PendingShopInvitationRecord {
     pub invited_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingShopManagerInvitationRecord {
+    pub shop_id: Uuid,
+    pub shop_name: String,
+    pub manager_grant_id: Uuid,
+    pub invited_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShopManagerGrantRecord {
+    pub manager_grant_id: Uuid,
+    pub membership_id: Uuid,
+    pub user_id: Uuid,
+    pub barber_id: Uuid,
+    pub display_name: String,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
 #[async_trait]
 pub trait ShopRepository: Send + Sync {
     /// Lists shops for which the account currently has an active membership.
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<ShopSummaryRecord>, RepoError>;
 
-    /// Lists pending barber requests only when the caller is the shop owner.
-    /// Manager access is enabled when manager-grant commands are implemented.
+    /// Lists pending barber requests for the owner or a currently active manager.
     async fn list_pending_join_requests(
         &self,
         shop_id: Uuid,
-        owner_user_id: Uuid,
+        actor_user_id: Uuid,
     ) -> Result<Vec<PendingShopJoinRequestRecord>, RepoError>;
 
     /// Lists only pending invitations addressed to this authenticated account.
@@ -49,4 +67,17 @@ pub trait ShopRepository: Send + Sync {
         &self,
         user_id: Uuid,
     ) -> Result<Vec<PendingShopInvitationRecord>, RepoError>;
+
+    /// Lists pending manager invitations addressed to an active barber member.
+    async fn list_pending_manager_invitations_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<PendingShopManagerInvitationRecord>, RepoError>;
+
+    /// Lists current (pending or active) manager grants for the shop owner.
+    async fn list_manager_grants_for_owner(
+        &self,
+        shop_id: Uuid,
+        owner_user_id: Uuid,
+    ) -> Result<Vec<ShopManagerGrantRecord>, RepoError>;
 }
