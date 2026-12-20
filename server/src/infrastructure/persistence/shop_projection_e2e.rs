@@ -1,12 +1,13 @@
 use crate::{
     application::{
+        barber_profile_app::BarberProfileApp,
         error::{AppError, ConflictKind},
         ports::{
             barber_profile_repository::BarberProfileRepository, shop_repository::ShopRepository,
         },
         shop_app::ShopApp,
     },
-    cqrs::create_shop_cqrs,
+    cqrs::{create_barber_profile_cqrs, create_shop_cqrs},
     domain::shop::{aggregate::NewShopBranch, events::FormerOwnerRole},
     infrastructure::persistence::{
         pg_barber_profile_repository::PgBarberProfileRepository,
@@ -55,14 +56,16 @@ async fn seed_owner(pool: &PgPool, owner_id: Uuid) {
 
 async fn seed_barber(pool: &PgPool, user_id: Uuid, display_name: &str) {
     seed_owner(pool, user_id).await;
-    sqlx::query(
-        "INSERT INTO barber_profiles (user_id, display_name, is_listed) VALUES ($1, $2, TRUE)",
+    let repository: Arc<dyn BarberProfileRepository> =
+        Arc::new(PgBarberProfileRepository::new(pool.clone()));
+    let app = BarberProfileApp::new(create_barber_profile_cqrs(pool.clone()), repository);
+    app.create_profile(
+        user_id,
+        display_name.to_string(),
+        vec!["haircutting".to_string()],
     )
-    .bind(user_id)
-    .bind(display_name)
-    .execute(pool)
     .await
-    .expect("seed test barber profile");
+    .expect("seed test barber profile through BarberProfileAggregate");
 }
 
 /// Exercises the real PostgreSQL event store, CQRS dispatch, relational
@@ -87,25 +90,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
 
     let owner_id = Uuid::new_v4();
     seed_owner(&pool, owner_id).await;
-    sqlx::query(
-        r#"
-        INSERT INTO barber_profiles (user_id, display_name, is_listed)
-        VALUES ($1, 'Projection E2E Barber', TRUE)
-        "#,
-    )
-    .bind(owner_id)
-    .execute(&pool)
-    .await
-    .expect("seed the owner's barber profile required by ShopApp");
+    seed_barber(&pool, owner_id, "Projection E2E Barber").await;
 
     let cqrs = create_shop_cqrs(pool.clone());
     let shop_repository: Arc<dyn ShopRepository> = Arc::new(PgShopRepository::new(pool.clone()));
     let barber_profile_repository: Arc<dyn BarberProfileRepository> =
         Arc::new(PgBarberProfileRepository::new(pool.clone()));
+    let barber_profile_app = Arc::new(BarberProfileApp::new(
+        create_barber_profile_cqrs(pool.clone()),
+        barber_profile_repository,
+    ));
     let shop_app = ShopApp::new(
         Arc::clone(&cqrs),
         shop_repository,
-        barber_profile_repository,
+        barber_profile_app,
     );
 
     let shop_idempotency_key = Uuid::new_v4();
