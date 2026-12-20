@@ -6,8 +6,8 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest B2 source HEAD (verification pending):** `c13c71c9de5c8c8caab1133ab1356401338090aa`  
-**Latest user-verified B2 code HEAD:** `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`  
+**Latest B2 source HEAD (locally verified):** `ff0e8daf86dc89742a9f40d7b6bef64941072011`  
+**Latest user-verified B2 code HEAD:** `ff0e8daf86dc89742a9f40d7b6bef64941072011`  
 **Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
 
 ## Current state
@@ -59,11 +59,11 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-**Remaining B2 backend scope:** verify the membership termination/leave/roster and ownership-transfer slices; shop publication, visibility, close/reopen; barber-to-branch assignment lifecycle; worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The product owner has selected the sequence: finish these backend capabilities first, then perform the frontend integration pass, then begin B3.
+**Remaining B2 backend scope:** shop publication, visibility and close/reopen; barber-to-branch assignment lifecycle; worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The membership termination/leave/roster and ownership-transfer slices are now locally verified. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
 
 ## Execution status
 
-**Current implementation slice: ownership-transfer lifecycle hardening.** Implemented on `feat/b2-shop-domain-foundation` at source HEAD `9814b876ee37e446e8384cbb507d418bb26d6630`; local verification is pending. The membership termination/leave and roster slice is also still pending local verification. Ownership transfer includes owner-only proposals to an existing active barber membership, a recipient-only pending-transfer inbox, recipient accept/reject, owner withdrawal, and atomic acceptance projection updating both membership roles and both shop owner pointers. The previous owner becomes a barber or manager as selected; manager grants held by the promoted member are cancelled/revoked. A pending transfer is now cancelled atomically if its proposed owner leaves or is terminated, preventing an orphaned proposal from blocking future transfers. The dedicated PostgreSQL/PostGIS E2E now exercises both exit paths and verifies that the owner can create a fresh proposal afterward. Do not start shop publication/closure in this slice.
+**Latest completed backend slice: membership termination, roster and two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` and locally verified at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The transfer lifecycle includes owner-only proposals to an existing active barber membership, recipient-only inbox/accept/reject, owner withdrawal, atomic acceptance projection updating both membership roles and both shop owner pointers, and manager-grant cleanup. A pending transfer targeting a member is cancelled atomically if that member leaves or is terminated; the E2E verifies both exit paths and that the owner can create a fresh proposal afterward. No subsequent implementation slice has started; the user has paused implementation to ask a separate question.
 
 ### Implemented in this slice
 
@@ -76,7 +76,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Aggregate commands/events, transactional PostgreSQL/audit projections, HTTP DTOs/handlers/routes and error mappings are added.
 - Shop/barber invitations remain owner-only. The new manager appointment is a separate permission grant, not a barber membership or a shop invitation.
 
-### Membership termination and roster API — implemented; verification pending
+### Membership termination and roster API — implemented and locally verified at `ff0e8da`
 
 
 
@@ -85,7 +85,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - `POST /api/v1/me/shops/{shop_id}/leave` — active barber member leaves; owner must transfer ownership first.
 - Membership history is retained. Pending manager grants are cancelled, active grants revoked, and any pending ownership transfer targeting that member is cancelled in the same event/projection transaction as membership termination.
 
-### Ownership transfer API — implemented; verification pending
+### Ownership transfer API — implemented and locally verified at `ff0e8da`
 
 - `POST /api/v1/me/shops/{shop_id}/ownership-transfers` — owner proposes a transfer to an existing active member; body includes `proposed_owner_membership_id` and `previous_owner_role` (`barber` or `manager`).
 - `GET /api/v1/me/ownership-transfers` — proposed owner's pending transfer inbox.
@@ -142,7 +142,7 @@ At branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the user confirmed:
 - Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
 - A formatting-only commit, `(style): apply code formating`, was pushed after restoring the stashed formatting changes.
 
-The earlier two compiler warnings remain deferred for later review, as requested. After the current membership termination/leave slice passes local verification, implement two-party ownership transfer as a separate backend slice. Then complete shop publication/visibility/closure, branch assignments, mobile coverage, unified discovery and required lifecycle notifications/account-deletion integration. Only after the B2 backend acceptance criteria are met should frontend integration begin. B3 starts after that integration pass; B4 and B5 remain later.
+Membership termination/leave/roster and two-party ownership transfer are now locally verified together at `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The next B2 backend work remains shop publication/visibility/closure, branch assignments, mobile coverage, unified discovery and required lifecycle notifications/account-deletion integration. Do not start another slice until the user's separate question has been addressed. Only after B2 backend acceptance criteria are met should frontend integration begin; B3 follows that integration pass, with B4 and B5 later.
 
 ## Source and architecture facts
 
