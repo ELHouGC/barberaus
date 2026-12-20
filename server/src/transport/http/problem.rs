@@ -128,11 +128,6 @@ fn classify(err: &AppError) -> Spec {
 fn client_profile(e: &ClientDomainError) -> Spec {
     use ClientDomainError::*;
     match e {
-        InvalidDisplayName | InvalidSpecialties => spec(
-            S::UNPROCESSABLE_ENTITY,
-            "INVALID_BARBER_PROFILE",
-            "Invalid barber profile details",
-        ),
         AlreadyInitialized => spec(
             S::CONFLICT,
             "CLIENT_PROFILE_ALREADY_INITIALIZED",
