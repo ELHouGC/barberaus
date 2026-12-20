@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::domain::shop::{
     aggregate::ShopAggregate,
-    events::{ShopBranchSnapshot, ShopEvent},
+    events::{ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind},
 };
 
 pub struct PgShopProjectionQuery {
@@ -882,6 +882,105 @@ impl PgShopProjectionQuery {
                         "membership_id": membership_id,
                         "manager_user_id": manager_user_id,
                         "revoked_by_user_id": revoked_by_user_id
+                    }),
+                )
+            }
+            ShopEvent::ShopMembershipTerminated {
+                membership_id,
+                member_user_id,
+                actor_user_id,
+                kind,
+                cancelled_manager_grant_ids,
+                revoked_manager_grant_ids,
+                terminated_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_memberships
+                    SET membership_status = 'terminated', ended_at = $4
+                    WHERE shop_id = $1
+                      AND membership_id = $2
+                      AND user_id = $3
+                      AND membership_status = 'active'
+                      AND member_role = 'barber'
+                    "#,
+                )
+                .bind(aggregate_shop_id)
+                .bind(membership_id)
+                .bind(member_user_id)
+                .bind(terminated_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                for manager_grant_id in cancelled_manager_grant_ids {
+                    let result = sqlx::query(
+                        r#"
+                        UPDATE shop_manager_grants
+                        SET grant_status = 'cancelled', decided_at = $4, ended_at = $4
+                        WHERE shop_id = $1
+                          AND manager_grant_id = $2
+                          AND membership_id = $3
+                          AND grant_status = 'pending_acceptance'
+                        "#,
+                    )
+                    .bind(aggregate_shop_id)
+                    .bind(manager_grant_id)
+                    .bind(membership_id)
+                    .bind(terminated_at)
+                    .execute(&mut *tx)
+                    .await?;
+                    if result.rows_affected() != 1 {
+                        return Err(sqlx::Error::RowNotFound);
+                    }
+                }
+
+                for manager_grant_id in revoked_manager_grant_ids {
+                    let result = sqlx::query(
+                        r#"
+                        UPDATE shop_manager_grants
+                        SET grant_status = 'revoked', ended_at = $4
+                        WHERE shop_id = $1
+                          AND manager_grant_id = $2
+                          AND membership_id = $3
+                          AND grant_status = 'active'
+                        "#,
+                    )
+                    .bind(aggregate_shop_id)
+                    .bind(manager_grant_id)
+                    .bind(membership_id)
+                    .bind(terminated_at)
+                    .execute(&mut *tx)
+                    .await?;
+                    if result.rows_affected() != 1 {
+                        return Err(sqlx::Error::RowNotFound);
+                    }
+                }
+
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(terminated_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                let termination_kind = match kind {
+                    ShopMembershipTerminationKind::RemovedByShop => "removed_by_shop",
+                    ShopMembershipTerminationKind::VoluntaryLeave => "voluntary_leave",
+                };
+
+                (
+                    "ShopMembershipTerminated",
+                    Some(*actor_user_id),
+                    *terminated_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "membership_id": membership_id,
+                        "member_user_id": member_user_id,
+                        "kind": termination_kind,
+                        "cancelled_manager_grant_ids": cancelled_manager_grant_ids,
+                        "revoked_manager_grant_ids": revoked_manager_grant_ids
                     }),
                 )
             }
