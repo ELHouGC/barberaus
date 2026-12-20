@@ -12,7 +12,7 @@ use crate::{
             BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest, OwnershipTransferResponse, ProposeOwnershipTransferRequest,
             InviteShopBarberRequest, InviteShopManagerRequest, MembershipRequestResponse,
             PendingShopInvitationResponse, PendingShopJoinRequestResponse,
-            PendingShopManagerInvitationResponse, ShopCreatedResponse, ShopInvitationResponse,
+            PendingShopManagerInvitationResponse, PendingShopOwnershipTransferResponse, ShopCreatedResponse, ShopInvitationResponse,
             ShopManagerGrantResponse, ShopManagerInvitationResponse, ShopMemberResponse,
             ShopSummaryResponse,
         },
@@ -300,6 +300,14 @@ pub async fn leave_shop(
     state.shop_app.leave_shop(auth.user_id(), shop_id).await?;
 
     Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn list_my_pending_ownership_transfers(
+    State(state): State<AppState>, auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<PendingShopOwnershipTransferResponse>>>, AppError> {
+    let transfers = state.shop_app.list_pending_ownership_transfers(auth.user_id()).await?
+        .into_iter().map(Into::into).collect();
+    Ok(Json(ApiResponse::success(transfers)))
 }
 
 pub async fn propose_shop_ownership_transfer(
