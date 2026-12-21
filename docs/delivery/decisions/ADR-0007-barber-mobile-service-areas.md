@@ -77,7 +77,7 @@ Only as part of this cutover should the legacy `barber_location_assignments` que
 
 ## Implementation sequence
 
-1. **Preparatory implementation added; local verification pending:** extend the Nominatim location suggestion contract with optional OSM object identity and feature metadata. General location suggestions remain usable when these fields are absent.
+1. **Preparatory implementation verified at `44b9a66`:** Nominatim location suggestions expose optional OSM object identity and feature metadata. The user reported the focused mapping test and full Cargo suite (**133 passed, 0 failed, 2 ignored**) plus the client production build passing. General location suggestions remain usable when these fields are absent.
 2. Add backend area-resolution/validation using Nominatim lookup and GeoJSON output. Test missing objects, non-area objects, invalid/empty geometry and valid Polygon/MultiPolygon conversion.
 3. Add the shared geographic-area catalogue and barber-selected-area projection with replay-safe persistence.
 4. Add barber-owned set/list/remove API operations, ownership checks and aggregate tests.
