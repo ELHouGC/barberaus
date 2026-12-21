@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest implementation code HEAD:** `44b9a6611c4fcf91c18018eec7ebac81c87aec04`  
+**Latest implementation code HEAD:** `55ce5f6a50d3da367bca7cf1b2d651bc960f3251`  
 **Latest full-suite verified code HEAD:** `44b9a6611c4fcf91c18018eec7ebac81c87aec04`  
 **Latest targeted PostgreSQL/PostGIS E2E verified HEAD:** `72b0251a57ce4670816737b632e1da03950106c7`  
 **Current unverified slice:** local mobile service areas (requirements and design not yet finalized)  
@@ -112,7 +112,7 @@ The user verified the shop publication/visibility/closure slice after the Barber
 - Earlier B2.1 baseline at `8fbae02`: **107 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**.
 - Latest user-reported full-suite verification before the shop lifecycle slice: `cargo test` **122 passed, 0 failed, 1 ignored**; dedicated BarberProfile and Shop/PostGIS E2Es each **1 passed**. This verifies the event-sourced BarberProfile correction together with the prior shop membership/manager/ownership work.
 - The formatting-only commit `f733cd6` is pushed on top of the verified implementation and test-cleanup changes.
-- Verified preparatory slice: location-search suggestions now expose optional OSM object identity and feature metadata. The user reported the focused test and full suite **133 passed, 0 failed, 2 ignored**, plus client `npm run build` at `44b9a66`. The complete local mobile-service-area feature remains outstanding and is distinct from Barberaus's worldwide product scope. Barber-to-branch assignment lifecycle, migration, projections and expanded E2E are user-verified.
+- Verified preparatory slice: location-search suggestions expose optional OSM object identity and feature metadata. The user reported the focused test and full suite **133 passed, 0 failed, 2 ignored**, plus client `npm run build` at `44b9a66`. A subsequent selected-boundary lookup slice at `55ce5f6` is pending local verification. The complete local mobile-service-area feature remains outstanding and is distinct from Barberaus's worldwide product scope. Barber-to-branch assignment lifecycle, migration, projections and expanded E2E are user-verified.
 - Agreed sequence: complete B2 backend APIs, lifecycle rules, persistence and tests; then integrate B2 workflows in the frontend (including MapLibre/Stadia); then start B3 service catalogue work.
 - Agreed sequence: complete all B2 backend APIs, lifecycle rules, persistence and tests; then integrate the B2 workflows in the frontend (including MapLibre/Stadia); then start B3 service catalogue work.
 - The earlier reported run emitted two compiler warnings. The user deferred their review; they do not block this implementation pass.
