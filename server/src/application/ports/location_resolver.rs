@@ -25,6 +25,12 @@ pub struct LocationSuggestion {
     pub region: Option<String>,
     pub country: Option<String>,
     pub country_code: Option<String>,
+    /// Stable OpenStreetMap object identity when the result represents an OSM object.
+    pub osm_type: Option<String>,
+    pub osm_id: Option<i64>,
+    /// Nominatim feature classification (for example boundary/administrative).
+    pub feature_class: Option<String>,
+    pub feature_type: Option<String>,
 }
 
 #[async_trait]
