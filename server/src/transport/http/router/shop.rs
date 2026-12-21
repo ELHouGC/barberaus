@@ -12,12 +12,15 @@ use crate::{
             create_shop_branch, deactivate_shop_branch, decline_shop_invitation,
             decline_shop_manager_invitation, invite_shop_barber, invite_shop_manager, leave_shop,
             list_my_pending_ownership_transfers, list_my_shop_invitations,
-            list_my_shop_manager_invitations, list_my_shops, list_pending_shop_join_requests,
-            list_shop_manager_grants, list_shop_members, propose_shop_ownership_transfer,
-            publish_shop, reactivate_shop_branch, reject_shop_join_request,
-            reject_shop_ownership_transfer, reopen_shop, revoke_shop_manager_grant,
+            list_my_shop_manager_invitations, list_my_shops, list_my_shop_branch_assignments,
+            list_pending_shop_join_requests, list_shop_branch_assignments, list_shop_manager_grants,
+            list_shop_members, propose_shop_ownership_transfer,
+            publish_shop, reactivate_shop_branch, reject_shop_branch_assignment,
+            reject_shop_join_request, reject_shop_ownership_transfer, reopen_shop,
+            request_shop_branch_assignment, revoke_shop_manager_grant,
             set_shop_visibility, submit_shop_join_request, terminate_shop_membership,
-            withdraw_shop_join_request, withdraw_shop_ownership_transfer,
+            withdraw_shop_branch_assignment, withdraw_shop_join_request, withdraw_shop_ownership_transfer,
+            approve_shop_branch_assignment, end_shop_branch_assignment,
         },
         middlewares::auth::require_auth,
     },
@@ -29,6 +32,34 @@ pub fn create_router(app_state: AppState) -> Router {
         .route(
             "/api/v1/me/ownership-transfers",
             get(list_my_pending_ownership_transfers),
+        )
+        .route(
+            "/api/v1/shops/{shop_id}/branches/{branch_id}/assignments",
+            post(request_shop_branch_assignment),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/branch-assignments",
+            get(list_shop_branch_assignments),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/my-branch-assignments",
+            get(list_my_shop_branch_assignments),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/branch-assignments/{assignment_id}/approve",
+            post(approve_shop_branch_assignment),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/branch-assignments/{assignment_id}/reject",
+            post(reject_shop_branch_assignment),
+        )
+        .route(
+            "/api/v1/shops/{shop_id}/branch-assignments/{assignment_id}/withdraw",
+            post(withdraw_shop_branch_assignment),
+        )
+        .route(
+            "/api/v1/shops/{shop_id}/branch-assignments/{assignment_id}/end",
+            post(end_shop_branch_assignment),
         )
         .route(
             "/api/v1/me/shops/{shop_id}/ownership-transfers",
