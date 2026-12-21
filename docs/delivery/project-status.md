@@ -9,8 +9,8 @@
 **Latest implementation code HEAD:** `72b0251a57ce4670816737b632e1da03950106c7`  
 **Latest full-suite verified code HEAD:** `03c451e768e57706e8ac3dbbbfbd50c0ad8c55ad`  
 **Latest targeted PostgreSQL/PostGIS E2E verified HEAD:** `72b0251a57ce4670816737b632e1da03950106c7`  
-**Current unverified slice:** worldwide mobile coverage  
-**Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
+**Current unverified slice:** local mobile service areas (requirements and design not yet finalized)  
+**Current milestone:** B2 — Shops, memberships, branches and local mobile service areas  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
 **Deferred:** payments, cancellations, reviews, analytics, Backoffice support workflows and community sharing
 
@@ -43,8 +43,8 @@ The latest PR #23 Android feed fixes still need focused device retesting. These 
 | B2.2 membership lifecycle | Implemented and locally verified on PR #25 branch | At HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`, the user ran `cargo fmt`, then `cargo test`: **122 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**. Coverage includes join requests, shop invitations, manager grants, membership termination/voluntary leave, the active roster, two-party ownership transfer, and atomic cancellation of a pending transfer when the proposed owner leaves or is terminated. |
 | B2 shop publication/visibility/closure | Implemented and locally verified | User-reported full suite: **127 passed, 0 failed, 2 ignored**; dedicated Shop/PostgreSQL/PostGIS E2E: **1 passed**. Covers private publication, visibility independence, reversible closure and closed-shop guards. |
 | B2 barber-to-branch assignments | Implemented and locally verified on PR #25 branch | Full `cargo test`: **132 passed, 0 failed, 2 ignored** at parent HEAD `03c451e768e57706e8ac3dbbbfbd50c0ad8c55ad`; after a test-only audit-count correction, dedicated Shop/PostgreSQL/PostGIS E2E: **1 passed, 0 failed** at HEAD `72b0251a57ce4670816737b632e1da03950106c7`. Covers assignment lifecycle, branch deactivation, membership-exit cleanup, history reads and transactional projection. |
-| B2 mobile coverage | Not implemented; architecture proposal in ADR-0007 | Proposed country-neutral OSM object identity, shared PostGIS polygon catalogue and barber-owned coverage projection. Boundary eligibility, overlap/area-count rules, geometry refresh and production-wide Nominatim capacity need review before implementation. |
-| B2 unified shop/mobile discovery | Not implemented | Public discovery must combine published + visible shops, active confirmed branches and eligible assigned listed barbers with mobile coverage, deduplicating barber results. |
+| B2 local mobile service areas | Not implemented; product behavior and data representation not yet agreed | This is the bounded area in which an individual barber is willing and able to travel to clients. Do not assume worldwide reach, administrative polygons, radius semantics or a particular geometry model before defining the product rules. |
+| B2 unified shop/mobile discovery | Not implemented | Public discovery must combine published + visible shops, active confirmed branches and eligible assigned listed barbers with any configured local mobile-service area, deduplicating barber results. |
 | B2 map UI | Deferred to the B2 frontend integration pass | MapLibre GL JS and Stadia vector tiles are documented; credential provisioning, secure native-to-WebView handoff, map UI and branch pin confirmation remain frontend/platform integration work after backend completion. |
 | Service catalogue | Not implemented; B3 | Specialties are not bookable services. |
 | Availability and schedules | Not implemented; B4 | No schedule/exception/slot model. |
@@ -93,7 +93,7 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 - Authentication identifies the caller; shop role is checked by the aggregate or an explicit server-side repository query, never from client-supplied role data.
 - Shop invitations, recipient inbox and invitee acceptance/decline are implemented. The manager-grant lifecycle is also implemented and locally verified: owner appointment by public `barber_id`, invitee acceptance/decline, owner cancellation/revocation, retained grant history, recipient-scoped inbox, owner grant listing, effective `is_manager` summary state, and active-manager join-request review. Membership termination, voluntary leave, roster and two-party ownership transfer are also locally verified.
 - Shop publication, visibility and reversible closure are locally verified: the user reported **127 passed, 0 failed, 2 ignored** and the dedicated Shop/PostgreSQL/PostGIS E2E **1 passed**.
-- Branch assignments are implemented and locally verified. Remaining B2 backend work is worldwide mobile coverage, unified shop/mobile discovery, and notification/account-deletion integration. Map UI and Stadia integration belong to the frontend pass after the B2 backend is complete.
+- Branch assignments are implemented and locally verified. Remaining B2 backend work is local mobile-service areas, unified shop/mobile discovery, and notification/account-deletion integration. Map UI and Stadia integration belong to the frontend pass after the B2 backend is complete.
 
 ## Geographic and map architecture
 
@@ -112,7 +112,7 @@ The user verified the shop publication/visibility/closure slice after the Barber
 - Earlier B2.1 baseline at `8fbae02`: **107 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**.
 - Latest user-reported full-suite verification before the shop lifecycle slice: `cargo test` **122 passed, 0 failed, 1 ignored**; dedicated BarberProfile and Shop/PostGIS E2Es each **1 passed**. This verifies the event-sourced BarberProfile correction together with the prior shop membership/manager/ownership work.
 - The formatting-only commit `f733cd6` is pushed on top of the verified implementation and test-cleanup changes.
-- Current unverified source slice: worldwide mobile coverage. Barber-to-branch assignment lifecycle, migration, projections and expanded E2E are user-verified.
+- Current unverified source slice: the local mobile-service-area feature. This is distinct from Barberaus's worldwide product scope; it does not imply that an individual barber serves worldwide. Barber-to-branch assignment lifecycle, migration, projections and expanded E2E are user-verified.
 - Agreed sequence: complete B2 backend APIs, lifecycle rules, persistence and tests; then integrate B2 workflows in the frontend (including MapLibre/Stadia); then start B3 service catalogue work.
 - Agreed sequence: complete all B2 backend APIs, lifecycle rules, persistence and tests; then integrate the B2 workflows in the frontend (including MapLibre/Stadia); then start B3 service catalogue work.
 - The earlier reported run emitted two compiler warnings. The user deferred their review; they do not block this implementation pass.
