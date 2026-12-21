@@ -1,13 +1,13 @@
 # Delivery Handoff — B2 Work Arrangements
 
-**Snapshot date:** 2026-12-20  
+**Snapshot date:** 2026-12-21  
 **Repository:** `ELHouGC/barberaus`  
 **Implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest B2 source HEAD (verification pending):** `9cc54f670ef0df07136705c4eec9990cfb65f768`  
-**Latest user-verified B2 code HEAD:** `ff0e8daf86dc89742a9f40d7b6bef64941072011`  
+**Latest B2 source HEAD (verification pending):** `6c9f68a7a1facb418bfdf40f737f1c4547816cbe`  
+**Latest user-verified B2 code HEAD before the shop lifecycle slice:** `3fca23d53455274ceb3fe4f83cc76f22a5386db9`  
 **Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
 
 ## Current state
@@ -60,28 +60,34 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-**Remaining B2 backend scope:** verify the new BarberProfileAggregate/onboarding/projection correction; then implement shop publication, visibility and close/reopen; barber-to-branch assignment lifecycle; worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. Membership termination/leave/roster and ownership transfer remain locally verified at the prior baseline. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
+**Remaining B2 backend scope:** implement the barber-to-branch assignment lifecycle; worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The BarberProfileAggregate correction is locally verified. Shop publication, visibility and close/reopen are implemented on the current branch but await local verification. Membership termination/leave/roster and ownership transfer remain locally verified at the prior baseline. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
 
 ## Execution status
 
-**Current implementation slice: BarberProfileAggregate and owned-profile lifecycle correction.** Implemented on `feat/b2-shop-domain-foundation` at HEAD `9cc54f670ef0df07136705c4eec9990cfb65f768`; local verification is pending. This replaces direct SQL onboarding with an event-sourced create command, a transactional `barber_profiles` and audit projection, ordered replay-on-access recovery, and a mandatory account owner. ShopApp now resolves and validates barber identities through the shared BarberProfileApp. Shop memberships, shop invitations, manager grants, branches, ownership transfers and future branch assignments remain ShopAggregate responsibilities. See ADR-0004. The prior membership/ownership baseline at `ff0e8da` remains user-verified; do not treat the new profile slice as tested yet.
+**Verified implementation slice: BarberProfileAggregate and owned-profile lifecycle correction.** Implemented on `feat/b2-shop-domain-foundation`. The user reported `cargo test`: **122 passed, 0 failed, 1 ignored**, plus the BarberProfile projection E2E **1 passed** and the Shop/PostGIS E2E **1 passed**. This replaces direct SQL onboarding with an event-sourced create command, a transactional `barber_profiles` and audit projection, ordered replay-on-access recovery, and mandatory account ownership. ShopApp uses the shared BarberProfileApp to resolve barber identities. Shop memberships, invitations, manager grants, branches, ownership transfers and future branch assignments remain ShopAggregate responsibilities. See ADR-0004. This does not add a BarberProfile recovery worker; repair remains synchronous replay-on-access.
 
 **Previous completed backend slice: membership termination, roster and two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` and locally verified at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The transfer lifecycle includes owner-only proposals to an existing active barber membership, recipient-only inbox/accept/reject, owner withdrawal, atomic acceptance projection updating both membership roles and both shop owner pointers, and manager-grant cleanup. A pending transfer targeting a member is cancelled atomically if that member leaves or is terminated; the E2E verifies both exit paths and that the owner can create a fresh proposal afterward.
 
-### Local verification for the current BarberProfile slice — pending
+### Current local verification — shop publication/visibility/closure slice pending
 
-This correction intentionally changes the initial development migrations because the development database is disposable. Recreate the local development database and the dedicated PostgreSQL/PostGIS database used by `TEST_DATABASE_URL` from empty, then apply the complete updated migration sequence. This is a deliberate schema rebuild, not a workaround for a stale SQLx migration binary; do not carry old migration history into this clean reset.
-
-From `server/`, run:
+This slice adds no migration and does not require a database reset. From `server/`, run:
 
 ```powershell
 cargo fmt
 cargo test
-cargo test barber_profile_cqrs_projects_onboarding_and_retains_its_event_history -- --ignored --nocapture
 cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture
 ```
 
-Run the two ignored PostgreSQL E2E tests sequentially against the dedicated disposable `TEST_DATABASE_URL`. The profile E2E verifies source-event persistence, atomic projection rollback, retry-on-access recovery, account ownership and audit history. The shop E2E verifies that existing shop creation, membership and invitation flows seed and resolve barber profiles through the aggregate-backed application service.
+The Shop/PostGIS E2E now additionally covers publication while remaining privately listed, owner visibility changes, close/reopen state restoration, closed-shop join/invitation guards, and the corresponding audit event sequence. The profile E2E was already run successfully before this shop-only slice; rerun it only if subsequent changes touch BarberProfile persistence.
+
+### Shop publication and closure workflow — implemented; local verification pending
+
+- `POST /api/v1/me/shops/{shop_id}/publish` — owner publishes a draft shop.
+- `POST /api/v1/me/shops/{shop_id}/visibility` — body: `{ "enabled": true|false }`; owner changes the public visibility preference independently from publication status.
+- `POST /api/v1/me/shops/{shop_id}/close` and `POST /api/v1/me/shops/{shop_id}/reopen` — owner closes or reopens; reopening restores the previous draft/published state.
+- `GET /api/v1/me/shops` now includes `public_visibility_enabled` in each summary.
+- Lifecycle changes are persisted as ShopAggregate events and projected into `shops` plus `shop_audit_events` atomically. The existing schema already contains `status`, `public_visibility_enabled` and `closed_at`; no migration was added.
+- Actual public discovery filtering is not implemented in this slice. It will be enforced with branch assignments and the unified discovery query.
 
 ### Shop invitation workflow
 
@@ -160,7 +166,7 @@ At branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the user confirmed:
 - Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
 - A formatting-only commit, `(style): apply code formating`, was pushed after restoring the stashed formatting changes.
 
-Membership termination/leave/roster and two-party ownership transfer are now locally verified together at `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The next B2 backend work remains shop publication/visibility/closure, branch assignments, mobile coverage, unified discovery and required lifecycle notifications/account-deletion integration. Do not start another slice until the user's separate question has been addressed. Only after B2 backend acceptance criteria are met should frontend integration begin; B3 follows that integration pass, with B4 and B5 later.
+Membership termination/leave/roster and two-party ownership transfer are locally verified together at `ff0e8daf86dc89742a9f40d7b6bef64941072011`. Shop publication/visibility/closure is the current unverified implementation slice. Remaining backend scope after its verification is branch assignments, worldwide mobile coverage, unified discovery, and required lifecycle notifications/account-deletion integration. Only after B2 backend acceptance criteria are met should frontend integration begin; B3 follows that integration pass, with B4 and B5 later.
 
 ## Source and architecture facts
 
@@ -170,7 +176,7 @@ Membership termination/leave/roster and two-party ownership transfer are now loc
 - `AuthContext` provides `user_id` and `active_workspace`; `require_auth` authenticates but does not authorize shop membership or roles.
 - The legacy `user_shop_memberships` in the initial auth migration has a `tenant_id/role/is_active` scaffold. It is not the B2 model and should not be reused. No runtime reference was found in the B2.1 source audit; leave it untouched until a dedicated retirement migration.
 - One `BarberProfileAggregate` event stream exists per barber profile and projects the canonical profile row plus a queryable audit timeline transactionally. ShopApp uses the shared BarberProfileApp to resolve account ownership and public `barber_id` values.
-- One `ShopAggregate` event stream exists per shop. It owns shop creation, branches, memberships, shop/manager invitations, manager grants, ownership transfers and future barber-to-branch assignments. Do not duplicate these shop-scoped relationship events in BarberProfileAggregate. Its custom `cqrs_es::Query<ShopAggregate>` updates normalized relational rows and PostGIS atomically. `GenericQuery` remains suitable for the simple JSONB `AccountView`.
+- One `ShopAggregate` event stream exists per shop. It owns shop identity and publication/visibility/closure state, branches, memberships, shop/manager invitations, manager grants, ownership transfers and future barber-to-branch assignments. Do not duplicate these shop-scoped relationship events in BarberProfileAggregate. Its custom `cqrs_es::Query<ShopAggregate>` updates normalized relational rows and PostGIS atomically. `GenericQuery` remains suitable for the simple JSONB `AccountView`.
 - Nominatim is already used for reverse lookup and text search. The current Algeria-only extract is a local development capacity constraint, not product scope. Keep B2 country-neutral/worldwide.
 - MapLibre GL JS and the initial Stadia vector-tile target, provider replaceability, source zoom, cache and credit constraints are recorded in [ADR-0001](decisions/ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
 
@@ -181,9 +187,12 @@ Membership termination/leave/roster and two-party ownership transfer are now loc
 - A shop is a shared business identity independent of a barber profile. The architecture can support a non-barber owner; initial shop creation is currently exposed to accounts with an owned barber profile.
 - Every shop has exactly one owner. Shop name is required but not globally unique. Description, logo, cover image and contact information are optional.
 - Branches have stable IDs, a required display name unique within their shop, and one explicitly confirmed physical PostGIS location. GPS/reverse-geocoding are suggestions; the owner/authorized manager must confirm the adjusted pin.
-- Shop starts private. Shop visibility/closure overrides branch eligibility. A shop becomes discoverable only when normal visibility rules, a confirmed active branch and at least one eligible barber are satisfied.
+- A shop starts in `draft`, which is private regardless of its visibility preference. Only the owner may publish, change public visibility, close or reopen the shop. Publication and `public_visibility_enabled` are separate states.
+- Closing preserves the shop and its history. It records whether the shop was `draft` or `published`; reopening restores that previous state rather than implicitly publishing a draft. The owner may prepare the visibility preference while the shop is closed.
+- A closed shop blocks new join requests and invitations, branch-management changes and acceptance/approval transitions. Existing pending requests/invitations may still be rejected, declined, cancelled or withdrawn; closing does not erase or silently accept them.
+- A shop becomes discoverable only when it is `published`, `public_visibility_enabled = true`, has a confirmed active branch and has at least one eligible barber. The final conjunction belongs in the unified discovery query; the current lifecycle API does not itself implement public discovery.
 - An eligible barber requires active shop membership, an explicitly approved active assignment to that branch, and a listed public barber profile. Pending/rejected assignment requests do not count. An unstaffed branch remains stored but hidden.
-- Shop closure preserves records and disables new join requests/invitations and branch assignments. Reopening does not bypass eligibility/visibility.
+- Shop closure preserves records and disables new join requests/invitations and branch assignments. It also blocks acceptance/approval while closed but leaves decline/rejection/withdrawal paths available to resolve pending work. Reopening restores the prior draft/published state and does not bypass eligibility/visibility.
 - Multi-branch support is structurally uncapped. Any future paid-plan limits are server-side entitlements; downgrade must not delete branches.
 - Owners/managers cannot hard-delete branches. Only a separately accepted Support deletion request may authorize deletion; this requires future Backoffice. Ordinary owner branch deactivation remains reversible, hides the branch and prevents new assignments, without deleting current records/history.
 - A shop owner cannot delete their account. An active shop requires accepted ownership transfer first. Closed-shop ownership resolution remains Support-assisted and deferred until Backoffice exists.
