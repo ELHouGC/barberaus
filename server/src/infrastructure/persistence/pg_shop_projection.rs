@@ -6,7 +6,9 @@ use uuid::Uuid;
 
 use crate::domain::shop::{
     aggregate::ShopAggregate,
-    events::{ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind},
+    events::{
+        ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind, ShopStatusBeforeClosure,
+    },
 };
 
 pub struct PgShopProjectionQuery {
@@ -156,6 +158,114 @@ impl PgShopProjectionQuery {
         }
 
         let (event_type, actor_user_id, occurred_at, audit_payload) = match &envelope.payload {
+            ShopEvent::ShopPublished {
+                actor_user_id,
+                published_at,
+            } => {
+                let result = sqlx::query(
+                    "UPDATE shops SET status = 'published', updated_at = $2 WHERE shop_id = $1 AND status = 'draft'",
+                )
+                .bind(aggregate_shop_id)
+                .bind(published_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                (
+                    "ShopPublished",
+                    Some(*actor_user_id),
+                    *published_at,
+                    json!({ "shop_id": aggregate_shop_id }),
+                )
+            }
+            ShopEvent::ShopPublicVisibilityChanged {
+                actor_user_id,
+                enabled,
+                changed_at,
+            } => {
+                let result = sqlx::query(
+                    "UPDATE shops SET public_visibility_enabled = $2, updated_at = $3 WHERE shop_id = $1",
+                )
+                .bind(aggregate_shop_id)
+                .bind(enabled)
+                .bind(changed_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                (
+                    "ShopPublicVisibilityChanged",
+                    Some(*actor_user_id),
+                    *changed_at,
+                    json!({ "shop_id": aggregate_shop_id, "enabled": enabled }),
+                )
+            }
+            ShopEvent::ShopClosed {
+                actor_user_id,
+                previous_status,
+                closed_at,
+            } => {
+                let expected_status = match previous_status {
+                    ShopStatusBeforeClosure::Draft => "draft",
+                    ShopStatusBeforeClosure::Published => "published",
+                };
+                let result = sqlx::query(
+                    "UPDATE shops SET status = 'closed', closed_at = $3, updated_at = $3 WHERE shop_id = $1 AND status = $2 AND closed_at IS NULL",
+                )
+                .bind(aggregate_shop_id)
+                .bind(expected_status)
+                .bind(closed_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                (
+                    "ShopClosed",
+                    Some(*actor_user_id),
+                    *closed_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "previous_status": expected_status
+                    }),
+                )
+            }
+            ShopEvent::ShopReopened {
+                actor_user_id,
+                restored_status,
+                reopened_at,
+            } => {
+                let restored_status = match restored_status {
+                    ShopStatusBeforeClosure::Draft => "draft",
+                    ShopStatusBeforeClosure::Published => "published",
+                };
+                let result = sqlx::query(
+                    "UPDATE shops SET status = $2, closed_at = NULL, updated_at = $3 WHERE shop_id = $1 AND status = 'closed' AND closed_at IS NOT NULL",
+                )
+                .bind(aggregate_shop_id)
+                .bind(restored_status)
+                .bind(reopened_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                (
+                    "ShopReopened",
+                    Some(*actor_user_id),
+                    *reopened_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "restored_status": restored_status
+                    }),
+                )
+            }
             ShopEvent::ShopCreated {
                 shop_id,
                 owner_user_id,
