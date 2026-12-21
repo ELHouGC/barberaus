@@ -83,10 +83,10 @@ async fn geographic_area_catalog_validates_normalizes_upserts_and_links_barber_p
     let user_id = Uuid::new_v4();
     let barber_id = seed_barber(&pool, user_id).await;
     let osm_id = ((Uuid::new_v4().as_u128() % 8_000_000_000_000_000_000_u128) as i64) + 1;
-    let area_id = crate::application::services::mobile_service_area_catalog::geographic_area_id_for_osm(
-        "relation",
-        osm_id,
-    );
+    let area_id =
+        crate::application::services::mobile_service_area_catalog::geographic_area_id_for_osm(
+            "relation", osm_id,
+        );
 
     let repository = PgGeographicAreaRepository::new(pool.clone());
     let first = repository
@@ -159,7 +159,9 @@ async fn geographic_area_catalog_validates_normalizes_upserts_and_links_barber_p
     .expect("count canonical OSM area records");
     assert_eq!(stored_count, 1);
 
-    let rejected_invalid: Option<crate::application::ports::geographic_area_repository::GeographicAreaRecord> = repository
+    let rejected_invalid: Option<
+        crate::application::ports::geographic_area_repository::GeographicAreaRecord,
+    > = repository
         .upsert_area(upsert_input(
             osm_id + 1,
             Uuid::new_v4(),
