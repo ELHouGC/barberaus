@@ -109,6 +109,18 @@ pub enum ShopDomainError {
     BranchNameAlreadyExists,
     #[error("Branch was not found")]
     BranchNotFound,
+    #[error("Branch is not active")]
+    BranchNotActive,
+    #[error("A branch assignment is already pending or active for this member")]
+    BranchAssignmentAlreadyCurrent,
+    #[error("Branch assignment ID already exists")]
+    BranchAssignmentAlreadyExists,
+    #[error("Branch assignment was not found")]
+    BranchAssignmentNotFound,
+    #[error("Branch assignment is no longer pending")]
+    BranchAssignmentNotPending,
+    #[error("Branch assignment is not active")]
+    BranchAssignmentNotActive,
     #[error("A closed shop cannot be modified")]
     ShopClosed,
     #[error("A shop can only be reopened after it has been closed")]

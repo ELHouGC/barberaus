@@ -6,8 +6,9 @@ use uuid::Uuid;
 use crate::domain::errors::ShopDomainError;
 
 use super::events::{
-    FormerOwnerRole, ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind,
-    ShopOwnershipTransferSnapshot, ShopOwnershipTransferStatus, ShopStatusBeforeClosure,
+    FormerOwnerRole, ShopBranchAssignmentEndKind, ShopBranchSnapshot, ShopEvent,
+    ShopMembershipTerminationKind, ShopOwnershipTransferSnapshot, ShopOwnershipTransferStatus,
+    ShopStatusBeforeClosure,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +65,25 @@ pub struct ShopManagerGrantSnapshot {
     pub membership_id: Uuid,
     pub origin: ShopManagerGrantOrigin,
     pub status: ShopManagerGrantStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShopBranchAssignmentStatus {
+    PendingApproval,
+    Active,
+    Rejected,
+    Withdrawn,
+    Cancelled,
+    Ended,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShopBranchAssignmentSnapshot {
+    pub assignment_id: Uuid,
+    pub membership_id: Uuid,
+    pub branch_id: Uuid,
+    pub status: ShopBranchAssignmentStatus,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,6 +182,24 @@ pub enum ShopCommand {
     ReopenShop {
         actor_user_id: Uuid,
     },
+    RequestBranchAssignment {
+        actor_user_id: Uuid,
+        branch_id: Uuid,
+        assignment_id: Uuid,
+    },
+    DecideBranchAssignment {
+        actor_user_id: Uuid,
+        assignment_id: Uuid,
+        approved: bool,
+    },
+    WithdrawBranchAssignment {
+        actor_user_id: Uuid,
+        assignment_id: Uuid,
+    },
+    EndBranchAssignment {
+        actor_user_id: Uuid,
+        assignment_id: Uuid,
+    },
     RequestToJoin {
         applicant_user_id: Uuid,
         membership_id: Uuid,
@@ -244,6 +282,7 @@ pub struct ShopAggregate {
     pub memberships: Vec<ShopMembershipSnapshot>,
     pub manager_grants: Vec<ShopManagerGrantSnapshot>,
     pub ownership_transfers: Vec<ShopOwnershipTransferSnapshot>,
+    pub branch_assignments: Vec<ShopBranchAssignmentSnapshot>,
 }
 
 impl ShopAggregate {
@@ -328,6 +367,42 @@ impl ShopAggregate {
                     && transfer.status == ShopOwnershipTransferStatus::PendingAcceptance
             })
             .map(|transfer| transfer.transfer_id)
+            .collect()
+    }
+
+    fn branch_assignments_to_end(
+        &self,
+        membership_id: Uuid,
+    ) -> (Vec<Uuid>, Vec<Uuid>) {
+        let cancelled = self
+            .branch_assignments
+            .iter()
+            .filter(|assignment| {
+                assignment.membership_id == membership_id
+                    && assignment.status == ShopBranchAssignmentStatus::PendingApproval
+            })
+            .map(|assignment| assignment.assignment_id)
+            .collect();
+        let ended = self
+            .branch_assignments
+            .iter()
+            .filter(|assignment| {
+                assignment.membership_id == membership_id
+                    && assignment.status == ShopBranchAssignmentStatus::Active
+            })
+            .map(|assignment| assignment.assignment_id)
+            .collect();
+        (cancelled, ended)
+    }
+
+    fn pending_branch_assignments_for_branch(&self, branch_id: Uuid) -> Vec<Uuid> {
+        self.branch_assignments
+            .iter()
+            .filter(|assignment| {
+                assignment.branch_id == branch_id
+                    && assignment.status == ShopBranchAssignmentStatus::PendingApproval
+            })
+            .map(|assignment| assignment.assignment_id)
             .collect()
     }
 }
@@ -419,10 +494,13 @@ impl Aggregate for ShopAggregate {
 
                 // A repeated deactivation already satisfies the requested state.
                 if branch.is_active {
+                    let cancelled_assignment_ids =
+                        self.pending_branch_assignments_for_branch(branch_id);
                     sink.write(
                         ShopEvent::ShopBranchDeactivated {
                             branch_id,
                             actor_user_id,
+                            cancelled_assignment_ids,
                             changed_at: Utc::now(),
                         },
                         self,
@@ -526,6 +604,212 @@ impl Aggregate for ShopAggregate {
                         actor_user_id,
                         restored_status,
                         reopened_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
+            ShopCommand::RequestBranchAssignment {
+                actor_user_id,
+                branch_id,
+                assignment_id,
+            } => {
+                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                self.ensure_open_for_management()?;
+
+                let membership = self
+                    .memberships
+                    .iter()
+                    .find(|membership| {
+                        membership.user_id == actor_user_id
+                            && membership.status == ShopMembershipStatus::Active
+                    })
+                    .ok_or(ShopDomainError::MembershipNotActive)?;
+                let membership_id = membership.membership_id;
+
+                let branch = self
+                    .branches
+                    .iter()
+                    .find(|branch| branch.branch_id == branch_id)
+                    .ok_or(ShopDomainError::BranchNotFound)?;
+                if !branch.is_active {
+                    return Err(ShopDomainError::BranchNotActive);
+                }
+
+                if self.branch_assignments.iter().any(|assignment| {
+                    assignment.membership_id == membership_id
+                        && assignment.branch_id == branch_id
+                        && matches!(
+                            assignment.status,
+                            ShopBranchAssignmentStatus::PendingApproval
+                                | ShopBranchAssignmentStatus::Active
+                        )
+                }) {
+                    return Err(ShopDomainError::BranchAssignmentAlreadyCurrent);
+                }
+                if self.branch_assignments.iter().any(|assignment| {
+                    assignment.assignment_id == assignment_id
+                }) {
+                    return Err(ShopDomainError::BranchAssignmentAlreadyExists);
+                }
+
+                sink.write(
+                    ShopEvent::ShopBranchAssignmentRequested {
+                        assignment_id,
+                        membership_id,
+                        branch_id,
+                        requested_by_user_id: actor_user_id,
+                        requested_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
+            ShopCommand::DecideBranchAssignment {
+                actor_user_id,
+                assignment_id,
+                approved,
+            } => {
+                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                self.require_owner_or_manager(actor_user_id)?;
+
+                let assignment = self
+                    .branch_assignments
+                    .iter()
+                    .find(|assignment| assignment.assignment_id == assignment_id)
+                    .ok_or(ShopDomainError::BranchAssignmentNotFound)?;
+                if assignment.status != ShopBranchAssignmentStatus::PendingApproval {
+                    return Err(ShopDomainError::BranchAssignmentNotPending);
+                }
+                let membership_id = assignment.membership_id;
+                let branch_id = assignment.branch_id;
+                let membership = self
+                    .memberships
+                    .iter()
+                    .find(|membership| membership.membership_id == membership_id)
+                    .ok_or(ShopDomainError::MembershipNotFound)?;
+                if membership.status != ShopMembershipStatus::Active {
+                    return Err(ShopDomainError::MembershipNotActive);
+                }
+                let member_user_id = membership.user_id;
+                let branch = self
+                    .branches
+                    .iter()
+                    .find(|branch| branch.branch_id == branch_id)
+                    .ok_or(ShopDomainError::BranchNotFound)?;
+
+                if approved {
+                    self.ensure_open_for_management()?;
+                    if !branch.is_active {
+                        return Err(ShopDomainError::BranchNotActive);
+                    }
+                    sink.write(
+                        ShopEvent::ShopBranchAssignmentApproved {
+                            assignment_id,
+                            membership_id,
+                            branch_id,
+                            member_user_id,
+                            actor_user_id,
+                            decided_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                } else {
+                    sink.write(
+                        ShopEvent::ShopBranchAssignmentRejected {
+                            assignment_id,
+                            membership_id,
+                            branch_id,
+                            member_user_id,
+                            actor_user_id,
+                            decided_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
+            }
+            ShopCommand::WithdrawBranchAssignment {
+                actor_user_id,
+                assignment_id,
+            } => {
+                let assignment = self
+                    .branch_assignments
+                    .iter()
+                    .find(|assignment| assignment.assignment_id == assignment_id)
+                    .ok_or(ShopDomainError::BranchAssignmentNotFound)?;
+                if assignment.status != ShopBranchAssignmentStatus::PendingApproval {
+                    return Err(ShopDomainError::BranchAssignmentNotPending);
+                }
+                let membership = self
+                    .memberships
+                    .iter()
+                    .find(|membership| membership.membership_id == assignment.membership_id)
+                    .ok_or(ShopDomainError::MembershipNotFound)?;
+                if membership.user_id != actor_user_id {
+                    return Err(ShopDomainError::Forbidden);
+                }
+
+                sink.write(
+                    ShopEvent::ShopBranchAssignmentWithdrawn {
+                        assignment_id,
+                        membership_id: assignment.membership_id,
+                        branch_id: assignment.branch_id,
+                        member_user_id: actor_user_id,
+                        withdrawn_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
+            ShopCommand::EndBranchAssignment {
+                actor_user_id,
+                assignment_id,
+            } => {
+                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                let assignment = self
+                    .branch_assignments
+                    .iter()
+                    .find(|assignment| assignment.assignment_id == assignment_id)
+                    .ok_or(ShopDomainError::BranchAssignmentNotFound)?;
+                if assignment.status != ShopBranchAssignmentStatus::Active {
+                    return Err(ShopDomainError::BranchAssignmentNotActive);
+                }
+                let membership = self
+                    .memberships
+                    .iter()
+                    .find(|membership| membership.membership_id == assignment.membership_id)
+                    .ok_or(ShopDomainError::MembershipNotFound)?;
+                let member_user_id = membership.user_id;
+                let actor_is_member = actor_user_id == member_user_id;
+                if !actor_is_member {
+                    self.require_owner_or_manager(actor_user_id)?;
+                    let actor_is_owner = self.owner_user_id == Some(actor_user_id);
+                    let target_is_manager = membership.role == ShopMembershipRole::Owner
+                        || self.manager_grants.iter().any(|grant| {
+                            grant.membership_id == assignment.membership_id
+                                && grant.status == ShopManagerGrantStatus::Active
+                        });
+                    if !actor_is_owner && target_is_manager {
+                        return Err(ShopDomainError::Forbidden);
+                    }
+                }
+
+                let kind = if actor_is_member {
+                    ShopBranchAssignmentEndKind::Voluntary
+                } else {
+                    ShopBranchAssignmentEndKind::RemovedByShop
+                };
+                sink.write(
+                    ShopEvent::ShopBranchAssignmentEnded {
+                        assignment_id,
+                        membership_id: assignment.membership_id,
+                        branch_id: assignment.branch_id,
+                        member_user_id,
+                        actor_user_id,
+                        kind,
+                        ended_at: Utc::now(),
                     },
                     self,
                 )
@@ -935,6 +1219,8 @@ impl Aggregate for ShopAggregate {
                     self.manager_grants_to_end(membership_id);
                 let cancelled_ownership_transfer_ids =
                     self.ownership_transfers_to_cancel(membership_id);
+                let (cancelled_branch_assignment_ids, ended_branch_assignment_ids) =
+                    self.branch_assignments_to_end(membership_id);
                 sink.write(
                     ShopEvent::ShopMembershipTerminated {
                         membership_id,
@@ -944,6 +1230,8 @@ impl Aggregate for ShopAggregate {
                         cancelled_manager_grant_ids,
                         revoked_manager_grant_ids,
                         cancelled_ownership_transfer_ids,
+                        cancelled_branch_assignment_ids,
+                        ended_branch_assignment_ids,
                         terminated_at: Utc::now(),
                     },
                     self,
@@ -969,6 +1257,8 @@ impl Aggregate for ShopAggregate {
                     self.manager_grants_to_end(membership_id);
                 let cancelled_ownership_transfer_ids =
                     self.ownership_transfers_to_cancel(membership_id);
+                let (cancelled_branch_assignment_ids, ended_branch_assignment_ids) =
+                    self.branch_assignments_to_end(membership_id);
                 sink.write(
                     ShopEvent::ShopMembershipTerminated {
                         membership_id,
@@ -978,6 +1268,8 @@ impl Aggregate for ShopAggregate {
                         cancelled_manager_grant_ids,
                         revoked_manager_grant_ids,
                         cancelled_ownership_transfer_ids,
+                        cancelled_branch_assignment_ids,
+                        ended_branch_assignment_ids,
                         terminated_at: Utc::now(),
                     },
                     self,
@@ -1179,13 +1471,22 @@ impl Aggregate for ShopAggregate {
             ShopEvent::ShopBranchAdded { branch, .. } => {
                 self.branches.push(branch);
             }
-            ShopEvent::ShopBranchDeactivated { branch_id, .. } => {
+            ShopEvent::ShopBranchDeactivated {
+                branch_id,
+                cancelled_assignment_ids,
+                ..
+            } => {
                 if let Some(branch) = self
                     .branches
                     .iter_mut()
                     .find(|branch| branch.branch_id == branch_id)
                 {
                     branch.is_active = false;
+                }
+                for assignment in &mut self.branch_assignments {
+                    if cancelled_assignment_ids.contains(&assignment.assignment_id) {
+                        assignment.status = ShopBranchAssignmentStatus::Cancelled;
+                    }
                 }
             }
             ShopEvent::ShopBranchReactivated { branch_id, .. } => {
@@ -1195,6 +1496,47 @@ impl Aggregate for ShopAggregate {
                     .find(|branch| branch.branch_id == branch_id)
                 {
                     branch.is_active = true;
+                }
+            }
+            ShopEvent::ShopBranchAssignmentRequested {
+                assignment_id,
+                membership_id,
+                branch_id,
+                ..
+            } => {
+                self.branch_assignments.push(ShopBranchAssignmentSnapshot {
+                    assignment_id,
+                    membership_id,
+                    branch_id,
+                    status: ShopBranchAssignmentStatus::PendingApproval,
+                });
+            }
+            ShopEvent::ShopBranchAssignmentApproved { assignment_id, .. } => {
+                if let Some(assignment) = self.branch_assignments.iter_mut()
+                    .find(|assignment| assignment.assignment_id == assignment_id)
+                {
+                    assignment.status = ShopBranchAssignmentStatus::Active;
+                }
+            }
+            ShopEvent::ShopBranchAssignmentRejected { assignment_id, .. } => {
+                if let Some(assignment) = self.branch_assignments.iter_mut()
+                    .find(|assignment| assignment.assignment_id == assignment_id)
+                {
+                    assignment.status = ShopBranchAssignmentStatus::Rejected;
+                }
+            }
+            ShopEvent::ShopBranchAssignmentWithdrawn { assignment_id, .. } => {
+                if let Some(assignment) = self.branch_assignments.iter_mut()
+                    .find(|assignment| assignment.assignment_id == assignment_id)
+                {
+                    assignment.status = ShopBranchAssignmentStatus::Withdrawn;
+                }
+            }
+            ShopEvent::ShopBranchAssignmentEnded { assignment_id, .. } => {
+                if let Some(assignment) = self.branch_assignments.iter_mut()
+                    .find(|assignment| assignment.assignment_id == assignment_id)
+                {
+                    assignment.status = ShopBranchAssignmentStatus::Ended;
                 }
             }
             ShopEvent::ShopJoinRequestSubmitted {
@@ -1432,6 +1774,8 @@ impl Aggregate for ShopAggregate {
                 cancelled_manager_grant_ids,
                 revoked_manager_grant_ids,
                 cancelled_ownership_transfer_ids,
+                cancelled_branch_assignment_ids,
+                ended_branch_assignment_ids,
                 ..
             } => {
                 if let Some(membership) = self
@@ -1451,6 +1795,13 @@ impl Aggregate for ShopAggregate {
                 for transfer in &mut self.ownership_transfers {
                     if cancelled_ownership_transfer_ids.contains(&transfer.transfer_id) {
                         transfer.status = ShopOwnershipTransferStatus::Cancelled;
+                    }
+                }
+                for assignment in &mut self.branch_assignments {
+                    if cancelled_branch_assignment_ids.contains(&assignment.assignment_id) {
+                        assignment.status = ShopBranchAssignmentStatus::Cancelled;
+                    } else if ended_branch_assignment_ids.contains(&assignment.assignment_id) {
+                        assignment.status = ShopBranchAssignmentStatus::Ended;
                     }
                 }
             }
