@@ -111,6 +111,10 @@ pub enum ShopDomainError {
     BranchNotFound,
     #[error("A closed shop cannot be modified")]
     ShopClosed,
+    #[error("A shop can only be reopened after it has been closed")]
+    ShopNotClosed,
+    #[error("Aggregate reached an invalid internal state")]
+    InvalidState,
     #[error("Membership already exists")]
     MembershipAlreadyExists,
     #[error("The user is already an active member of this shop")]
