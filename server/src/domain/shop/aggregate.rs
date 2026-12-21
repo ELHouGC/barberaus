@@ -3036,6 +3036,14 @@ mod tests {
                 membership_id,
             },
         ).await.unwrap();
+        let pending_join_membership_id = Uuid::new_v4();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id,
+                membership_id: pending_join_membership_id,
+            },
+        ).await.unwrap();
         cqrs.execute(
             &shop_id.to_string(),
             ShopCommand::CloseShop { actor_user_id: owner_id },
@@ -3079,6 +3087,28 @@ mod tests {
             Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
         ));
 
+        let blocked_join_approval = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideJoinRequest {
+                actor_user_id: owner_id,
+                membership_id: pending_join_membership_id,
+                approved: true,
+            },
+        ).await;
+        assert!(matches!(
+            blocked_join_approval,
+            Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
+        ));
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideJoinRequest {
+                actor_user_id: owner_id,
+                membership_id: pending_join_membership_id,
+                approved: false,
+            },
+        ).await.unwrap();
+
         cqrs.execute(
             &shop_id.to_string(),
             ShopCommand::DecideShopInvitation {
@@ -3093,6 +3123,12 @@ mod tests {
         assert_eq!(
             closed.aggregate.memberships.iter()
                 .find(|membership| membership.membership_id == membership_id)
+                .map(|membership| membership.status),
+            Some(super::ShopMembershipStatus::Rejected)
+        );
+        assert_eq!(
+            closed.aggregate.memberships.iter()
+                .find(|membership| membership.membership_id == pending_join_membership_id)
                 .map(|membership| membership.status),
             Some(super::ShopMembershipStatus::Rejected)
         );
