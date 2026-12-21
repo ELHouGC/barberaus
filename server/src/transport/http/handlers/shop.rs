@@ -14,7 +14,8 @@ use crate::{
             OwnershipTransferResponse, PendingShopInvitationResponse,
             PendingShopJoinRequestResponse, PendingShopManagerInvitationResponse,
             PendingShopOwnershipTransferResponse, ProposeOwnershipTransferRequest,
-            ShopCreatedResponse, ShopInvitationResponse, ShopManagerGrantResponse,
+            SetShopVisibilityRequest, ShopCreatedResponse, ShopInvitationResponse,
+            ShopManagerGrantResponse,
             ShopManagerInvitationResponse, ShopMemberResponse, ShopSummaryResponse,
         },
         http::extractors::auth_context::AuthContext,
@@ -480,5 +481,53 @@ pub async fn reactivate_shop_branch(
         .reactivate_branch(auth.user_id(), shop_id, branch_id)
         .await?;
 
+    Ok(Json(ApiResponse::success(())))
+}
+
+
+pub async fn publish_shop(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state.shop_app.publish_shop(auth.user_id(), shop_id).await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn set_shop_visibility(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+    payload: Result<Json<SetShopVisibilityRequest>, JsonRejection>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    let Json(payload) = payload.map_err(|_| {
+        AppError::Validation(vec![Violation {
+            pointer: "/".to_string(),
+            key: "validation.invalid_json",
+        }])
+    })?;
+
+    state
+        .shop_app
+        .set_public_visibility(auth.user_id(), shop_id, payload.enabled)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn close_shop(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state.shop_app.close_shop(auth.user_id(), shop_id).await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn reopen_shop(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state.shop_app.reopen_shop(auth.user_id(), shop_id).await?;
     Ok(Json(ApiResponse::success(())))
 }
