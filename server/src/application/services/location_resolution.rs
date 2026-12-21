@@ -126,6 +126,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn unresolved_mobile_service_area_is_reported_as_not_found() {
+        let service = LocationResolutionService::new(Some(Arc::new(NoMatchResolver)));
+        let result = service.resolve_mobile_service_area("relation", 123).await;
+
+        assert!(matches!(
+            result,
+            Err(AppError::NotFound(Resource::Location))
+        ));
+    }
+
+    #[tokio::test]
+    async fn mobile_service_area_lookup_requires_the_configured_resolver() {
+        let service = LocationResolutionService::new(None);
+        let result = service.resolve_mobile_service_area("relation", 123).await;
+
+        assert!(matches!(
+            result,
+            Err(AppError::Unavailable {
+                dependency: "nominatim",
+                ..
+            })
+        ));
+    }
+
+    #[tokio::test]
     async fn text_search_returns_an_empty_list_when_no_places_match() {
         let service = LocationResolutionService::new(Some(Arc::new(NoMatchResolver)));
         let result = service.search("No such place", Some("dz")).await.unwrap();
