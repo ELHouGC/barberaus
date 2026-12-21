@@ -10,9 +10,7 @@ use crate::{
     },
     cqrs::create_barber_profile_cqrs,
     domain::{
-        barber_profile::aggregate::{
-            barber_profile_id_for_user, BarberProfileCommand,
-        },
+        barber_profile::aggregate::{barber_profile_id_for_user, BarberProfileCommand},
         errors::UserDomainError,
     },
     infrastructure::persistence::pg_barber_profile_repository::PgBarberProfileRepository,
