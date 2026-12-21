@@ -2,7 +2,9 @@ use std::{io, sync::Arc};
 
 use crate::application::{
     error::{AppError, Resource},
-    ports::location_resolver::{LocationResolver, LocationSuggestion, ResolvedLocation},
+    ports::location_resolver::{
+        LocationResolver, LocationSuggestion, ResolvedLocation, ResolvedMobileServiceArea,
+    },
 };
 
 pub struct LocationResolutionService {
@@ -48,6 +50,18 @@ impl LocationResolutionService {
             .await
             .map_err(|error| AppError::unavailable("nominatim", error))
     }
+
+    pub async fn resolve_mobile_service_area(
+        &self,
+        osm_type: &str,
+        osm_id: i64,
+    ) -> Result<ResolvedMobileServiceArea, AppError> {
+        self.resolver()?
+            .resolve_mobile_service_area(osm_type, osm_id)
+            .await
+            .map_err(|error| AppError::unavailable("nominatim", error))?
+            .ok_or(AppError::NotFound(Resource::Location))
+    }
 }
 
 #[cfg(test)]
@@ -75,6 +89,14 @@ mod tests {
             _country_code_hint: Option<&str>,
         ) -> Result<Vec<LocationSuggestion>, LocationResolverError> {
             Ok(Vec::new())
+        }
+
+        async fn resolve_mobile_service_area(
+            &self,
+            _osm_type: &str,
+            _osm_id: i64,
+        ) -> Result<Option<ResolvedMobileServiceArea>, LocationResolverError> {
+            Ok(None)
         }
     }
 
