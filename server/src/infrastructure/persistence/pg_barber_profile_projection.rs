@@ -182,6 +182,57 @@ impl PgBarberProfileProjectionQuery {
 
                 ("BarberProfileCreated", *owner_user_id, *created_at)
             }
+            BarberProfileEvent::MobileServiceAreasSet {
+                barber_id: event_barber_id,
+                actor_user_id,
+                area_ids,
+                updated_at,
+            } => {
+                if *event_barber_id != barber_id {
+                    return Err(sqlx::Error::Protocol(
+                        "MobileServiceAreasSet barber_id does not match aggregate ID".to_string(),
+                    ));
+                }
+
+                // Keep the profile's modification timestamp, selected-area
+                // relation and audit event in this same projection transaction.
+                let updated_profile = sqlx::query(
+                    "UPDATE barber_profiles SET updated_at = $2 WHERE barber_id = $1 AND user_id = $3",
+                )
+                .bind(barber_id)
+                .bind(updated_at)
+                .bind(actor_user_id)
+                .execute(&mut *tx)
+                .await?;
+
+                if updated_profile.rows_affected() != 1 {
+                    return Err(sqlx::Error::Protocol(
+                        "MobileServiceAreasSet owner/profile projection is missing or mismatched"
+                            .to_string(),
+                    ));
+                }
+
+                sqlx::query("DELETE FROM barber_mobile_service_areas WHERE barber_id = $1")
+                    .bind(barber_id)
+                    .execute(&mut *tx)
+                    .await?;
+
+                if !area_ids.is_empty() {
+                    sqlx::query(
+                        r#"
+                        INSERT INTO barber_mobile_service_areas (barber_id, area_id)
+                        SELECT $1, selected.area_id
+                        FROM UNNEST($2::UUID[]) AS selected(area_id)
+                        "#,
+                    )
+                    .bind(barber_id)
+                    .bind(area_ids)
+                    .execute(&mut *tx)
+                    .await?;
+                }
+
+                ("MobileServiceAreasSet", *actor_user_id, *updated_at)
+            }
         };
 
         let event_payload = to_value(&envelope.payload).map_err(|error| {
