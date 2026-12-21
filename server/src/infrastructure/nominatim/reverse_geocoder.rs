@@ -335,6 +335,47 @@ mod tests {
     }
 
     #[test]
+    fn maps_stable_osm_identity_and_feature_classification_when_present() {
+        let locations = parse_search_results(
+            r#"[
+                {
+                    "name": "Example Municipality",
+                    "display_name": "Example Municipality, Example Region, Example Country",
+                    "lat": "36.7",
+                    "lon": "3.0",
+                    "osm_type": "relation",
+                    "osm_id": 123456,
+                    "class": "boundary",
+                    "type": "administrative",
+                    "address": {
+                        "country": "Example Country",
+                        "country_code": "XY"
+                    }
+                },
+                {
+                    "name": "Legacy Category Field",
+                    "display_name": "Legacy Category Field",
+                    "lat": "36.8",
+                    "lon": "3.1",
+                    "category": "boundary",
+                    "type": "administrative"
+                }
+            ]"#,
+        );
+
+        assert_eq!(locations.len(), 2);
+        assert_eq!(locations[0].osm_type.as_deref(), Some("relation"));
+        assert_eq!(locations[0].osm_id, Some(123456));
+        assert_eq!(locations[0].feature_class.as_deref(), Some("boundary"));
+        assert_eq!(locations[0].feature_type.as_deref(), Some("administrative"));
+
+        assert_eq!(locations[1].osm_type, None);
+        assert_eq!(locations[1].osm_id, None);
+        assert_eq!(locations[1].feature_class.as_deref(), Some("boundary"));
+        assert_eq!(locations[1].feature_type.as_deref(), Some("administrative"));
+    }
+
+    #[test]
     fn drops_search_results_with_missing_or_invalid_coordinates() {
         let locations = parse_search_results(
             r#"[
