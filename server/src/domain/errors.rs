@@ -71,6 +71,9 @@ pub enum BarberDomainError {
     #[error("Barber profile is already initialized")]
     AlreadyInitialized,
 
+    #[error("Mobile service areas must contain unique, non-nil area IDs")]
+    InvalidMobileServiceAreas,
+
     #[error("Barber profile must be initialized before onboarding")]
     ProfileNotInitialized,
 
