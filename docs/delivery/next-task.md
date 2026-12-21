@@ -229,7 +229,7 @@ Membership termination/leave/roster and two-party ownership transfer are locally
 
 ## B2 decisions still open or deferred
 
-- Define the actual product behavior for a barber's local mobile-service area before choosing its representation (for example, radius, selected localities or another bounded area). No polygon, administrative-boundary or OSM identity model has been accepted yet. Separately, define how location search and geocoding will operate across the countries in which Barberaus is offered.
+- The product behavior is already defined in the B2 roadmap: optional mobile/home visits within barber-selected towns, communes or local administrative equivalents. Do not substitute a barber travel-radius setting. Review the proposed technical contract in [ADR-0007 — Barber mobile service areas](decisions/ADR-0007-barber-mobile-service-areas.md): stable OSM identity, valid area geometry, BarberProfileAggregate ownership, and point-in-area discovery. Verify real Nominatim boundary availability in representative countries before implementation; country-neutral app behavior is separate from the local area each barber serves.
 - Determine the schema replacement/retirement of `barber_location_assignments` as shop-owned branch assignments. Development data is disposable; no production backfill may be assumed.
 - Decide how discovery combines shop-branch and mobile-coverage paths without duplicate barber results.
 - Select production OSM-derived tiles and verify provider terms, attribution, caching and capacity.
