@@ -31,6 +31,7 @@ impl ShopRepository for PgShopRepository {
                 shop.name,
                 shop.description,
                 shop.status,
+                shop.public_visibility_enabled,
                 membership.member_role AS membership_role,
                 EXISTS (
                     SELECT 1
@@ -390,6 +391,7 @@ struct ShopSummaryRow {
     name: String,
     description: Option<String>,
     status: String,
+    public_visibility_enabled: bool,
     membership_role: String,
     is_manager: bool,
     branch_count: i64,
@@ -403,6 +405,7 @@ impl From<ShopSummaryRow> for ShopSummaryRecord {
             name: row.name,
             description: row.description,
             status: row.status,
+            public_visibility_enabled: row.public_visibility_enabled,
             membership_role: row.membership_role,
             is_manager: row.is_manager,
             branch_count: row.branch_count,
