@@ -6,7 +6,7 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and local mobile service areas  
-**Latest implementation code HEAD:** `4a56ca1de2eb1377b0f1d4d3a03eab2353b64159`  
+**Latest implementation code HEAD:** `0b37d02f1ad59e2dd004495596a33a1c129e2a1f`  
 **Latest full-suite verified code HEAD:** `a50fe0fbeff147d8d99af6d8f088f9f74d5da63c`  
 **Latest targeted PostgreSQL/PostGIS E2E verified HEAD:** `72b0251a57ce4670816737b632e1da03950106c7`  
 **Current unverified slice:** PostGIS catalogue/relation migration and upsert E2E; barber-owned area selection  
