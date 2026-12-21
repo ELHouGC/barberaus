@@ -8,15 +8,16 @@ use crate::{
     transport::{
         http::handlers::shop::{
             accept_shop_invitation, accept_shop_manager_invitation, accept_shop_ownership_transfer,
-            approve_shop_join_request, cancel_shop_manager_invitation, create_my_shop,
+            approve_shop_join_request, cancel_shop_manager_invitation, close_shop, create_my_shop,
             create_shop_branch, deactivate_shop_branch, decline_shop_invitation,
             decline_shop_manager_invitation, invite_shop_barber, invite_shop_manager, leave_shop,
             list_my_pending_ownership_transfers, list_my_shop_invitations,
             list_my_shop_manager_invitations, list_my_shops, list_pending_shop_join_requests,
             list_shop_manager_grants, list_shop_members, propose_shop_ownership_transfer,
-            reactivate_shop_branch, reject_shop_join_request, reject_shop_ownership_transfer,
-            revoke_shop_manager_grant, submit_shop_join_request, terminate_shop_membership,
-            withdraw_shop_join_request, withdraw_shop_ownership_transfer,
+            publish_shop, reactivate_shop_branch, reopen_shop, reject_shop_join_request,
+            reject_shop_ownership_transfer,
+            revoke_shop_manager_grant, set_shop_visibility, submit_shop_join_request,
+            terminate_shop_membership, withdraw_shop_join_request, withdraw_shop_ownership_transfer,
         },
         middlewares::auth::require_auth,
     },
@@ -111,6 +112,22 @@ pub fn create_router(app_state: AppState) -> Router {
         .route(
             "/api/v1/me/shops/{shop_id}/join-requests/{membership_id}/reject",
             post(reject_shop_join_request),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/publish",
+            post(publish_shop),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/visibility",
+            post(set_shop_visibility),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/close",
+            post(close_shop),
+        )
+        .route(
+            "/api/v1/me/shops/{shop_id}/reopen",
+            post(reopen_shop),
         )
         .route(
             "/api/v1/me/shops/{shop_id}/branches",
