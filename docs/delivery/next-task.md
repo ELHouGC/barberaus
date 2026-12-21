@@ -6,10 +6,10 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and local mobile service areas  
-**Latest implementation code HEAD:** `44b9a6611c4fcf91c18018eec7ebac81c87aec04`  
+**Latest implementation code HEAD:** `55ce5f6a50d3da367bca7cf1b2d651bc960f3251`  
 **Latest full-suite verified code HEAD:** `44b9a6611c4fcf91c18018eec7ebac81c87aec04`  
 **Latest targeted PostgreSQL/PostGIS E2E verified HEAD:** `72b0251a57ce4670816737b632e1da03950106c7`  
-**Current unverified slice:** Nominatim selected-area lookup and validated boundary persistence  
+**Current unverified slice:** Nominatim selected-area lookup contract and administrative-boundary resolution  
 **Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
 
 ## Current state
@@ -62,7 +62,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-**Remaining B2 backend scope:** implement locality-based mobile service areas for barbers who travel to clients; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The product behavior is agreed in the roadmap; ADR-0007 proposes the technical contract. The first preparatory code slice now exposes optional OSM object identity and feature metadata in location-search suggestions. The user locally verified the focused mapping test and full Cargo suite at `44b9a66`: **133 passed, 0 failed, 2 ignored**; `npm run build` also passed. The dedicated PostgreSQL/PostGIS E2Es remain ignored unless run explicitly with `TEST_DATABASE_URL`. The BarberProfileAggregate, membership/ownership workflows, shop publication/visibility/closure and branch-assignment lifecycle are user-verified. The assignment full suite passed at the parent commit; after correcting the E2E audit-count expectation, the dedicated PostgreSQL/PostGIS E2E passed again at the current branch HEAD. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
+**Remaining B2 backend scope:** implement locality-based mobile service areas for barbers who travel to clients; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The product behavior is agreed in the roadmap; ADR-0007 proposes the technical contract. The first preparatory code slice exposes optional OSM object identity and feature metadata in location-search suggestions. The user locally verified the focused mapping test and full Cargo suite at `44b9a66`: **133 passed, 0 failed, 2 ignored**; `npm run build` also passed. The next slice adds Nominatim lookup for a selected way/relation, filters to administrative boundary Polygon/MultiPolygon results and exposes the resolved boundary through the application service. This new slice at `55ce5f6` is pending local verification. The dedicated PostgreSQL/PostGIS E2Es remain ignored unless run explicitly with `TEST_DATABASE_URL`. The BarberProfileAggregate, membership/ownership workflows, shop publication/visibility/closure and branch-assignment lifecycle are user-verified. The assignment full suite passed at the parent commit; after correcting the E2E audit-count expectation, the dedicated PostgreSQL/PostGIS E2E passed again at the current branch HEAD. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
 
 ## Execution status
 
