@@ -1646,21 +1646,22 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     .fetch_all(&pool)
     .await
     .expect("read membership termination audit history");
-    // Four earlier lifecycle actions plus the two transfer-target exit cases
-    // above should each produce one retained termination audit record.
-    assert_eq!(termination_audit.len(), 6);
+    // The assignment-member exit, four earlier lifecycle actions and the
+    // two transfer-target exit cases each produce one retained audit record.
+    assert_eq!(termination_audit.len(), 7);
     assert_eq!(termination_audit[0]["kind"], "removed_by_shop");
     assert_eq!(termination_audit[1]["kind"], "removed_by_shop");
-    assert_eq!(termination_audit[2]["kind"], "voluntary_leave");
+    assert_eq!(termination_audit[2]["kind"], "removed_by_shop");
     assert_eq!(termination_audit[3]["kind"], "voluntary_leave");
     assert_eq!(termination_audit[4]["kind"], "voluntary_leave");
-    assert_eq!(termination_audit[5]["kind"], "removed_by_shop");
+    assert_eq!(termination_audit[5]["kind"], "voluntary_leave");
+    assert_eq!(termination_audit[6]["kind"], "removed_by_shop");
     assert_eq!(
-        termination_audit[4]["cancelled_ownership_transfer_ids"][0],
+        termination_audit[5]["cancelled_ownership_transfer_ids"][0],
         serde_json::json!(cancelled_transfer)
     );
     assert_eq!(
-        termination_audit[5]["cancelled_ownership_transfer_ids"][0],
+        termination_audit[6]["cancelled_ownership_transfer_ids"][0],
         serde_json::json!(cancelled_by_termination)
     );
 
