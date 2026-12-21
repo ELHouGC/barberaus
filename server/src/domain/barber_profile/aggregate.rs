@@ -25,6 +25,11 @@ pub enum BarberProfileCommand {
         display_name: String,
         specialties: Vec<String>,
     },
+    /// Replaces the barber-owned set of localities covered by mobile/home visits.
+    /// An empty set explicitly disables the mobile offer.
+    SetMobileServiceAreas {
+        area_ids: Vec<Uuid>,
+    },
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -34,6 +39,7 @@ pub struct BarberProfileAggregate {
     pub display_name: Option<String>,
     pub specialties: Vec<String>,
     pub is_listed: bool,
+    pub mobile_service_area_ids: Vec<Uuid>,
     pub created_at: Option<chrono::DateTime<Utc>>,
     pub updated_at: Option<chrono::DateTime<Utc>>,
 }
@@ -98,6 +104,38 @@ impl Aggregate for BarberProfileAggregate {
                 )
                 .await;
             }
+            BarberProfileCommand::SetMobileServiceAreas { mut area_ids } => {
+                let (Some(barber_id), Some(actor_user_id)) = (self.barber_id, self.owner_user_id)
+                else {
+                    return Err(BarberDomainError::ProfileNotInitialized);
+                };
+
+                let mut seen = HashSet::with_capacity(area_ids.len());
+                if area_ids
+                    .iter()
+                    .any(|area_id| area_id.is_nil() || !seen.insert(*area_id))
+                {
+                    return Err(BarberDomainError::InvalidMobileServiceAreas);
+                }
+
+                // The selected-area collection is a set. A canonical order
+                // makes retries and comparisons independent of client order.
+                area_ids.sort_unstable();
+                if area_ids == self.mobile_service_area_ids {
+                    return Ok(());
+                }
+
+                sink.write(
+                    BarberProfileEvent::MobileServiceAreasSet {
+                        barber_id,
+                        actor_user_id,
+                        area_ids,
+                        updated_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
         }
 
         Ok(())
@@ -120,6 +158,14 @@ impl Aggregate for BarberProfileAggregate {
                 self.is_listed = is_listed;
                 self.created_at = Some(created_at);
                 self.updated_at = Some(created_at);
+            }
+            BarberProfileEvent::MobileServiceAreasSet {
+                area_ids,
+                updated_at,
+                ..
+            } => {
+                self.mobile_service_area_ids = area_ids;
+                self.updated_at = Some(updated_at);
             }
         }
     }
@@ -219,4 +265,137 @@ mod tests {
             barber_profile_id_for_user(second_user)
         );
     }
+    #[tokio::test]
+    async fn mobile_service_areas_are_canonical_idempotent_and_clearable() {
+        let owner_user_id = Uuid::new_v4();
+        let barber_id = barber_profile_id_for_user(owner_user_id);
+        let store = MemStore::<BarberProfileAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        cqrs.execute(
+            &barber_id.to_string(),
+            BarberProfileCommand::CreateProfile {
+                barber_id,
+                owner_user_id,
+                display_name: "Barber Name".to_string(),
+                specialties: vec!["haircutting".to_string()],
+            },
+        )
+        .await
+        .unwrap();
+
+        let first_area = Uuid::new_v4();
+        let second_area = Uuid::new_v4();
+        let mut expected = vec![first_area, second_area];
+        expected.sort_unstable();
+
+        cqrs.execute(
+            &barber_id.to_string(),
+            BarberProfileCommand::SetMobileServiceAreas {
+                area_ids: vec![second_area, first_area],
+            },
+        )
+        .await
+        .unwrap();
+        // Reordering the same set is a no-op and must not append another event.
+        cqrs.execute(
+            &barber_id.to_string(),
+            BarberProfileCommand::SetMobileServiceAreas {
+                area_ids: vec![first_area, second_area],
+            },
+        )
+        .await
+        .unwrap();
+
+        let events = store.load_events(&barber_id.to_string()).await.unwrap();
+        assert_eq!(events.len(), 2);
+        let aggregate = store.load_aggregate(&barber_id.to_string()).await.unwrap();
+        assert_eq!(aggregate.aggregate.mobile_service_area_ids, expected);
+
+        // An empty selection is an explicit, replayable disable operation.
+        cqrs.execute(
+            &barber_id.to_string(),
+            BarberProfileCommand::SetMobileServiceAreas { area_ids: vec![] },
+        )
+        .await
+        .unwrap();
+        let events = store.load_events(&barber_id.to_string()).await.unwrap();
+        assert_eq!(events.len(), 3);
+        let aggregate = store.load_aggregate(&barber_id.to_string()).await.unwrap();
+        assert!(aggregate.aggregate.mobile_service_area_ids.is_empty());
+    }
+
+    #[tokio::test]
+    async fn mobile_service_area_command_rejects_duplicate_and_nil_ids() {
+        let owner_user_id = Uuid::new_v4();
+        let barber_id = barber_profile_id_for_user(owner_user_id);
+        let store = MemStore::<BarberProfileAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        cqrs.execute(
+            &barber_id.to_string(),
+            BarberProfileCommand::CreateProfile {
+                barber_id,
+                owner_user_id,
+                display_name: "Barber Name".to_string(),
+                specialties: vec!["haircutting".to_string()],
+            },
+        )
+        .await
+        .unwrap();
+
+        let duplicate = Uuid::new_v4();
+        let duplicate_result = cqrs
+            .execute(
+                &barber_id.to_string(),
+                BarberProfileCommand::SetMobileServiceAreas {
+                    area_ids: vec![duplicate, duplicate],
+                },
+            )
+            .await;
+        assert!(matches!(
+            duplicate_result,
+            Err(cqrs_es::AggregateError::UserError(
+                BarberDomainError::InvalidMobileServiceAreas
+            ))
+        ));
+
+        let nil_result = cqrs
+            .execute(
+                &barber_id.to_string(),
+                BarberProfileCommand::SetMobileServiceAreas {
+                    area_ids: vec![Uuid::nil()],
+                },
+            )
+            .await;
+        assert!(matches!(
+            nil_result,
+            Err(cqrs_es::AggregateError::UserError(
+                BarberDomainError::InvalidMobileServiceAreas
+            ))
+        ));
+
+        let events = store.load_events(&barber_id.to_string()).await.unwrap();
+        assert_eq!(events.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn mobile_service_areas_cannot_be_set_before_profile_creation() {
+        let barber_id = Uuid::new_v4();
+        let store = MemStore::<BarberProfileAggregate>::default();
+        let cqrs = CqrsFramework::new(store, Vec::new(), ());
+        let result = cqrs
+            .execute(
+                &barber_id.to_string(),
+                BarberProfileCommand::SetMobileServiceAreas {
+                    area_ids: vec![Uuid::new_v4()],
+                },
+            )
+            .await;
+        assert!(matches!(
+            result,
+            Err(cqrs_es::AggregateError::UserError(
+                BarberDomainError::ProfileNotInitialized
+            ))
+        ));
+    }
+
 }
