@@ -293,14 +293,15 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         )
         .await
         .expect("repeat identical mobile service area selection");
-    let events_after_duplicate_set: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*)::BIGINT FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1",
-    )
-    .bind(barber_id.to_string())
-    .fetch_one(&pool)
-    .await
-    .expect("count profile events after idempotent selection");
-    assert_eq!(events_after_duplicate_set, 2);
+    let events_after_duplicate_set = profile_cqrs
+        .load_events(&barber_id.to_string())
+        .await
+        .expect("read BarberProfile events after idempotent selection");
+    assert_eq!(events_after_duplicate_set.len(), 2);
+    assert!(matches!(
+        events_after_duplicate_set[1].payload,
+        crate::domain::barber_profile::events::BarberProfileEvent::MobileServiceAreasSet { .. }
+    ));
 
     // An empty set clears the mobile offer without affecting the profile or
     // any shop membership/branch-assignment data.
