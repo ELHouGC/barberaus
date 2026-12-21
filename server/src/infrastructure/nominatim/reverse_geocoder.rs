@@ -1,12 +1,14 @@
-use std::{error::Error, io, time::Duration};
+use std::{collections::HashMap, error::Error, io, time::Duration};
 
 use async_trait::async_trait;
 use reqwest::StatusCode;
 use serde::Deserialize;
+use serde_json::Value;
 use url::Url;
 
 use crate::application::ports::location_resolver::{
     LocationResolver, LocationResolverError, LocationSuggestion, ResolvedLocation,
+    ResolvedMobileServiceArea,
 };
 
 const SEARCH_RESULT_LIMIT: &str = "5";
@@ -15,6 +17,7 @@ pub struct NominatimReverseGeocoder {
     client: reqwest::Client,
     reverse_url: Url,
     search_url: Url,
+    lookup_url: Url,
 }
 
 impl NominatimReverseGeocoder {
@@ -35,6 +38,7 @@ impl NominatimReverseGeocoder {
         base.set_path(&base_path);
         let reverse_url = base.join("reverse")?;
         let search_url = base.join("search")?;
+        let lookup_url = base.join("lookup")?;
 
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
@@ -49,6 +53,7 @@ impl NominatimReverseGeocoder {
             client,
             reverse_url,
             search_url,
+            lookup_url,
         })
     }
 
@@ -102,6 +107,25 @@ struct NominatimSearchResult {
     feature_class: Option<String>,
     #[serde(default, rename = "type")]
     feature_type: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct NominatimLookupResult {
+    display_name: Option<String>,
+    #[serde(default)]
+    osm_type: Option<String>,
+    #[serde(default)]
+    osm_id: Option<i64>,
+    #[serde(default, rename = "class", alias = "category")]
+    feature_class: Option<String>,
+    #[serde(default, rename = "type")]
+    feature_type: Option<String>,
+    #[serde(default)]
+    address: Option<NominatimAddress>,
+    #[serde(default)]
+    extratags: Option<HashMap<String, String>>,
+    #[serde(default)]
+    geojson: Option<Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -204,6 +228,61 @@ fn map_search_response(results: Vec<NominatimSearchResult>) -> Vec<LocationSugge
     results.into_iter().filter_map(map_search_result).collect()
 }
 
+fn map_lookup_result(
+    result: NominatimLookupResult,
+    expected_osm_type: &str,
+    expected_osm_id: i64,
+) -> Option<ResolvedMobileServiceArea> {
+    let osm_type = non_empty(result.osm_type)?;
+    let osm_id = result.osm_id?;
+
+    if !osm_type.eq_ignore_ascii_case(expected_osm_type) || osm_id != expected_osm_id {
+        return None;
+    }
+
+    // A mobile service area must be an explicit administrative boundary.
+    // Centroid nodes and other named OSM features are not silently buffered.
+    if !osm_type.eq_ignore_ascii_case("way") && !osm_type.eq_ignore_ascii_case("relation") {
+        return None;
+    }
+
+    let feature_class = non_empty(result.feature_class)?;
+    let feature_type = non_empty(result.feature_type)?;
+    if feature_class != "boundary" || feature_type != "administrative" {
+        return None;
+    }
+
+    let display_name = non_empty(result.display_name)?;
+    let geometry = result.geojson?;
+    let geometry_type = geometry.get("type")?.as_str()?;
+    if !matches!(geometry_type, "Polygon" | "MultiPolygon") {
+        return None;
+    }
+
+    let coordinates = geometry.get("coordinates")?.as_array()?;
+    if coordinates.is_empty() {
+        return None;
+    }
+
+    let (_, _, _, _, country_code) = map_address(result.address);
+    let admin_level = result
+        .extratags
+        .and_then(|tags| tags.get("admin_level").cloned())
+        .and_then(|value| non_empty(Some(value)));
+
+    Some(ResolvedMobileServiceArea {
+        osm_type: osm_type.to_ascii_lowercase(),
+        osm_id,
+        display_name,
+        country_code,
+        feature_class,
+        feature_type,
+        admin_level,
+        geometry,
+    })
+}
+
+
 #[async_trait]
 impl LocationResolver for NominatimReverseGeocoder {
     async fn reverse(
@@ -253,6 +332,49 @@ impl LocationResolver for NominatimReverseGeocoder {
         }
 
         self.search_with_country(query, None).await
+    }
+
+    async fn resolve_mobile_service_area(
+        &self,
+        osm_type: &str,
+        osm_id: i64,
+    ) -> Result<Option<ResolvedMobileServiceArea>, LocationResolverError> {
+        let prefix = match osm_type.to_ascii_lowercase().as_str() {
+            "way" => "W",
+            "relation" => "R",
+            // Nodes have no usable area boundary for this product contract.
+            _ => return Ok(None),
+        };
+        if osm_id <= 0 {
+            return Ok(None);
+        }
+
+        let osm_reference = format!("{prefix}{osm_id}");
+        let response = self
+            .client
+            .get(self.lookup_url.clone())
+            .query(&[
+                ("format", "jsonv2"),
+                ("addressdetails", "1"),
+                ("extratags", "1"),
+                ("polygon_geojson", "1"),
+                ("osm_ids", osm_reference.as_str()),
+            ])
+            // Geometry lookups can be slower than autocomplete/reverse lookup.
+            .timeout(Duration::from_secs(20))
+            .send()
+            .await?;
+
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+
+        let response = response.error_for_status()?;
+        let payload = response.json::<Vec<NominatimLookupResult>>().await?;
+
+        Ok(payload
+            .into_iter()
+            .find_map(|result| map_lookup_result(result, osm_type, osm_id)))
     }
 }
 
@@ -373,6 +495,86 @@ mod tests {
         assert_eq!(locations[1].osm_id, None);
         assert_eq!(locations[1].feature_class.as_deref(), Some("boundary"));
         assert_eq!(locations[1].feature_type.as_deref(), Some("administrative"));
+    }
+
+    #[test]
+    fn resolves_only_matching_administrative_way_or_relation_polygons() {
+        let payload: Vec<NominatimLookupResult> = serde_json::from_str(
+            r#"[
+                {
+                    "display_name": "Example Municipality, Example Country",
+                    "osm_type": "relation",
+                    "osm_id": 123456,
+                    "category": "boundary",
+                    "type": "administrative",
+                    "address": { "country_code": "XY" },
+                    "extratags": { "admin_level": "8" },
+                    "geojson": {
+                        "type": "MultiPolygon",
+                        "coordinates": [[[[3.0, 36.0], [3.1, 36.0], [3.1, 36.1], [3.0, 36.0]]]]
+                    }
+                }
+            ]"#,
+        )
+        .unwrap();
+
+        let area = map_lookup_result(payload.into_iter().next().unwrap(), "relation", 123456)
+            .unwrap();
+        assert_eq!(area.osm_type, "relation");
+        assert_eq!(area.osm_id, 123456);
+        assert_eq!(area.country_code.as_deref(), Some("xy"));
+        assert_eq!(area.feature_class, "boundary");
+        assert_eq!(area.feature_type, "administrative");
+        assert_eq!(area.admin_level.as_deref(), Some("8"));
+        assert_eq!(area.geometry["type"], "MultiPolygon");
+    }
+
+    #[test]
+    fn rejects_nodes_non_administrative_objects_and_non_polygon_geometry() {
+        let cases = [
+            (
+                r#"{"display_name":"Node","osm_type":"node","osm_id":1,"category":"boundary","type":"administrative","geojson":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}}"#,
+                "node",
+                1,
+            ),
+            (
+                r#"{"display_name":"Amenity","osm_type":"way","osm_id":2,"category":"amenity","type":"townhall","geojson":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}}"#,
+                "way",
+                2,
+            ),
+            (
+                r#"{"display_name":"Point","osm_type":"relation","osm_id":3,"category":"boundary","type":"administrative","geojson":{"type":"Point","coordinates":[0,0]}}"#,
+                "relation",
+                3,
+            ),
+            (
+                r#"{"display_name":"Empty","osm_type":"relation","osm_id":4,"category":"boundary","type":"administrative","geojson":{"type":"MultiPolygon","coordinates":[]}}"#,
+                "relation",
+                4,
+            ),
+        ];
+
+        for (json, osm_type, osm_id) in cases {
+            let result: NominatimLookupResult = serde_json::from_str(json).unwrap();
+            assert!(map_lookup_result(result, osm_type, osm_id).is_none());
+        }
+    }
+
+    #[test]
+    fn rejects_lookup_result_when_osm_identity_does_not_match_selection() {
+        let result: NominatimLookupResult = serde_json::from_str(
+            r#"{
+                "display_name":"Example",
+                "osm_type":"way",
+                "osm_id":99,
+                "category":"boundary",
+                "type":"administrative",
+                "geojson":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}
+            }"#,
+        )
+        .unwrap();
+
+        assert!(map_lookup_result(result, "way", 100).is_none());
     }
 
     #[test]
