@@ -199,22 +199,19 @@ async fn geographic_area_catalog_validates_normalizes_upserts_and_links_barber_p
         .expect("out-of-bounds geometry must be rejected without failing the query");
     assert!(rejected_out_of_bounds.is_none());
 
-    sqlx::query(
-        "INSERT INTO barber_mobile_service_areas (barber_id, area_id) VALUES ($1, $2)",
-    )
-    .bind(barber_id)
-    .bind(area_id)
-    .execute(&pool)
-    .await
-    .expect("associate the catalogued area with an owned barber profile");
+    sqlx::query("INSERT INTO barber_mobile_service_areas (barber_id, area_id) VALUES ($1, $2)")
+        .bind(barber_id)
+        .bind(area_id)
+        .execute(&pool)
+        .await
+        .expect("associate the catalogued area with an owned barber profile");
 
-    let duplicate_link = sqlx::query(
-        "INSERT INTO barber_mobile_service_areas (barber_id, area_id) VALUES ($1, $2)",
-    )
-    .bind(barber_id)
-    .bind(area_id)
-    .execute(&pool)
-    .await;
+    let duplicate_link =
+        sqlx::query("INSERT INTO barber_mobile_service_areas (barber_id, area_id) VALUES ($1, $2)")
+            .bind(barber_id)
+            .bind(area_id)
+            .execute(&pool)
+            .await;
     assert!(
         duplicate_link.is_err(),
         "the same area cannot be linked twice to one barber"
