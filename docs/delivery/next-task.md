@@ -6,10 +6,10 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and local mobile service areas  
-**Latest implementation code HEAD:** `72b0251a57ce4670816737b632e1da03950106c7`  
+**Latest implementation code HEAD:** `44b9a6611c4fcf91c18018eec7ebac81c87aec04`  
 **Latest full-suite verified code HEAD:** `03c451e768e57706e8ac3dbbbfbd50c0ad8c55ad`  
 **Latest targeted PostgreSQL/PostGIS E2E verified HEAD:** `72b0251a57ce4670816737b632e1da03950106c7`  
-**Current unverified slice:** local mobile service areas (requirements and design not yet finalized)  
+**Current unverified slice:** Nominatim OSM identity metadata and the local mobile-service-area resolver (new code not yet locally verified)  
 **Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
 
 ## Current state
@@ -62,7 +62,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-**Remaining B2 backend scope:** define and implement local mobile service areas for barbers who travel to clients; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The BarberProfileAggregate, membership/ownership workflows, shop publication/visibility/closure and branch-assignment lifecycle are user-verified. The assignment full suite passed at the parent commit; after correcting the E2E audit-count expectation, the dedicated PostgreSQL/PostGIS E2E passed again at the current branch HEAD. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
+**Remaining B2 backend scope:** implement locality-based mobile service areas for barbers who travel to clients; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The product behavior is agreed in the roadmap; ADR-0007 proposes the technical contract. The first preparatory code slice now exposes optional OSM object identity and feature metadata in location-search suggestions, pending local verification. The BarberProfileAggregate, membership/ownership workflows, shop publication/visibility/closure and branch-assignment lifecycle are user-verified. The assignment full suite passed at the parent commit; after correcting the E2E audit-count expectation, the dedicated PostgreSQL/PostGIS E2E passed again at the current branch HEAD. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
 
 ## Execution status
 
@@ -229,7 +229,7 @@ Membership termination/leave/roster and two-party ownership transfer are locally
 
 ## B2 decisions still open or deferred
 
-- The product behavior is already defined in the B2 roadmap: optional mobile/home visits within barber-selected towns, communes or local administrative equivalents. Do not substitute a barber travel-radius setting. Review the proposed technical contract in [ADR-0007 — Barber mobile service areas](decisions/ADR-0007-barber-mobile-service-areas.md): stable OSM identity, valid area geometry, BarberProfileAggregate ownership, and point-in-area discovery. Verify real Nominatim boundary availability in representative countries before implementation; country-neutral app behavior is separate from the local area each barber serves.
+- The product behavior is defined in the B2 roadmap: optional mobile/home visits within barber-selected towns, communes or local administrative equivalents. Do not substitute a barber travel-radius setting. The proposed technical contract is in [ADR-0007 — Barber mobile service areas](decisions/ADR-0007-barber-mobile-service-areas.md). The first code slice adds optional OSM object identity/feature metadata to ordinary location-search suggestions; pull and locally verify it before adding Nominatim lookup and validated polygon persistence. Verify boundary availability in representative countries; country-neutral app behavior is separate from the local area each barber serves.
 - Determine the schema replacement/retirement of `barber_location_assignments` as shop-owned branch assignments. Development data is disposable; no production backfill may be assumed.
 - Decide how discovery combines shop-branch and mobile-coverage paths without duplicate barber results.
 - Select production OSM-derived tiles and verify provider terms, attribution, caching and capacity.
