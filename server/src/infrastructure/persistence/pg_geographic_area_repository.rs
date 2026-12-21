@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use sqlx::{PgPool, types::chrono};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::application::ports::{
