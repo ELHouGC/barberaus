@@ -229,7 +229,7 @@ Membership termination/leave/roster and two-party ownership transfer are locally
 
 ## B2 decisions still open or deferred
 
-- Finalize the country-neutral mobile-coverage identity and geometry contract using Nominatim/OSM object references and canonical application PostGIS geometry. Verify required administrative objects/polygons and production-wide data capacity.
+- Review the proposed country-neutral mobile-coverage identity and geometry contract in [ADR-0007 — Worldwide barber mobile coverage areas](decisions/ADR-0007-worldwide-mobile-coverage-areas.md). Confirm the allowed administrative-boundary candidates, overlap/area-count rules, geometry refresh policy and production-wide Nominatim capacity before implementation.
 - Determine the schema replacement/retirement of `barber_location_assignments` as shop-owned branch assignments. Development data is disposable; no production backfill may be assumed.
 - Decide how discovery combines shop-branch and mobile-coverage paths without duplicate barber results.
 - Select production OSM-derived tiles and verify provider terms, attribution, caching and capacity.
