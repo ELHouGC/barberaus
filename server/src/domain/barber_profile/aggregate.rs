@@ -27,9 +27,7 @@ pub enum BarberProfileCommand {
     },
     /// Replaces the barber-owned set of localities covered by mobile/home visits.
     /// An empty set explicitly disables the mobile offer.
-    SetMobileServiceAreas {
-        area_ids: Vec<Uuid>,
-    },
+    SetMobileServiceAreas { area_ids: Vec<Uuid> },
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -398,5 +396,4 @@ mod tests {
             ))
         ));
     }
-
 }
