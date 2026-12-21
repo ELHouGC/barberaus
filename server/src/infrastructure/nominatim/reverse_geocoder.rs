@@ -282,7 +282,6 @@ fn map_lookup_result(
     })
 }
 
-
 #[async_trait]
 impl LocationResolver for NominatimReverseGeocoder {
     async fn reverse(
@@ -518,8 +517,8 @@ mod tests {
         )
         .unwrap();
 
-        let area = map_lookup_result(payload.into_iter().next().unwrap(), "relation", 123456)
-            .unwrap();
+        let area =
+            map_lookup_result(payload.into_iter().next().unwrap(), "relation", 123456).unwrap();
         assert_eq!(area.osm_type, "relation");
         assert_eq!(area.osm_id, 123456);
         assert_eq!(area.country_code.as_deref(), Some("xy"));
