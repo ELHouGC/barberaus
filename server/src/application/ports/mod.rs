@@ -3,6 +3,7 @@ pub mod avatar_asset_cleanup_outbox;
 pub mod barber_discovery_repository;
 pub mod barber_profile_repository;
 pub mod email_verification_repository;
+pub mod geographic_area_repository;
 pub mod location_resolver;
 pub mod repo_error;
 pub mod shop_repository;
