@@ -9,7 +9,12 @@ use crate::{
         ports::barber_profile_repository::BarberProfileRepository,
     },
     cqrs::create_barber_profile_cqrs,
-    domain::{barber_profile::aggregate::barber_profile_id_for_user, errors::UserDomainError},
+    domain::{
+        barber_profile::aggregate::{
+            barber_profile_id_for_user, BarberProfileCommand,
+        },
+        errors::UserDomainError,
+    },
     infrastructure::persistence::pg_barber_profile_repository::PgBarberProfileRepository,
 };
 
@@ -227,6 +232,117 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .expect("inspect barber profile ownership constraint");
     assert!(user_id_is_required);
 
+    // Seed one shared administrative boundary and exercise the profile-owned
+    // selection event through the same production CQRS projection.
+    let area_id = Uuid::new_v4();
+    let osm_id = ((Uuid::new_v4().as_u128() % 8_000_000_000_000_000_000_u128) as i64) + 1;
+    sqlx::query(
+        r#"
+        INSERT INTO geographic_areas (
+            area_id, source, osm_type, osm_id, display_name, country_code,
+            feature_class, feature_type, boundary
+        )
+        VALUES (
+            $1, 'openstreetmap', 'relation', $2, 'E2E Municipality', 'dz',
+            'boundary', 'administrative',
+            ST_Multi(ST_GeomFromText(
+                'POLYGON((3 36, 3.1 36, 3.1 36.1, 3 36.1, 3 36))',
+                4326
+            ))
+        )
+        "#,
+    )
+    .bind(area_id)
+    .bind(osm_id)
+    .execute(&pool)
+    .await
+    .expect("seed shared geographic area");
+
+    let profile_cqrs = create_barber_profile_cqrs(pool.clone());
+    profile_cqrs
+        .execute(
+            &barber_id.to_string(),
+            BarberProfileCommand::SetMobileServiceAreas {
+                area_ids: vec![area_id],
+            },
+        )
+        .await
+        .expect("append barber mobile service area selection event");
+    profile_cqrs
+        .ensure_projection(&barber_id.to_string())
+        .await
+        .expect("project selected mobile service area");
+
+    let selected_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM barber_mobile_service_areas WHERE barber_id = $1 AND area_id = $2",
+    )
+    .bind(barber_id)
+    .bind(area_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read selected mobile service area");
+    assert_eq!(selected_count, 1);
+
+    // Sending the same set again is a domain no-op, not a second event.
+    profile_cqrs
+        .execute(
+            &barber_id.to_string(),
+            BarberProfileCommand::SetMobileServiceAreas {
+                area_ids: vec![area_id],
+            },
+        )
+        .await
+        .expect("repeat identical mobile service area selection");
+    let events_after_duplicate_set: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1",
+    )
+    .bind(barber_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("count profile events after idempotent selection");
+    assert_eq!(events_after_duplicate_set, 2);
+
+    // An empty set clears the mobile offer without affecting the profile or
+    // any shop membership/branch-assignment data.
+    profile_cqrs
+        .execute(
+            &barber_id.to_string(),
+            BarberProfileCommand::SetMobileServiceAreas { area_ids: vec![] },
+        )
+        .await
+        .expect("append mobile service area clear event");
+    profile_cqrs
+        .ensure_projection(&barber_id.to_string())
+        .await
+        .expect("project cleared mobile service areas");
+
+    let remaining_area_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM barber_mobile_service_areas WHERE barber_id = $1",
+    )
+    .bind(barber_id)
+    .fetch_one(&pool)
+    .await
+    .expect("count remaining mobile service areas");
+    assert_eq!(remaining_area_count, 0);
+
+    let latest_audit: (i64, String, Uuid) = sqlx::query_as(
+        r#"
+        SELECT event_sequence, event_type, actor_user_id
+        FROM barber_profile_audit_events
+        WHERE barber_id = $1
+        ORDER BY event_sequence DESC
+        LIMIT 1
+        "#,
+    )
+    .bind(barber_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read mobile service area clear audit event");
+    assert_eq!(
+        latest_audit,
+        (3, "MobileServiceAreasSet".to_string(), owner_user_id)
+    );
+
     // Clean up this isolated E2E identity while retaining the production rule
     // that a profile cannot be detached from its owning account.
     let mut cleanup = pool.begin().await.expect("begin profile E2E cleanup");
@@ -240,11 +356,21 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         .execute(&mut *cleanup)
         .await
         .expect("delete profile audit timeline");
+    sqlx::query("DELETE FROM barber_mobile_service_areas WHERE barber_id = $1")
+        .bind(barber_id)
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete mobile area selection projection");
     sqlx::query("DELETE FROM barber_profiles WHERE barber_id = $1")
         .bind(barber_id)
         .execute(&mut *cleanup)
         .await
         .expect("delete profile projection");
+    sqlx::query("DELETE FROM geographic_areas WHERE area_id = $1")
+        .bind(area_id)
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete shared geographic area");
     sqlx::query("DELETE FROM user_credentials WHERE user_id = $1")
         .bind(owner_user_id)
         .execute(&mut *cleanup)
