@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest implementation HEAD:** `8f887efe265568123458fab3fb007f4a4a3c4c83`  
+**Latest implementation HEAD:** `f254776b040798b959c3af72bc28517fbfd885b6`  
 **Latest full-suite verified HEAD:** `267df8913ad1f27a42ff0e2d00976c9ecc79529e` — **143 passed, 0 failed, 3 ignored**  
 **Latest targeted PostgreSQL/PostGIS E2E verified HEAD:** `267df8913ad1f27a42ff0e2d00976c9ecc79529e` — **1 passed, 0 failed**  
 **Current unverified slice:** BarberProfile-owned mobile-area command/event and transactional projection; local Cargo/PostGIS verification pending  
