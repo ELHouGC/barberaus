@@ -382,6 +382,126 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     assert_eq!(owner_shop_summary[0].status, "published");
     assert!(owner_shop_summary[0].public_visibility_enabled);
 
+    // Verify the assignment lifecycle: explicit approval is required; a member
+    // may cover multiple branches; deactivation cancels pending requests but
+    // keeps active assignments dormant; membership termination ends all of them.
+    let assignment_membership = shop_app
+        .request_to_join(lifecycle_barber_user, shop_id)
+        .await
+        .expect("lifecycle test barber can request shop membership");
+    shop_app
+        .decide_join_request(owner_id, shop_id, assignment_membership.membership_id, true)
+        .await
+        .expect("owner can approve assignment test membership");
+
+    let central_assignment = shop_app
+        .request_branch_assignment(lifecycle_barber_user, shop_id, created_shop.branch_id)
+        .await
+        .expect("active barber can request assignment to a confirmed branch");
+    shop_app
+        .decide_branch_assignment(owner_id, shop_id, central_assignment.assignment_id, true)
+        .await
+        .expect("owner can approve the branch assignment");
+
+    let duplicate_assignment = shop_app
+        .request_branch_assignment(lifecycle_barber_user, shop_id, created_shop.branch_id)
+        .await;
+    assert!(matches!(
+        duplicate_assignment,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::BranchAssignmentAlreadyCurrent
+        ))
+    ));
+
+    let west_assignment = shop_app
+        .request_branch_assignment(lifecycle_barber_user, shop_id, second_branch_id)
+        .await
+        .expect("same barber can request a second branch assignment");
+    shop_app
+        .decide_branch_assignment(owner_id, shop_id, west_assignment.assignment_id, true)
+        .await
+        .expect("owner can approve a second branch assignment");
+    shop_app
+        .end_branch_assignment(lifecycle_barber_user, shop_id, west_assignment.assignment_id)
+        .await
+        .expect("barber can voluntarily end an active branch assignment");
+
+    let pending_west_assignment = shop_app
+        .request_branch_assignment(lifecycle_barber_user, shop_id, second_branch_id)
+        .await
+        .expect("terminal assignment history allows a fresh request");
+    shop_app
+        .deactivate_branch(owner_id, shop_id, second_branch_id)
+        .await
+        .expect("branch deactivation cancels its pending assignment requests");
+
+    let assignments_after_deactivation = shop_app
+        .list_branch_assignments_for_manager(owner_id, shop_id)
+        .await
+        .expect("owner can inspect active and historical assignments");
+    let assignment_status = |assignment_id| {
+        assignments_after_deactivation
+            .iter()
+            .find(|assignment| assignment.assignment_id == assignment_id)
+            .map(|assignment| assignment.assignment_status.as_str())
+    };
+    assert_eq!(
+        assignment_status(central_assignment.assignment_id),
+        Some("active"),
+        "deactivating another branch does not terminate this active assignment"
+    );
+    assert_eq!(
+        assignment_status(west_assignment.assignment_id),
+        Some("ended")
+    );
+    assert_eq!(
+        assignment_status(pending_west_assignment.assignment_id),
+        Some("cancelled")
+    );
+
+    let inactive_branch_request = shop_app
+        .request_branch_assignment(lifecycle_barber_user, shop_id, second_branch_id)
+        .await;
+    assert!(matches!(
+        inactive_branch_request,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::BranchNotActive
+        ))
+    ));
+    shop_app
+        .reactivate_branch(owner_id, shop_id, second_branch_id)
+        .await
+        .expect("branch can be reactivated after the pending request was cancelled");
+
+    shop_app
+        .terminate_membership(owner_id, shop_id, assignment_membership.membership_id)
+        .await
+        .expect("membership termination ends the member's current branch assignments");
+    let assignments_after_termination = shop_app
+        .list_branch_assignments_for_manager(owner_id, shop_id)
+        .await
+        .expect("owner can inspect assignment history after membership termination");
+    let status_after_termination = |assignment_id| {
+        assignments_after_termination
+            .iter()
+            .find(|assignment| assignment.assignment_id == assignment_id)
+            .map(|assignment| assignment.assignment_status.as_str())
+    };
+    assert_eq!(
+        status_after_termination(central_assignment.assignment_id),
+        Some("ended")
+    );
+    assert_eq!(
+        status_after_termination(pending_west_assignment.assignment_id),
+        Some("cancelled")
+    );
+
+    let member_assignment_history = shop_app
+        .list_my_branch_assignments(lifecycle_barber_user, shop_id)
+        .await
+        .expect("member can still read their retained assignment history");
+    assert_eq!(member_assignment_history.len(), 3);
+
     // Exercise the new retained membership-request lifecycle through
     // ShopApp and the real PostgreSQL event projection.
     let applicant_one = Uuid::new_v4();
@@ -1746,6 +1866,11 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .execute(&mut *cleanup)
         .await
         .expect("delete test audit rows");
+    sqlx::query("DELETE FROM shop_branch_assignments WHERE shop_id = ANY($1)")
+        .bind(&shop_ids)
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete test branch assignment rows");
     sqlx::query("DELETE FROM shop_branches WHERE shop_id = ANY($1)")
         .bind(&shop_ids)
         .execute(&mut *cleanup)
