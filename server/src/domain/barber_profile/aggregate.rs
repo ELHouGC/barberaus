@@ -265,6 +265,7 @@ mod tests {
             barber_profile_id_for_user(second_user)
         );
     }
+
     #[tokio::test]
     async fn mobile_service_areas_are_canonical_idempotent_and_clearable() {
         let owner_user_id = Uuid::new_v4();
