@@ -299,7 +299,7 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         .expect("read BarberProfile events after idempotent selection");
     assert_eq!(events_after_duplicate_set.len(), 2);
     assert!(matches!(
-        events_after_duplicate_set[1].payload,
+        &events_after_duplicate_set[1].payload,
         crate::domain::barber_profile::events::BarberProfileEvent::MobileServiceAreasSet { .. }
     ));
 
