@@ -41,6 +41,13 @@ pub struct ShopOwnershipTransferSnapshot {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShopStatusBeforeClosure {
+    Draft,
+    Published,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShopMembershipTerminationKind {
     RemovedByShop,
     VoluntaryLeave,
@@ -48,6 +55,25 @@ pub enum ShopMembershipTerminationKind {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ShopEvent {
+    ShopPublished {
+        actor_user_id: Uuid,
+        published_at: DateTime<Utc>,
+    },
+    ShopPublicVisibilityChanged {
+        actor_user_id: Uuid,
+        enabled: bool,
+        changed_at: DateTime<Utc>,
+    },
+    ShopClosed {
+        actor_user_id: Uuid,
+        previous_status: ShopStatusBeforeClosure,
+        closed_at: DateTime<Utc>,
+    },
+    ShopReopened {
+        actor_user_id: Uuid,
+        restored_status: ShopStatusBeforeClosure,
+        reopened_at: DateTime<Utc>,
+    },
     ShopCreated {
         shop_id: Uuid,
         owner_user_id: Uuid,
@@ -189,6 +215,10 @@ pub enum ShopEvent {
 impl cqrs_es::DomainEvent for ShopEvent {
     fn event_type(&self) -> String {
         match self {
+            Self::ShopPublished { .. } => "ShopPublished",
+            Self::ShopPublicVisibilityChanged { .. } => "ShopPublicVisibilityChanged",
+            Self::ShopClosed { .. } => "ShopClosed",
+            Self::ShopReopened { .. } => "ShopReopened",
             Self::ShopCreated { .. } => "ShopCreated",
             Self::ShopBranchAdded { .. } => "ShopBranchAdded",
             Self::ShopBranchDeactivated { .. } => "ShopBranchDeactivated",
