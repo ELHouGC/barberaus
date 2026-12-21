@@ -9,11 +9,13 @@ use crate::{
     state::AppState,
     transport::{
         dto::shop::{
-            BranchCreatedResponse, CreateShopBranchRequest, CreateShopRequest,
-            InviteShopBarberRequest, InviteShopManagerRequest, MembershipRequestResponse,
+            BranchAssignmentCreatedResponse, BranchCreatedResponse, CreateShopBranchRequest,
+            CreateShopRequest, InviteShopBarberRequest, InviteShopManagerRequest,
+            MembershipRequestResponse,
             OwnershipTransferResponse, PendingShopInvitationResponse,
             PendingShopJoinRequestResponse, PendingShopManagerInvitationResponse,
             PendingShopOwnershipTransferResponse, ProposeOwnershipTransferRequest,
+            ShopBranchAssignmentResponse,
             SetShopVisibilityRequest, ShopCreatedResponse, ShopInvitationResponse,
             ShopManagerGrantResponse, ShopManagerInvitationResponse, ShopMemberResponse,
             ShopSummaryResponse,
@@ -22,6 +24,99 @@ use crate::{
         response::ApiResponse,
     },
 };
+
+pub async fn request_shop_branch_assignment(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, branch_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<BranchAssignmentCreatedResponse>>, AppError> {
+    let assignment = state
+        .shop_app
+        .request_branch_assignment(auth.user_id(), shop_id, branch_id)
+        .await?;
+
+    Ok(Json(ApiResponse::success(assignment.into())))
+}
+
+pub async fn list_shop_branch_assignments(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+) -> Result<Json<ApiResponse<Vec<ShopBranchAssignmentResponse>>>, AppError> {
+    let assignments = state
+        .shop_app
+        .list_branch_assignments_for_manager(auth.user_id(), shop_id)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+
+    Ok(Json(ApiResponse::success(assignments)))
+}
+
+pub async fn list_my_shop_branch_assignments(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path(shop_id): Path<uuid::Uuid>,
+) -> Result<Json<ApiResponse<Vec<ShopBranchAssignmentResponse>>>, AppError> {
+    let assignments = state
+        .shop_app
+        .list_my_branch_assignments(auth.user_id(), shop_id)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+
+    Ok(Json(ApiResponse::success(assignments)))
+}
+
+pub async fn approve_shop_branch_assignment(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, assignment_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .decide_branch_assignment(auth.user_id(), shop_id, assignment_id, true)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn reject_shop_branch_assignment(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, assignment_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .decide_branch_assignment(auth.user_id(), shop_id, assignment_id, false)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn withdraw_shop_branch_assignment(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, assignment_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .withdraw_branch_assignment(auth.user_id(), shop_id, assignment_id)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
+
+pub async fn end_shop_branch_assignment(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    Path((shop_id, assignment_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Json<ApiResponse<()>>, AppError> {
+    state
+        .shop_app
+        .end_branch_assignment(auth.user_id(), shop_id, assignment_id)
+        .await?;
+    Ok(Json(ApiResponse::success(())))
+}
 
 pub async fn list_my_shops(
     State(state): State<AppState>,

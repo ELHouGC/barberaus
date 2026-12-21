@@ -7,11 +7,11 @@ use crate::{
         ports::shop_repository::{
             PendingShopInvitationRecord, PendingShopJoinRequestRecord,
             PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
-            ShopManagerGrantRecord, ShopMemberRecord, ShopSummaryRecord,
+            ShopBranchAssignmentRecord, ShopManagerGrantRecord, ShopMemberRecord, ShopSummaryRecord,
         },
         shop_app::{
-            CreatedBranchRecord, CreatedShopRecord, ManagerInvitationRecord,
-            MembershipInvitationRecord, MembershipRequestRecord,
+            BranchAssignmentCreatedRecord, CreatedBranchRecord, CreatedShopRecord,
+            ManagerInvitationRecord, MembershipInvitationRecord, MembershipRequestRecord,
         },
     },
     domain::shop::{aggregate::NewShopBranch, events::FormerOwnerRole},
@@ -345,6 +345,56 @@ impl From<PendingShopOwnershipTransferRecord> for PendingShopOwnershipTransferRe
             previous_owner_user_id: t.previous_owner_user_id,
             previous_owner_role: t.previous_owner_role,
             proposed_at: t.proposed_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct BranchAssignmentCreatedResponse {
+    pub assignment_id: Uuid,
+    pub branch_id: Uuid,
+    pub status: &'static str,
+}
+
+impl From<BranchAssignmentCreatedRecord> for BranchAssignmentCreatedResponse {
+    fn from(assignment: BranchAssignmentCreatedRecord) -> Self {
+        Self {
+            assignment_id: assignment.assignment_id,
+            branch_id: assignment.branch_id,
+            status: assignment.status,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ShopBranchAssignmentResponse {
+    pub assignment_id: Uuid,
+    pub membership_id: Uuid,
+    pub branch_id: Uuid,
+    pub branch_display_name: String,
+    pub branch_status: String,
+    pub barber_id: Option<Uuid>,
+    pub display_name: String,
+    pub assignment_status: String,
+    pub requested_at: chrono::DateTime<chrono::Utc>,
+    pub decided_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub ended_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+impl From<ShopBranchAssignmentRecord> for ShopBranchAssignmentResponse {
+    fn from(assignment: ShopBranchAssignmentRecord) -> Self {
+        Self {
+            assignment_id: assignment.assignment_id,
+            membership_id: assignment.membership_id,
+            branch_id: assignment.branch_id,
+            branch_display_name: assignment.branch_display_name,
+            branch_status: assignment.branch_status,
+            barber_id: assignment.barber_id,
+            display_name: assignment.display_name,
+            assignment_status: assignment.assignment_status,
+            requested_at: assignment.requested_at,
+            decided_at: assignment.decided_at,
+            ended_at: assignment.ended_at,
         }
     }
 }

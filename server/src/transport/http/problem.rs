@@ -227,6 +227,36 @@ fn shop(e: &ShopDomainError) -> Spec {
             "A branch with this name already exists",
         ),
         BranchNotFound => spec(S::NOT_FOUND, "BRANCH_NOT_FOUND", "Branch not found"),
+        BranchNotActive => spec(
+            S::CONFLICT,
+            "BRANCH_NOT_ACTIVE",
+            "Branch is not active",
+        ),
+        BranchAssignmentAlreadyCurrent => spec(
+            S::CONFLICT,
+            "BRANCH_ASSIGNMENT_ALREADY_CURRENT",
+            "A pending or active assignment already exists for this member and branch",
+        ),
+        BranchAssignmentAlreadyExists => spec(
+            S::CONFLICT,
+            "BRANCH_ASSIGNMENT_ALREADY_EXISTS",
+            "Branch assignment ID already exists",
+        ),
+        BranchAssignmentNotFound => spec(
+            S::NOT_FOUND,
+            "BRANCH_ASSIGNMENT_NOT_FOUND",
+            "Branch assignment not found",
+        ),
+        BranchAssignmentNotPending => spec(
+            S::CONFLICT,
+            "BRANCH_ASSIGNMENT_NOT_PENDING",
+            "Branch assignment is no longer pending",
+        ),
+        BranchAssignmentNotActive => spec(
+            S::CONFLICT,
+            "BRANCH_ASSIGNMENT_NOT_ACTIVE",
+            "Branch assignment is not active",
+        ),
         ShopClosed => spec(
             S::CONFLICT,
             "SHOP_CLOSED",
