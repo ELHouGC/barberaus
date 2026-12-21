@@ -52,7 +52,7 @@ Use `shop_ownership_transfers` to retain proposals independently from membership
 
 - Membership, manager-grant and ownership-transfer changes are events on the existing per-shop `ShopAggregate`; `shop_audit_events` remains the ordered audit projection.
 - Database tables retain lifecycle records and actor/participant references use the existing null-on-account-deletion strategy. Account-deletion orchestration must cancel pending relationships and terminate non-owner memberships before removing credentials.
-- A user who leaves or is removed loses manager authority and all future B2 branch assignments for that shop; the actual branch-assignment model and its audit lifecycle are a later B2 slice.
+- A user who leaves or is removed loses manager authority and all current B2 branch assignments for that shop. Pending requests are cancelled and active assignments are ended in the same membership-termination event/projection transaction; assignment history is retained. See ADR-0006.
 - Manager permission and barber-to-branch assignment are independent. This ADR does not add branch-assignment commands, publication eligibility, mobile coverage, discovery changes or map UI.
 - Existing legacy `user_shop_memberships` is not reused; it remains untouched until a separate retirement decision.
 
@@ -164,7 +164,7 @@ The current branch adds `TerminateMembership` and `LeaveShop` commands and a sin
 - Ownership transfer, membership termination/leave and roster implementation are locally verified at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The full backend suite reports 122 passed / 0 failed / 1 ignored, and the dedicated PostgreSQL/PostGIS lifecycle E2E reports 1 passed / 0 failed. Termination ends manager grants and cancels a pending transfer targeting the exiting member in the same shop event/projection transaction.
 - Projection updates for membership end, manager grant end and ownership transfer must be in the same database transaction as the audit sequence.
 - Notifications are emitted only after successful state transitions; delivery retries/outbox integration are a separate concern and must not be mixed into domain authorization.
-- Branch-assignment requests, assignment approval, discoverability, mobile coverage, and discovery composition remain later B2 work.
+- Branch-assignment lifecycle is now implemented in a follow-on B2 slice, pending local verification. Discoverability, mobile coverage and discovery composition remain later B2 work.
 - No B3 services, B4 schedules, or B5 booking scope is introduced.
 
 ## Evidence

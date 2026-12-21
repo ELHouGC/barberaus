@@ -6,8 +6,9 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest shop lifecycle implementation commit (verification pending):** `df4518a2acf3e85a24c1a3e6faba5ac47a0ee40e`  
-**Latest user-verified B2 code HEAD before the shop lifecycle slice:** `3fca23d53455274ceb3fe4f83cc76f22a5386db9`  
+**Latest branch implementation commit:** `5fc5a67772d77084feb3650b317573363dd30418`  
+**Latest user-verified code HEAD:** `9eee02044fb265136a4a4f407baf86cf0abbdb58`  
+**Current unverified slice:** barber-to-branch assignment lifecycle  
 **Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
 
 ## Current state
@@ -60,7 +61,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-**Remaining B2 backend scope:** implement the barber-to-branch assignment lifecycle; worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The BarberProfileAggregate correction is locally verified. Shop publication, visibility and close/reopen are implemented on the current branch but await local verification. Membership termination/leave/roster and ownership transfer remain locally verified at the prior baseline. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
+**Remaining B2 backend scope:** worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The BarberProfileAggregate, membership/ownership workflows and shop publication/visibility/closure are user-verified. The new branch-assignment slice is implemented on the current branch and awaits local verification. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
 
 ## Execution status
 
@@ -68,9 +69,13 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 **Previous completed backend slice: membership termination, roster and two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` and locally verified at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The transfer lifecycle includes owner-only proposals to an existing active barber membership, recipient-only inbox/accept/reject, owner withdrawal, atomic acceptance projection updating both membership roles and both shop owner pointers, and manager-grant cleanup. A pending transfer targeting a member is cancelled atomically if that member leaves or is terminated; the E2E verifies both exit paths and that the owner can create a fresh proposal afterward.
 
-### Current local verification — shop publication/visibility/closure slice pending
+### Verified: shop publication, visibility and reversible closure
 
-This slice adds no migration and does not require a database reset. From `server/`, run:
+The user ran the full suite: **127 passed, 0 failed, 2 ignored**. The dedicated Shop/PostgreSQL/PostGIS lifecycle E2E reported **1 passed, 0 failed**. These results verify publication while private, owner visibility changes, closure, restoration of the prior lifecycle state, closed-shop join/invitation guards and the audit sequence.
+
+### Current local verification — barber-to-branch assignment slice pending
+
+The current branch adds migration `20261221130000_b2_branch_assignments.sql` and extends the existing Shop/PostgreSQL/PostGIS E2E. No database reset is required; the dedicated migration runner applies the new migration to the configured test database. First pull the latest feature branch, then run from `server/`:
 
 ```powershell
 cargo fmt
@@ -78,9 +83,20 @@ cargo test
 cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture
 ```
 
-The Shop/PostGIS E2E now additionally covers publication while remaining privately listed, owner visibility changes, close/reopen state restoration, closed-shop join/invitation guards, and the corresponding audit event sequence. The profile E2E was already run successfully before this shop-only slice; rerun it only if subsequent changes touch BarberProfile persistence.
+This newest assignment slice is **not yet locally verified**. The earlier BarberProfile projection E2E passed before this shop-only change; rerun it only if subsequent changes touch BarberProfile persistence.
 
-### Shop publication and closure workflow — implemented; local verification pending
+### Barber-to-branch assignment lifecycle — implemented; local verification pending
+
+- The assignment lifecycle is recorded in [ADR-0006 — Barber-to-branch assignments](decisions/ADR-0006-barber-to-branch-assignments.md).
+- Active shop members with an account-owned BarberProfile can request assignment to an active branch. Each member may have multiple branch assignments, but only one pending/active assignment per branch.
+- The owner or an active manager can approve or reject. The member can withdraw a pending request or end their own active assignment. The owner or an active manager can end an ordinary barber's active assignment; managers cannot end the owner's or another manager's assignment.
+- Membership termination or voluntary leave cancels pending assignment requests and ends active assignments in the same ShopMembershipTerminated event/projection transaction.
+- Branch deactivation cancels pending assignment requests. Existing active assignments remain retained as active but are not eligible for discovery while their branch is deactivated; reactivation restores the branch without creating new assignment records.
+- A closed shop blocks new assignment requests and approvals. Pending assignments may still be rejected or withdrawn, and active assignments may still be ended.
+- New migration: `server/migrations/20261221130000_b2_branch_assignments.sql`. It adds retained lifecycle rows, composite shop/membership and shop/branch foreign keys, a partial unique index for current assignments and membership/branch history indexes.
+- Manager/owner assignment history and member-owned assignment history are exposed through authenticated read endpoints. The assignment remains a ShopAggregate concern and is not duplicated into BarberProfileAggregate.
+
+### Shop publication and closure workflow — implemented and locally verified
 
 - Decision recorded in [ADR-0005 — Shop publication, visibility and reversible closure](decisions/ADR-0005-shop-publication-visibility-and-closure.md).
 - `POST /api/v1/me/shops/{shop_id}/publish` — owner publishes a draft shop.
@@ -88,7 +104,7 @@ The Shop/PostGIS E2E now additionally covers publication while remaining private
 - `POST /api/v1/me/shops/{shop_id}/close` and `POST /api/v1/me/shops/{shop_id}/reopen` — owner closes or reopens; reopening restores the previous draft/published state.
 - `GET /api/v1/me/shops` now includes `public_visibility_enabled` in each summary.
 - Lifecycle changes are persisted as ShopAggregate events and projected into `shops` plus `shop_audit_events` atomically. The existing schema already contains `status`, `public_visibility_enabled` and `closed_at`; no migration was added.
-- Actual public discovery filtering is not implemented in this slice. It will be enforced with branch assignments and the unified discovery query.
+- Actual public discovery filtering is not implemented in this slice. It will be enforced with active branch assignments and the unified discovery query.
 
 ### Shop invitation workflow
 

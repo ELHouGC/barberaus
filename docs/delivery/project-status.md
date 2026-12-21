@@ -6,8 +6,9 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest shop lifecycle implementation commit (verification pending):** `df4518a2acf3e85a24c1a3e6faba5ac47a0ee40e`  
-**Latest user-verified B2 code HEAD before the shop lifecycle slice:** `3fca23d53455274ceb3fe4f83cc76f22a5386db9`  
+**Latest branch implementation commit:** `5fc5a67772d77084feb3650b317573363dd30418`  
+**Latest user-verified code HEAD:** `9eee02044fb265136a4a4f407baf86cf0abbdb58`  
+**Current unverified slice:** barber-to-branch assignment lifecycle  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
 **Deferred:** payments, cancellations, reviews, analytics, Backoffice support workflows and community sharing
@@ -39,8 +40,8 @@ The latest PR #23 Android feed fixes still need focused device retesting. These 
 | B2 BarberProfile lifecycle | Implemented and locally verified on PR #25 branch | User ran the full suite: **122 passed, 0 failed, 1 ignored**; BarberProfile projection E2E **1 passed**; Shop/PostGIS E2E **1 passed**. BarberProfileAggregate is keyed by deterministic barber_id; its transactional profile/audit projection enforces mandatory account ownership. Recovery is synchronous replay-on-access, not a background worker. |
 | B2.1 shop foundation | Implemented on PR #25 branch | Shop aggregate/events, normalized PostGIS projection, application service and authenticated shop/branch routes. Projection replay, shop-create idempotency and branch projection checks were user-verified at code HEAD `8fbae02`: regular Cargo tests 107 passed / 0 failed / 1 ignored; dedicated PostgreSQL/PostGIS E2E 1 passed / 0 failed. |
 | B2.2 membership lifecycle | Implemented and locally verified on PR #25 branch | At HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`, the user ran `cargo fmt`, then `cargo test`: **122 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**. Coverage includes join requests, shop invitations, manager grants, membership termination/voluntary leave, the active roster, two-party ownership transfer, and atomic cancellation of a pending transfer when the proposed owner leaves or is terminated. |
-| B2 shop publication/visibility/closure | Implemented on PR #25 branch; local verification pending | Owner-only publish, independent visibility preference, reversible close/reopen with prior status restoration; closed-shop request/invitation/acceptance guards; audit projection and authenticated HTTP routes. Actual public-discovery filtering remains future unified-discovery work. |
-| B2 barber-to-branch assignments | Not implemented | Explicit requests, owner/manager approval or rejection, retained assignment history and eligibility-driven discovery remain backend work. |
+| B2 shop publication/visibility/closure | Implemented and locally verified | User-reported full suite: **127 passed, 0 failed, 2 ignored**; dedicated Shop/PostgreSQL/PostGIS E2E: **1 passed**. Covers private publication, visibility independence, reversible closure and closed-shop guards. |
+| B2 barber-to-branch assignments | Implemented on PR #25 branch; local verification pending | New migration, ShopAggregate commands/events, transactional projections, member/manager read models and authenticated request/approve/reject/withdraw/end routes. Extended Shop/PostgreSQL/PostGIS E2E covers branch deactivation and membership-exit integration. |
 | B2 mobile coverage | Not implemented | Worldwide, country-neutral administrative-area identity, OSM/Nominatim resolution, geometry persistence and coverage query support remain backend work. |
 | B2 unified shop/mobile discovery | Not implemented | Public discovery must combine published + visible shops, active confirmed branches and eligible assigned listed barbers with mobile coverage, deduplicating barber results. |
 | B2 map UI | Deferred to the B2 frontend integration pass | MapLibre GL JS and Stadia vector tiles are documented; credential provisioning, secure native-to-WebView handoff, map UI and branch pin confirmation remain frontend/platform integration work after backend completion. |
@@ -51,13 +52,22 @@ The latest PR #23 Android feed fixes still need focused device retesting. These 
 
 ## B2 shop lifecycle architecture
 
-See [ADR-0005 — Shop publication, visibility and reversible closure](decisions/ADR-0005-shop-publication-visibility-and-closure.md).
+See [ADR-0005 — Shop publication, visibility and reversible closure](decisions/ADR-0005-shop-publication-visibility-and-closure.md) and [ADR-0006 — Barber-to-branch assignments](decisions/ADR-0006-barber-to-branch-assignments.md).
 
 - `ShopAggregate` owns publication (`draft → published`), owner-controlled public visibility, and reversible closure.
 - `ShopClosed` records the prior state; `ShopReopened` restores it. A closed draft reopens as draft, not published.
 - Public visibility is an independent preference. A draft remains private, and a closed shop remains unavailable even when its preference is enabled.
 - Projection updates `shops.status`, `shops.public_visibility_enabled` and `shops.closed_at`, plus the shop audit timeline in the same transaction. Existing schema columns are reused; no migration was added.
-- The new lifecycle commands/routes and extended Postgres E2E are pushed but await local verification. The lifecycle does not yet implement public discovery filtering.
+- The user verified this slice: **127 passed / 0 failed / 2 ignored**; Shop/PostgreSQL/PostGIS E2E **1 passed**. Public discovery filtering remains later work.
+
+## B2 branch assignment architecture
+
+- `ShopAggregate` owns assignment requests, approval/rejection, withdrawal, voluntary/administrative ending and retained assignment state.
+- Assignments reference `membership_id` and `branch_id`; BarberProfileAggregate is not used to duplicate shop-scoped relationship events. ShopApp verifies account-owned barber-profile identity at request time.
+- The owner or active manager can review assignment requests. A manager cannot end the owner's or another manager's assignment.
+- Branch deactivation cancels pending assignment requests. Active assignments remain retained, but discovery must exclude deactivated branches; branch reactivation makes their active assignments eligible again without recreating them.
+- Membership termination or leave cancels that member's pending assignments and ends active assignments in the same event/projection transaction.
+- The assignment code and migration are pushed but await local verification.
 
 ## B2.1 architecture and recovery
 
@@ -92,14 +102,14 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 
 ## Current execution state
 
-The user has now verified the membership/ownership baseline and BarberProfile correction. At the BarberProfile correction baseline before the current shop lifecycle changes, `cargo test` reported **122 passed, 0 failed, 1 ignored**; the dedicated BarberProfile E2E and Shop/PostGIS E2E each reported **1 passed**. The current shop publication/visibility/closure slice is implemented and pending local verification. PR #25 remains draft and unmerged.
+The user verified the shop publication/visibility/closure slice after the BarberProfile and membership/ownership baseline: **127 passed, 0 failed, 2 ignored**; the Shop/PostgreSQL/PostGIS E2E reported **1 passed**. Branch assignments are now implemented on PR #25 but await the next local run, which also applies the new assignment migration. PR #25 remains draft and unmerged.
 
 ## Verification and working rules
 
 - Earlier B2.1 baseline at `8fbae02`: **107 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**.
 - Latest user-reported full-suite verification before the shop lifecycle slice: `cargo test` **122 passed, 0 failed, 1 ignored**; dedicated BarberProfile and Shop/PostGIS E2Es each **1 passed**. This verifies the event-sourced BarberProfile correction together with the prior shop membership/manager/ownership work.
 - The formatting-only commit `f733cd6` is pushed on top of the verified implementation and test-cleanup changes.
-- Current unverified source slice: shop publication, visibility preference, reversible close/reopen, closed-shop workflow guards and summary exposure.
+- Current unverified source slice: barber-to-branch assignment lifecycle, its migration, transactional projection updates and expanded E2E assertions.
 - Agreed sequence: complete B2 backend APIs, lifecycle rules, persistence and tests; then integrate B2 workflows in the frontend (including MapLibre/Stadia); then start B3 service catalogue work.
 - Agreed sequence: complete all B2 backend APIs, lifecycle rules, persistence and tests; then integrate the B2 workflows in the frontend (including MapLibre/Stadia); then start B3 service catalogue work.
 - The earlier reported run emitted two compiler warnings. The user deferred their review; they do not block this implementation pass.
