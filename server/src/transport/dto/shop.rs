@@ -45,6 +45,11 @@ pub struct CreateShopRequest {
     pub first_branch: CreateShopBranchRequest,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct SetShopVisibilityRequest {
+    pub enabled: bool,
+}
+
 impl CreateShopBranchRequest {
     pub fn validate(&self) -> Result<(), AppError> {
         let mut violations = Vec::new();
@@ -350,6 +355,7 @@ pub struct ShopSummaryResponse {
     pub name: String,
     pub description: Option<String>,
     pub status: String,
+    pub public_visibility_enabled: bool,
     pub membership_role: String,
     pub is_manager: bool,
     pub branch_count: i64,
@@ -363,6 +369,7 @@ impl From<ShopSummaryRecord> for ShopSummaryResponse {
             name: shop.name,
             description: shop.description,
             status: shop.status,
+            public_visibility_enabled: shop.public_visibility_enabled,
             membership_role: shop.membership_role,
             is_manager: shop.is_manager,
             branch_count: shop.branch_count,
