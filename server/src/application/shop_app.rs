@@ -332,6 +332,78 @@ impl ShopApp {
         Ok(())
     }
 
+    /// Publish a draft shop. Visibility remains an independent owner preference;
+    /// publication alone does not guarantee public discovery eligibility.
+    pub async fn publish_shop(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::PublishShop { actor_user_id },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    /// Change the public listing preference. It can be prepared while closed;
+    /// a closed shop remains unavailable until it is reopened.
+    pub async fn set_public_visibility(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        enabled: bool,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::SetPublicVisibility {
+                    actor_user_id,
+                    enabled,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    pub async fn close_shop(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::CloseShop { actor_user_id },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    pub async fn reopen_shop(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::ReopenShop { actor_user_id },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
     /// A barber may request membership once per shop while no active or
     /// pending membership exists. The target account must own a barber profile.
     pub async fn request_to_join(
