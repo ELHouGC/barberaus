@@ -3686,7 +3686,6 @@ mod tests {
         ));
 
         let rejected_assignment_id = Uuid::new_v4();
-        let other_branch_id = Uuid::new_v4();
         cqrs.execute(
             &shop_id.to_string(),
             ShopCommand::AddBranch {
@@ -3706,8 +3705,6 @@ mod tests {
             .find(|branch| branch.display_name == "West")
             .unwrap()
             .branch_id;
-        assert_ne!(other_branch_id, second_branch_id);
-
         cqrs.execute(
             &shop_id.to_string(),
             ShopCommand::RequestBranchAssignment {
