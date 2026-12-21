@@ -8,7 +8,8 @@ use crate::{
         ports::shop_repository::{
             PendingShopInvitationRecord, PendingShopJoinRequestRecord,
             PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
-            ShopManagerGrantRecord, ShopMemberRecord, ShopRepository, ShopSummaryRecord,
+            ShopBranchAssignmentRecord, ShopManagerGrantRecord, ShopMemberRecord,
+            ShopRepository, ShopSummaryRecord,
         },
     },
     cqrs::{ShopCqrs, ShopProjectionRecoveryError},
@@ -56,6 +57,13 @@ pub struct ManagerInvitationRecord {
     pub shop_id: Uuid,
     pub manager_grant_id: Uuid,
     pub barber_id: Uuid,
+    pub status: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchAssignmentCreatedRecord {
+    pub assignment_id: Uuid,
+    pub branch_id: Uuid,
     pub status: &'static str,
 }
 
@@ -390,6 +398,131 @@ impl ShopApp {
             .await?;
         self.ensure_projection_current(shop_id).await?;
         Ok(())
+    }
+
+    /// An active shop member may request one assignment per active branch.
+    /// Owner and active managers review requests; members can withdraw their
+    /// pending request or end their own active assignment.
+    pub async fn request_branch_assignment(
+        &self,
+        member_user_id: Uuid,
+        shop_id: Uuid,
+        branch_id: Uuid,
+    ) -> Result<BranchAssignmentCreatedRecord, AppError> {
+        if self
+            .barber_profiles
+            .get_owned_profile(member_user_id)
+            .await?
+            .is_none()
+        {
+            return Err(AppError::User(UserDomainError::NotABarber));
+        }
+
+        self.ensure_projection_current(shop_id).await?;
+        let assignment_id = Uuid::new_v4();
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::RequestBranchAssignment {
+                    actor_user_id: member_user_id,
+                    branch_id,
+                    assignment_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+
+        Ok(BranchAssignmentCreatedRecord {
+            assignment_id,
+            branch_id,
+            status: "pending_approval",
+        })
+    }
+
+    pub async fn decide_branch_assignment(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        assignment_id: Uuid,
+        approved: bool,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideBranchAssignment {
+                    actor_user_id,
+                    assignment_id,
+                    approved,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    pub async fn withdraw_branch_assignment(
+        &self,
+        member_user_id: Uuid,
+        shop_id: Uuid,
+        assignment_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::WithdrawBranchAssignment {
+                    actor_user_id: member_user_id,
+                    assignment_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    pub async fn end_branch_assignment(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+        assignment_id: Uuid,
+    ) -> Result<(), AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::EndBranchAssignment {
+                    actor_user_id,
+                    assignment_id,
+                },
+            )
+            .await?;
+        self.ensure_projection_current(shop_id).await?;
+        Ok(())
+    }
+
+    pub async fn list_branch_assignments_for_manager(
+        &self,
+        actor_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<Vec<ShopBranchAssignmentRecord>, AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.repository
+            .list_branch_assignments_for_manager(shop_id, actor_user_id)
+            .await
+            .map_err(Into::into)
+    }
+
+    pub async fn list_my_branch_assignments(
+        &self,
+        member_user_id: Uuid,
+        shop_id: Uuid,
+    ) -> Result<Vec<ShopBranchAssignmentRecord>, AppError> {
+        self.ensure_projection_current(shop_id).await?;
+        self.repository
+            .list_my_branch_assignments(shop_id, member_user_id)
+            .await
+            .map_err(Into::into)
     }
 
     /// A barber may request membership once per shop while no active or

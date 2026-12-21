@@ -7,7 +7,8 @@ use crate::application::ports::{
     shop_repository::{
         PendingShopInvitationRecord, PendingShopJoinRequestRecord,
         PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
-        ShopManagerGrantRecord, ShopMemberRecord, ShopRepository, ShopSummaryRecord,
+        ShopBranchAssignmentRecord, ShopManagerGrantRecord, ShopMemberRecord, ShopRepository,
+        ShopSummaryRecord,
     },
 };
 
@@ -217,6 +218,104 @@ impl ShopRepository for PgShopRepository {
             .map(|rows| rows.into_iter().map(Into::into).collect())
     }
 
+    async fn list_branch_assignments_for_manager(
+        &self,
+        shop_id: Uuid,
+        actor_user_id: Uuid,
+    ) -> Result<Vec<ShopBranchAssignmentRecord>, RepoError> {
+        sqlx::query_as::<_, ShopBranchAssignmentRow>(
+            r#"
+            SELECT
+                assignment.assignment_id,
+                assignment.membership_id,
+                assignment.branch_id,
+                branch.display_name AS branch_display_name,
+                branch.status AS branch_status,
+                barber.barber_id,
+                COALESCE(barber.display_name, 'Deleted account') AS display_name,
+                assignment.assignment_status,
+                assignment.requested_at,
+                assignment.decided_at,
+                assignment.ended_at
+            FROM shops AS shop
+            INNER JOIN shop_branch_assignments AS assignment
+                ON assignment.shop_id = shop.shop_id
+            INNER JOIN shop_branches AS branch
+                ON branch.shop_id = assignment.shop_id
+               AND branch.branch_id = assignment.branch_id
+            INNER JOIN shop_memberships AS membership
+                ON membership.shop_id = assignment.shop_id
+               AND membership.membership_id = assignment.membership_id
+            LEFT JOIN barber_profiles AS barber
+                ON barber.user_id = membership.user_id
+            WHERE shop.shop_id = $1
+              AND (
+                  shop.owner_user_id = $2
+                  OR EXISTS (
+                      SELECT 1
+                      FROM shop_manager_grants AS manager_grant
+                      INNER JOIN shop_memberships AS manager_membership
+                          ON manager_membership.shop_id = manager_grant.shop_id
+                         AND manager_membership.membership_id = manager_grant.membership_id
+                         AND manager_membership.user_id = $2
+                         AND manager_membership.membership_status = 'active'
+                         AND manager_membership.member_role = 'barber'
+                      WHERE manager_grant.shop_id = shop.shop_id
+                        AND manager_grant.grant_status = 'active'
+                  )
+              )
+            ORDER BY assignment.requested_at DESC, assignment.assignment_id
+            "#,
+        )
+        .bind(shop_id)
+        .bind(actor_user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("shop.list_branch_assignments_for_manager"))
+        .map(|rows| rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn list_my_branch_assignments(
+        &self,
+        shop_id: Uuid,
+        member_user_id: Uuid,
+    ) -> Result<Vec<ShopBranchAssignmentRecord>, RepoError> {
+        sqlx::query_as::<_, ShopBranchAssignmentRow>(
+            r#"
+            SELECT
+                assignment.assignment_id,
+                assignment.membership_id,
+                assignment.branch_id,
+                branch.display_name AS branch_display_name,
+                branch.status AS branch_status,
+                barber.barber_id,
+                COALESCE(barber.display_name, 'Deleted account') AS display_name,
+                assignment.assignment_status,
+                assignment.requested_at,
+                assignment.decided_at,
+                assignment.ended_at
+            FROM shop_branch_assignments AS assignment
+            INNER JOIN shop_branches AS branch
+                ON branch.shop_id = assignment.shop_id
+               AND branch.branch_id = assignment.branch_id
+            INNER JOIN shop_memberships AS membership
+                ON membership.shop_id = assignment.shop_id
+               AND membership.membership_id = assignment.membership_id
+               AND membership.user_id = $2
+            LEFT JOIN barber_profiles AS barber
+                ON barber.user_id = membership.user_id
+            WHERE assignment.shop_id = $1
+            ORDER BY assignment.requested_at DESC, assignment.assignment_id
+            "#,
+        )
+        .bind(shop_id)
+        .bind(member_user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("shop.list_my_branch_assignments"))
+        .map(|rows| rows.into_iter().map(Into::into).collect())
+    }
+
     async fn list_active_members_for_manager(
         &self,
         shop_id: Uuid,
@@ -312,6 +411,39 @@ impl From<PendingOwnershipTransferRow> for PendingShopOwnershipTransferRecord {
             previous_owner_user_id: row.previous_owner_user_id,
             previous_owner_role: row.previous_owner_role,
             proposed_at: row.proposed_at,
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct ShopBranchAssignmentRow {
+    assignment_id: Uuid,
+    membership_id: Uuid,
+    branch_id: Uuid,
+    branch_display_name: String,
+    branch_status: String,
+    barber_id: Option<Uuid>,
+    display_name: String,
+    assignment_status: String,
+    requested_at: chrono::DateTime<chrono::Utc>,
+    decided_at: Option<chrono::DateTime<chrono::Utc>>,
+    ended_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+impl From<ShopBranchAssignmentRow> for ShopBranchAssignmentRecord {
+    fn from(row: ShopBranchAssignmentRow) -> Self {
+        Self {
+            assignment_id: row.assignment_id,
+            membership_id: row.membership_id,
+            branch_id: row.branch_id,
+            branch_display_name: row.branch_display_name,
+            branch_status: row.branch_status,
+            barber_id: row.barber_id,
+            display_name: row.display_name,
+            assignment_status: row.assignment_status,
+            requested_at: row.requested_at,
+            decided_at: row.decided_at,
+            ended_at: row.ended_at,
         }
     }
 }
