@@ -266,6 +266,99 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         );
     }
 
+    // Exercise publication, independent visibility preference, and
+    // close/reopen status restoration through the real projection.
+    let lifecycle_barber_user = Uuid::new_v4();
+    seed_barber(&pool, lifecycle_barber_user, "Lifecycle Guard Barber").await;
+    let lifecycle_barber_id: Uuid =
+        sqlx::query_scalar("SELECT barber_id FROM barber_profiles WHERE user_id = $1")
+            .bind(lifecycle_barber_user)
+            .fetch_one(&pool)
+            .await
+            .expect("resolve lifecycle test barber identity");
+
+    shop_app
+        .set_public_visibility(owner_id, shop_id, false)
+        .await
+        .expect("owner can disable public visibility on a draft shop");
+    shop_app
+        .publish_shop(owner_id, shop_id)
+        .await
+        .expect("owner can publish a draft shop");
+
+    let (published_status, published_visibility): (String, bool) = sqlx::query_as(
+        "SELECT status, public_visibility_enabled FROM shops WHERE shop_id = $1",
+    )
+    .bind(shop_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read published shop state");
+    assert_eq!(published_status, "published");
+    assert!(!published_visibility, "published shops can remain private");
+
+    shop_app
+        .close_shop(owner_id, shop_id)
+        .await
+        .expect("owner can close a published shop");
+    let (closed_status, closed_at): (String, Option<chrono::DateTime<chrono::Utc>>) =
+        sqlx::query_as("SELECT status, closed_at FROM shops WHERE shop_id = $1")
+            .bind(shop_id)
+            .fetch_one(&pool)
+            .await
+            .expect("read closed shop state");
+    assert_eq!(closed_status, "closed");
+    assert!(closed_at.is_some());
+
+    let blocked_join_request = shop_app.request_to_join(lifecycle_barber_user, shop_id).await;
+    assert!(matches!(
+        blocked_join_request,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::ShopClosed
+        ))
+    ));
+
+    let blocked_shop_invitation = shop_app
+        .invite_barber(owner_id, shop_id, lifecycle_barber_id)
+        .await;
+    assert!(matches!(
+        blocked_shop_invitation,
+        Err(AppError::Shop(
+            crate::domain::errors::ShopDomainError::ShopClosed
+        ))
+    ));
+
+    shop_app
+        .set_public_visibility(owner_id, shop_id, true)
+        .await
+        .expect("owner can prepare visibility preference while closed");
+    shop_app
+        .reopen_shop(owner_id, shop_id)
+        .await
+        .expect("reopening restores the pre-closure published state");
+
+    let (reopened_status, reopened_closed_at, reopened_visibility): (
+        String,
+        Option<chrono::DateTime<chrono::Utc>>,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT status, closed_at, public_visibility_enabled FROM shops WHERE shop_id = $1",
+    )
+    .bind(shop_id)
+    .fetch_one(&pool)
+    .await
+    .expect("read reopened shop state");
+    assert_eq!(reopened_status, "published");
+    assert!(reopened_closed_at.is_none());
+    assert!(reopened_visibility);
+
+    let owner_shop_summary = shop_app
+        .list_for_user(owner_id)
+        .await
+        .expect("owner can read updated shop summary");
+    assert_eq!(owner_shop_summary.len(), 1);
+    assert_eq!(owner_shop_summary[0].status, "published");
+    assert!(owner_shop_summary[0].public_visibility_enabled);
+
     // Exercise the new retained membership-request lifecycle through
     // ShopApp and the real PostgreSQL event projection.
     let applicant_one = Uuid::new_v4();
