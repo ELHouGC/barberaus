@@ -6,7 +6,7 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest B2 source HEAD (verification pending):** `6c9f68a7a1facb418bfdf40f737f1c4547816cbe`  
+**Latest shop lifecycle implementation commit (verification pending):** `df4518a2acf3e85a24c1a3e6faba5ac47a0ee40e`  
 **Latest user-verified B2 code HEAD before the shop lifecycle slice:** `3fca23d53455274ceb3fe4f83cc76f22a5386db9`  
 **Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
 
@@ -82,6 +82,7 @@ The Shop/PostGIS E2E now additionally covers publication while remaining private
 
 ### Shop publication and closure workflow — implemented; local verification pending
 
+- Decision recorded in [ADR-0005 — Shop publication, visibility and reversible closure](decisions/ADR-0005-shop-publication-visibility-and-closure.md).
 - `POST /api/v1/me/shops/{shop_id}/publish` — owner publishes a draft shop.
 - `POST /api/v1/me/shops/{shop_id}/visibility` — body: `{ "enabled": true|false }`; owner changes the public visibility preference independently from publication status.
 - `POST /api/v1/me/shops/{shop_id}/close` and `POST /api/v1/me/shops/{shop_id}/reopen` — owner closes or reopens; reopening restores the previous draft/published state.
