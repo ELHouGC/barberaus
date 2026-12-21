@@ -228,6 +228,8 @@ fn shop(e: &ShopDomainError) -> Spec {
         ),
         BranchNotFound => spec(S::NOT_FOUND, "BRANCH_NOT_FOUND", "Branch not found"),
         ShopClosed => spec(S::CONFLICT, "SHOP_CLOSED", "Closed shop cannot be modified"),
+        ShopNotClosed => spec(S::CONFLICT, "SHOP_NOT_CLOSED", "Shop is not closed"),
+        InvalidState => spec(S::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Internal error"),
         MembershipAlreadyExists => spec(
             S::CONFLICT,
             "MEMBERSHIP_ALREADY_EXISTS",
