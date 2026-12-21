@@ -6,9 +6,10 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest branch HEAD:** `0f3c2939d698cafe008be627fcb803bb9df92dda`  
-**Latest user-verified code HEAD:** `9eee02044fb265136a4a4f407baf86cf0abbdb58`  
-**Current unverified slice:** barber-to-branch assignment lifecycle  
+**Latest branch HEAD:** `72b0251a57ce4670816737b632e1da03950106c7`  
+**Latest full-suite verified code HEAD:** `03c451e768e57706e8ac3dbbbfbd50c0ad8c55ad`  
+**Latest targeted PostgreSQL/PostGIS E2E verified HEAD:** `72b0251a57ce4670816737b632e1da03950106c7`  
+**Current unverified slice:** worldwide mobile coverage  
 **Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
 
 ## Current state
@@ -61,7 +62,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 - Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
 - The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-**Remaining B2 backend scope:** worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The BarberProfileAggregate, membership/ownership workflows and shop publication/visibility/closure are user-verified. The new branch-assignment slice is implemented on the current branch and awaits local verification. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
+**Remaining B2 backend scope:** worldwide mobile coverage; unified shop/mobile discovery; and notification/account-deletion integration for the agreed lifecycle rules. The BarberProfileAggregate, membership/ownership workflows, shop publication/visibility/closure and branch-assignment lifecycle are user-verified. The assignment full suite passed at the parent commit; after correcting the E2E audit-count expectation, the dedicated PostgreSQL/PostGIS E2E passed again at the current branch HEAD. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
 
 ## Execution status
 
@@ -73,19 +74,11 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 The user ran the full suite: **127 passed, 0 failed, 2 ignored**. The dedicated Shop/PostgreSQL/PostGIS lifecycle E2E reported **1 passed, 0 failed**. These results verify publication while private, owner visibility changes, closure, restoration of the prior lifecycle state, closed-shop join/invitation guards and the audit sequence.
 
-### Current local verification — barber-to-branch assignment slice pending
+### Verified local verification — barber-to-branch assignment slice
 
-The current branch adds migration `20261221130000_b2_branch_assignments.sql` and extends the existing Shop/PostgreSQL/PostGIS E2E. No database reset is required; the dedicated migration runner applies the new migration to the configured test database. First pull the latest feature branch, then run from `server/`:
+The user reported the full `cargo test` suite at parent commit `03c451e768e57706e8ac3dbbbfbd50c0ad8c55ad`: **132 passed, 0 failed, 2 ignored**. The dedicated Shop/PostgreSQL/PostGIS lifecycle E2E initially exposed a stale audit-count expectation: assignment membership termination adds one retained termination event. The test expectation and affected event indexes were corrected in commit `72b0251a57ce4670816737b632e1da03950106c7`; after pulling that commit, the user reran the dedicated E2E and reported **1 passed, 0 failed** (84.57 seconds). No database reset was required; the migration applied through the configured test database. The full suite was run before this test-only expectation correction; the targeted E2E was rerun on the corrected branch HEAD. The earlier BarberProfile projection E2E does not need rerunning for this shop-only change.
 
-```powershell
-cargo fmt
-cargo test
-cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture
-```
-
-This newest assignment slice is **not yet locally verified**. The earlier BarberProfile projection E2E passed before this shop-only change; rerun it only if subsequent changes touch BarberProfile persistence.
-
-### Barber-to-branch assignment lifecycle — implemented; local verification pending
+### Barber-to-branch assignment lifecycle — implemented and locally verified
 
 - The assignment lifecycle is recorded in [ADR-0006 — Barber-to-branch assignments](decisions/ADR-0006-barber-to-branch-assignments.md).
 - Active shop members with an account-owned BarberProfile can request assignment to an active branch. Each member may have multiple branch assignments, but only one pending/active assignment per branch.
@@ -183,17 +176,17 @@ At branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the user confirmed:
 - Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
 - A formatting-only commit, `(style): apply code formating`, was pushed after restoring the stashed formatting changes.
 
-Membership termination/leave/roster and two-party ownership transfer are locally verified together at `ff0e8daf86dc89742a9f40d7b6bef64941072011`. Shop publication/visibility/closure is the current unverified implementation slice. Remaining backend scope after its verification is branch assignments, worldwide mobile coverage, unified discovery, and required lifecycle notifications/account-deletion integration. Only after B2 backend acceptance criteria are met should frontend integration begin; B3 follows that integration pass, with B4 and B5 later.
+Membership termination/leave/roster and two-party ownership transfer are locally verified together at `ff0e8daf86dc89742a9f40d7b6bef64941072011`. Shop publication/visibility/closure and barber-to-branch assignments are also user-verified. Remaining B2 backend scope is worldwide mobile coverage, unified shop/mobile discovery, and required lifecycle notifications/account-deletion integration. Only after B2 backend acceptance criteria are met should frontend integration begin; B3 follows that integration pass, with B4 and B5 later.
 
 ## Source and architecture facts
 
 - `BarberProfileAggregate` is the source of truth for an account-owned barber profile, keyed by its separate, deterministic `barber_id`. `barber_profiles.user_id` is NOT NULL and UNIQUE; accountless/manual directory profiles are no longer supported. `barber_profiles` is the normalized read projection. `business_name` is not a shop entity.
 - `locations` stores PostGIS `GEOGRAPHY(POINT, 4326)` with a GiST spatial index. Reuse it; do not create a duplicate geospatial store.
-- `barber_location_assignments` is the old direct barber-to-location relation used by existing discovery. Replace/evolve it deliberately when shop-owned branch assignments are implemented.
+- `barber_location_assignments` is the legacy direct barber-to-location relation used by existing discovery. Shop-owned branch assignments are now implemented separately in `shop_branch_assignments`; audit the legacy relation during mobile-coverage and unified-discovery design, and decide its replacement/retirement deliberately without assuming a production backfill.
 - `AuthContext` provides `user_id` and `active_workspace`; `require_auth` authenticates but does not authorize shop membership or roles.
 - The legacy `user_shop_memberships` in the initial auth migration has a `tenant_id/role/is_active` scaffold. It is not the B2 model and should not be reused. No runtime reference was found in the B2.1 source audit; leave it untouched until a dedicated retirement migration.
 - One `BarberProfileAggregate` event stream exists per barber profile and projects the canonical profile row plus a queryable audit timeline transactionally. ShopApp uses the shared BarberProfileApp to resolve account ownership and public `barber_id` values.
-- One `ShopAggregate` event stream exists per shop. It owns shop identity and publication/visibility/closure state, branches, memberships, shop/manager invitations, manager grants, ownership transfers and future barber-to-branch assignments. Do not duplicate these shop-scoped relationship events in BarberProfileAggregate. Its custom `cqrs_es::Query<ShopAggregate>` updates normalized relational rows and PostGIS atomically. `GenericQuery` remains suitable for the simple JSONB `AccountView`.
+- One `ShopAggregate` event stream exists per shop. It owns shop identity and publication/visibility/closure state, branches, memberships, shop/manager invitations, manager grants, ownership transfers and barber-to-branch assignments. Do not duplicate these shop-scoped relationship events in BarberProfileAggregate. Its custom `cqrs_es::Query<ShopAggregate>` updates normalized relational rows and PostGIS atomically. `GenericQuery` remains suitable for the simple JSONB `AccountView`.
 - Nominatim is already used for reverse lookup and text search. The current Algeria-only extract is a local development capacity constraint, not product scope. Keep B2 country-neutral/worldwide.
 - MapLibre GL JS and the initial Stadia vector-tile target, provider replaceability, source zoom, cache and credit constraints are recorded in [ADR-0001](decisions/ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
 
