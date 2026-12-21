@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest B2 source HEAD (verification pending):** `6c9f68a7a1facb418bfdf40f737f1c4547816cbe`  
+**Latest shop lifecycle implementation commit (verification pending):** `df4518a2acf3e85a24c1a3e6faba5ac47a0ee40e`  
 **Latest user-verified B2 code HEAD before the shop lifecycle slice:** `3fca23d53455274ceb3fe4f83cc76f22a5386db9`  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
 **Later order:** B3 services → B4 availability/schedules → B5 booking  
@@ -50,6 +50,8 @@ The latest PR #23 Android feed fixes still need focused device retesting. These 
 | Community sharing | Deferred | Product direction documented; no feed/publishing/sharing implementation. |
 
 ## B2 shop lifecycle architecture
+
+See [ADR-0005 — Shop publication, visibility and reversible closure](decisions/ADR-0005-shop-publication-visibility-and-closure.md).
 
 - `ShopAggregate` owns publication (`draft → published`), owner-controlled public visibility, and reversible closure.
 - `ShopClosed` records the prior state; `ShopReopened` restores it. A closed draft reopens as draft, not published.
