@@ -72,10 +72,6 @@ impl From<ResolvedLocation> for ReverseLocationResponse {
             region: location.region,
             country: location.country,
             country_code: location.country_code,
-            osm_type: location.osm_type,
-            osm_id: location.osm_id,
-            feature_class: location.feature_class,
-            feature_type: location.feature_type,
         }
     }
 }
@@ -109,6 +105,10 @@ impl From<LocationSuggestion> for LocationSearchSuggestionResponse {
             region: location.region,
             country: location.country,
             country_code: location.country_code,
+            osm_type: location.osm_type,
+            osm_id: location.osm_id,
+            feature_class: location.feature_class,
+            feature_type: location.feature_type,
         }
     }
 }
