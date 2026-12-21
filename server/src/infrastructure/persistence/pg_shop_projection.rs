@@ -7,7 +7,8 @@ use uuid::Uuid;
 use crate::domain::shop::{
     aggregate::ShopAggregate,
     events::{
-        ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind, ShopStatusBeforeClosure,
+        ShopBranchAssignmentEndKind, ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind,
+        ShopStatusBeforeClosure,
     },
 };
 
@@ -376,6 +377,7 @@ impl PgShopProjectionQuery {
             ShopEvent::ShopBranchDeactivated {
                 branch_id,
                 actor_user_id,
+                cancelled_assignment_ids,
                 changed_at,
             } => {
                 let result = sqlx::query(
@@ -393,6 +395,31 @@ impl PgShopProjectionQuery {
                 if result.rows_affected() != 1 {
                     return Err(sqlx::Error::RowNotFound);
                 }
+                for assignment_id in cancelled_assignment_ids {
+                    let result = sqlx::query(
+                        r#"
+                        UPDATE shop_branch_assignments
+                        SET assignment_status = 'cancelled',
+                            ended_by_user_id = $4,
+                            ended_at = $5
+                        WHERE shop_id = $1
+                          AND assignment_id = $2
+                          AND branch_id = $3
+                          AND assignment_status = 'pending_approval'
+                        "#,
+                    )
+                    .bind(aggregate_shop_id)
+                    .bind(assignment_id)
+                    .bind(branch_id)
+                    .bind(actor_user_id)
+                    .bind(changed_at)
+                    .execute(&mut *tx)
+                    .await?;
+                    if result.rows_affected() != 1 {
+                        return Err(sqlx::Error::RowNotFound);
+                    }
+                }
+
                 sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
                     .bind(aggregate_shop_id)
                     .bind(changed_at)
@@ -403,7 +430,11 @@ impl PgShopProjectionQuery {
                     "ShopBranchDeactivated",
                     Some(*actor_user_id),
                     *changed_at,
-                    json!({ "shop_id": aggregate_shop_id, "branch_id": branch_id }),
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "branch_id": branch_id,
+                        "cancelled_assignment_ids": cancelled_assignment_ids
+                    }),
                 )
             }
             ShopEvent::ShopBranchReactivated {
@@ -437,6 +468,237 @@ impl PgShopProjectionQuery {
                     Some(*actor_user_id),
                     *changed_at,
                     json!({ "shop_id": aggregate_shop_id, "branch_id": branch_id }),
+                )
+            }
+            ShopEvent::ShopBranchAssignmentRequested {
+                assignment_id,
+                membership_id,
+                branch_id,
+                requested_by_user_id,
+                requested_at,
+            } => {
+                sqlx::query(
+                    r#"
+                    INSERT INTO shop_branch_assignments (
+                        assignment_id, shop_id, membership_id, branch_id,
+                        assignment_status, requested_at
+                    )
+                    VALUES ($1, $2, $3, $4, 'pending_approval', $5)
+                    "#,
+                )
+                .bind(assignment_id)
+                .bind(aggregate_shop_id)
+                .bind(membership_id)
+                .bind(branch_id)
+                .bind(requested_at)
+                .execute(&mut *tx)
+                .await?;
+
+                sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
+                    .bind(aggregate_shop_id)
+                    .bind(requested_at)
+                    .execute(&mut *tx)
+                    .await?;
+
+                (
+                    "ShopBranchAssignmentRequested",
+                    Some(*requested_by_user_id),
+                    *requested_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "assignment_id": assignment_id,
+                        "membership_id": membership_id,
+                        "branch_id": branch_id
+                    }),
+                )
+            }
+            ShopEvent::ShopBranchAssignmentApproved {
+                assignment_id,
+                membership_id,
+                branch_id,
+                member_user_id,
+                actor_user_id,
+                decided_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_branch_assignments
+                    SET assignment_status = 'active',
+                        decided_by_user_id = $5,
+                        decided_at = $6
+                    WHERE shop_id = $1
+                      AND assignment_id = $2
+                      AND membership_id = $3
+                      AND branch_id = $4
+                      AND assignment_status = 'pending_approval'
+                    "#,
+                )
+                .bind(aggregate_shop_id)
+                .bind(assignment_id)
+                .bind(membership_id)
+                .bind(branch_id)
+                .bind(actor_user_id)
+                .bind(decided_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                (
+                    "ShopBranchAssignmentApproved",
+                    Some(*actor_user_id),
+                    *decided_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "assignment_id": assignment_id,
+                        "membership_id": membership_id,
+                        "branch_id": branch_id,
+                        "member_user_id": member_user_id
+                    }),
+                )
+            }
+            ShopEvent::ShopBranchAssignmentRejected {
+                assignment_id,
+                membership_id,
+                branch_id,
+                member_user_id,
+                actor_user_id,
+                decided_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_branch_assignments
+                    SET assignment_status = 'rejected',
+                        decided_by_user_id = $5,
+                        decided_at = $6,
+                        ended_at = $6
+                    WHERE shop_id = $1
+                      AND assignment_id = $2
+                      AND membership_id = $3
+                      AND branch_id = $4
+                      AND assignment_status = 'pending_approval'
+                    "#,
+                )
+                .bind(aggregate_shop_id)
+                .bind(assignment_id)
+                .bind(membership_id)
+                .bind(branch_id)
+                .bind(actor_user_id)
+                .bind(decided_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                (
+                    "ShopBranchAssignmentRejected",
+                    Some(*actor_user_id),
+                    *decided_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "assignment_id": assignment_id,
+                        "membership_id": membership_id,
+                        "branch_id": branch_id,
+                        "member_user_id": member_user_id
+                    }),
+                )
+            }
+            ShopEvent::ShopBranchAssignmentWithdrawn {
+                assignment_id,
+                membership_id,
+                branch_id,
+                member_user_id,
+                withdrawn_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_branch_assignments
+                    SET assignment_status = 'withdrawn',
+                        ended_by_user_id = $5,
+                        ended_at = $6
+                    WHERE shop_id = $1
+                      AND assignment_id = $2
+                      AND membership_id = $3
+                      AND branch_id = $4
+                      AND assignment_status = 'pending_approval'
+                    "#,
+                )
+                .bind(aggregate_shop_id)
+                .bind(assignment_id)
+                .bind(membership_id)
+                .bind(branch_id)
+                .bind(member_user_id)
+                .bind(withdrawn_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                (
+                    "ShopBranchAssignmentWithdrawn",
+                    Some(*member_user_id),
+                    *withdrawn_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "assignment_id": assignment_id,
+                        "membership_id": membership_id,
+                        "branch_id": branch_id
+                    }),
+                )
+            }
+            ShopEvent::ShopBranchAssignmentEnded {
+                assignment_id,
+                membership_id,
+                branch_id,
+                member_user_id,
+                actor_user_id,
+                kind,
+                ended_at,
+            } => {
+                let result = sqlx::query(
+                    r#"
+                    UPDATE shop_branch_assignments
+                    SET assignment_status = 'ended',
+                        ended_by_user_id = $5,
+                        ended_at = $6
+                    WHERE shop_id = $1
+                      AND assignment_id = $2
+                      AND membership_id = $3
+                      AND branch_id = $4
+                      AND assignment_status = 'active'
+                    "#,
+                )
+                .bind(aggregate_shop_id)
+                .bind(assignment_id)
+                .bind(membership_id)
+                .bind(branch_id)
+                .bind(actor_user_id)
+                .bind(ended_at)
+                .execute(&mut *tx)
+                .await?;
+                if result.rows_affected() != 1 {
+                    return Err(sqlx::Error::RowNotFound);
+                }
+
+                let end_kind = match kind {
+                    ShopBranchAssignmentEndKind::Voluntary => "voluntary",
+                    ShopBranchAssignmentEndKind::RemovedByShop => "removed_by_shop",
+                };
+                (
+                    "ShopBranchAssignmentEnded",
+                    Some(*actor_user_id),
+                    *ended_at,
+                    json!({
+                        "shop_id": aggregate_shop_id,
+                        "assignment_id": assignment_id,
+                        "membership_id": membership_id,
+                        "branch_id": branch_id,
+                        "member_user_id": member_user_id,
+                        "kind": end_kind
+                    }),
                 )
             }
             ShopEvent::ShopJoinRequestSubmitted {
@@ -1109,6 +1371,8 @@ impl PgShopProjectionQuery {
                 cancelled_manager_grant_ids,
                 revoked_manager_grant_ids,
                 cancelled_ownership_transfer_ids,
+                cancelled_branch_assignment_ids,
+                ended_branch_assignment_ids,
                 terminated_at,
             } => {
                 let result = sqlx::query(
@@ -1201,6 +1465,56 @@ impl PgShopProjectionQuery {
                     }
                 }
 
+                for assignment_id in cancelled_branch_assignment_ids {
+                    let result = sqlx::query(
+                        r#"
+                        UPDATE shop_branch_assignments
+                        SET assignment_status = 'cancelled',
+                            ended_by_user_id = $4,
+                            ended_at = $5
+                        WHERE shop_id = $1
+                          AND assignment_id = $2
+                          AND membership_id = $3
+                          AND assignment_status = 'pending_approval'
+                        "#,
+                    )
+                    .bind(aggregate_shop_id)
+                    .bind(assignment_id)
+                    .bind(membership_id)
+                    .bind(actor_user_id)
+                    .bind(terminated_at)
+                    .execute(&mut *tx)
+                    .await?;
+                    if result.rows_affected() != 1 {
+                        return Err(sqlx::Error::RowNotFound);
+                    }
+                }
+
+                for assignment_id in ended_branch_assignment_ids {
+                    let result = sqlx::query(
+                        r#"
+                        UPDATE shop_branch_assignments
+                        SET assignment_status = 'ended',
+                            ended_by_user_id = $4,
+                            ended_at = $5
+                        WHERE shop_id = $1
+                          AND assignment_id = $2
+                          AND membership_id = $3
+                          AND assignment_status = 'active'
+                        "#,
+                    )
+                    .bind(aggregate_shop_id)
+                    .bind(assignment_id)
+                    .bind(membership_id)
+                    .bind(actor_user_id)
+                    .bind(terminated_at)
+                    .execute(&mut *tx)
+                    .await?;
+                    if result.rows_affected() != 1 {
+                        return Err(sqlx::Error::RowNotFound);
+                    }
+                }
+
                 sqlx::query("UPDATE shops SET updated_at = $2 WHERE shop_id = $1")
                     .bind(aggregate_shop_id)
                     .bind(terminated_at)
@@ -1223,7 +1537,9 @@ impl PgShopProjectionQuery {
                         "kind": termination_kind,
                         "cancelled_manager_grant_ids": cancelled_manager_grant_ids,
                         "revoked_manager_grant_ids": revoked_manager_grant_ids,
-                        "cancelled_ownership_transfer_ids": cancelled_ownership_transfer_ids
+                        "cancelled_ownership_transfer_ids": cancelled_ownership_transfer_ids,
+                        "cancelled_branch_assignment_ids": cancelled_branch_assignment_ids,
+                        "ended_branch_assignment_ids": ended_branch_assignment_ids
                     }),
                 )
             }
