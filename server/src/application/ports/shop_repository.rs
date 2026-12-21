@@ -10,6 +10,7 @@ pub struct ShopSummaryRecord {
     pub name: String,
     pub description: Option<String>,
     pub status: String,
+    pub public_visibility_enabled: bool,
     pub membership_role: String,
     pub is_manager: bool,
     pub branch_count: i64,
