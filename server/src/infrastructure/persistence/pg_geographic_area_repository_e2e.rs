@@ -110,7 +110,7 @@ async fn geographic_area_catalog_validates_normalizes_upserts_and_links_barber_p
     assert_eq!(first.area_id, area_id);
     assert_eq!(first.source, OPEN_STREET_MAP_SOURCE);
 
-    let geometry_facts: (String, i32, bool, i32) = sqlx::query_as(
+    let geometry_facts: (String, i32, bool, i16) = sqlx::query_as(
         r#"
         SELECT
             ST_GeometryType(boundary),
