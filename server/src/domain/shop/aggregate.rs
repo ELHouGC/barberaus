@@ -3001,6 +3001,20 @@ mod tests {
         assert_eq!(reopened.aggregate.status, ShopStatus::Published);
         assert_eq!(reopened.aggregate.status_before_closure, None);
         assert!(reopened.aggregate.public_visibility_enabled);
+ 
+        // Closing a still-draft shop and reopening it must not publish it.
+        let draft_shop_id = Uuid::new_v4();
+        create_shop(&cqrs, draft_shop_id, owner_id).await;
+        cqrs.execute(
+            &draft_shop_id.to_string(),
+            ShopCommand::CloseShop { actor_user_id: owner_id },
+        ).await.unwrap();
+        cqrs.execute(
+            &draft_shop_id.to_string(),
+            ShopCommand::ReopenShop { actor_user_id: owner_id },
+        ).await.unwrap();
+        let restored_draft = store.load_aggregate(&draft_shop_id.to_string()).await.unwrap();
+        assert_eq!(restored_draft.aggregate.status, ShopStatus::Draft);
     }
 
     #[tokio::test]
