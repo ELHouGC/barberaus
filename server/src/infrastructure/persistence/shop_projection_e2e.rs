@@ -351,6 +351,28 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     assert!(reopened_closed_at.is_none());
     assert!(reopened_visibility);
 
+    let lifecycle_audit_types: Vec<String> = sqlx::query_scalar(
+        "SELECT event_type FROM shop_audit_events WHERE shop_id = $1 ORDER BY event_sequence",
+    )
+    .bind(shop_id)
+    .fetch_all(&pool)
+    .await
+    .expect("read publication and closure audit events");
+    assert_eq!(
+        lifecycle_audit_types,
+        vec![
+            "ShopCreated",
+            "ShopBranchAdded",
+            "ShopBranchDeactivated",
+            "ShopBranchReactivated",
+            "ShopPublicVisibilityChanged",
+            "ShopPublished",
+            "ShopClosed",
+            "ShopPublicVisibilityChanged",
+            "ShopReopened",
+        ]
+    );
+
     let owner_shop_summary = shop_app
         .list_for_user(owner_id)
         .await
