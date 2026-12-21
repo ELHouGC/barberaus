@@ -1750,6 +1750,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .expect("delete test shop event streams");
     let test_user_ids = vec![
         owner_id,
+        lifecycle_barber_user,
         applicant_one,
         applicant_two,
         applicant_three,
