@@ -72,6 +72,10 @@ impl From<ResolvedLocation> for ReverseLocationResponse {
             region: location.region,
             country: location.country,
             country_code: location.country_code,
+            osm_type: location.osm_type,
+            osm_id: location.osm_id,
+            feature_class: location.feature_class,
+            feature_type: location.feature_type,
         }
     }
 }
@@ -87,6 +91,10 @@ pub struct LocationSearchSuggestionResponse {
     pub region: Option<String>,
     pub country: Option<String>,
     pub country_code: Option<String>,
+    pub osm_type: Option<String>,
+    pub osm_id: Option<i64>,
+    pub feature_class: Option<String>,
+    pub feature_type: Option<String>,
 }
 
 impl From<LocationSuggestion> for LocationSearchSuggestionResponse {
