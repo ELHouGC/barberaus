@@ -165,6 +165,11 @@ fn barber_profile(e: &BarberDomainError) -> Spec {
             "INVALID_BARBER_PROFILE",
             "Invalid barber profile details",
         ),
+        InvalidMobileServiceAreas => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "INVALID_MOBILE_SERVICE_AREAS",
+            "Invalid mobile service area selection",
+        ),
         AlreadyInitialized => spec(
             S::CONFLICT,
             "BARBER_PROFILE_ALREADY_INITIALIZED",
@@ -472,6 +477,15 @@ impl IntoResponse for AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_mobile_service_area_selection_has_a_specific_public_problem_code() {
+        let error = AppError::BarberProfile(BarberDomainError::InvalidMobileServiceAreas);
+        let spec = classify(&error);
+
+        assert_eq!(spec.status, S::UNPROCESSABLE_ENTITY);
+        assert_eq!(spec.code, "INVALID_MOBILE_SERVICE_AREAS");
+    }
 
     #[test]
     fn shop_domain_errors_have_specific_public_problem_codes() {
