@@ -15,6 +15,13 @@ pub struct ShopBranchSnapshot {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum ShopBranchAssignmentEndKind {
+    Voluntary,
+    RemovedByShop,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum FormerOwnerRole {
     Barber,
     Manager,
@@ -92,12 +99,53 @@ pub enum ShopEvent {
     ShopBranchDeactivated {
         branch_id: Uuid,
         actor_user_id: Uuid,
+        #[serde(default)]
+        cancelled_assignment_ids: Vec<Uuid>,
         changed_at: DateTime<Utc>,
     },
     ShopBranchReactivated {
         branch_id: Uuid,
         actor_user_id: Uuid,
         changed_at: DateTime<Utc>,
+    },
+    ShopBranchAssignmentRequested {
+        assignment_id: Uuid,
+        membership_id: Uuid,
+        branch_id: Uuid,
+        requested_by_user_id: Uuid,
+        requested_at: DateTime<Utc>,
+    },
+    ShopBranchAssignmentApproved {
+        assignment_id: Uuid,
+        membership_id: Uuid,
+        branch_id: Uuid,
+        member_user_id: Uuid,
+        actor_user_id: Uuid,
+        decided_at: DateTime<Utc>,
+    },
+    ShopBranchAssignmentRejected {
+        assignment_id: Uuid,
+        membership_id: Uuid,
+        branch_id: Uuid,
+        member_user_id: Uuid,
+        actor_user_id: Uuid,
+        decided_at: DateTime<Utc>,
+    },
+    ShopBranchAssignmentWithdrawn {
+        assignment_id: Uuid,
+        membership_id: Uuid,
+        branch_id: Uuid,
+        member_user_id: Uuid,
+        withdrawn_at: DateTime<Utc>,
+    },
+    ShopBranchAssignmentEnded {
+        assignment_id: Uuid,
+        membership_id: Uuid,
+        branch_id: Uuid,
+        member_user_id: Uuid,
+        actor_user_id: Uuid,
+        kind: ShopBranchAssignmentEndKind,
+        ended_at: DateTime<Utc>,
     },
     ShopJoinRequestSubmitted {
         membership_id: Uuid,
@@ -208,6 +256,10 @@ pub enum ShopEvent {
         revoked_manager_grant_ids: Vec<Uuid>,
         #[serde(default)]
         cancelled_ownership_transfer_ids: Vec<Uuid>,
+        #[serde(default)]
+        cancelled_branch_assignment_ids: Vec<Uuid>,
+        #[serde(default)]
+        ended_branch_assignment_ids: Vec<Uuid>,
         terminated_at: DateTime<Utc>,
     },
 }
@@ -223,6 +275,11 @@ impl cqrs_es::DomainEvent for ShopEvent {
             Self::ShopBranchAdded { .. } => "ShopBranchAdded",
             Self::ShopBranchDeactivated { .. } => "ShopBranchDeactivated",
             Self::ShopBranchReactivated { .. } => "ShopBranchReactivated",
+            Self::ShopBranchAssignmentRequested { .. } => "ShopBranchAssignmentRequested",
+            Self::ShopBranchAssignmentApproved { .. } => "ShopBranchAssignmentApproved",
+            Self::ShopBranchAssignmentRejected { .. } => "ShopBranchAssignmentRejected",
+            Self::ShopBranchAssignmentWithdrawn { .. } => "ShopBranchAssignmentWithdrawn",
+            Self::ShopBranchAssignmentEnded { .. } => "ShopBranchAssignmentEnded",
             Self::ShopJoinRequestSubmitted { .. } => "ShopJoinRequestSubmitted",
             Self::ShopJoinRequestApproved { .. } => "ShopJoinRequestApproved",
             Self::ShopJoinRequestRejected { .. } => "ShopJoinRequestRejected",
