@@ -15,8 +15,8 @@ use crate::{
             PendingShopJoinRequestResponse, PendingShopManagerInvitationResponse,
             PendingShopOwnershipTransferResponse, ProposeOwnershipTransferRequest,
             SetShopVisibilityRequest, ShopCreatedResponse, ShopInvitationResponse,
-            ShopManagerGrantResponse,
-            ShopManagerInvitationResponse, ShopMemberResponse, ShopSummaryResponse,
+            ShopManagerGrantResponse, ShopManagerInvitationResponse, ShopMemberResponse,
+            ShopSummaryResponse,
         },
         http::extractors::auth_context::AuthContext,
         response::ApiResponse,
@@ -483,7 +483,6 @@ pub async fn reactivate_shop_branch(
 
     Ok(Json(ApiResponse::success(())))
 }
-
 
 pub async fn publish_shop(
     State(state): State<AppState>,

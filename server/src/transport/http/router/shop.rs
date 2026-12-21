@@ -14,10 +14,10 @@ use crate::{
             list_my_pending_ownership_transfers, list_my_shop_invitations,
             list_my_shop_manager_invitations, list_my_shops, list_pending_shop_join_requests,
             list_shop_manager_grants, list_shop_members, propose_shop_ownership_transfer,
-            publish_shop, reactivate_shop_branch, reopen_shop, reject_shop_join_request,
-            reject_shop_ownership_transfer,
-            revoke_shop_manager_grant, set_shop_visibility, submit_shop_join_request,
-            terminate_shop_membership, withdraw_shop_join_request, withdraw_shop_ownership_transfer,
+            publish_shop, reactivate_shop_branch, reject_shop_join_request,
+            reject_shop_ownership_transfer, reopen_shop, revoke_shop_manager_grant,
+            set_shop_visibility, submit_shop_join_request, terminate_shop_membership,
+            withdraw_shop_join_request, withdraw_shop_ownership_transfer,
         },
         middlewares::auth::require_auth,
     },
@@ -113,22 +113,13 @@ pub fn create_router(app_state: AppState) -> Router {
             "/api/v1/me/shops/{shop_id}/join-requests/{membership_id}/reject",
             post(reject_shop_join_request),
         )
-        .route(
-            "/api/v1/me/shops/{shop_id}/publish",
-            post(publish_shop),
-        )
+        .route("/api/v1/me/shops/{shop_id}/publish", post(publish_shop))
         .route(
             "/api/v1/me/shops/{shop_id}/visibility",
             post(set_shop_visibility),
         )
-        .route(
-            "/api/v1/me/shops/{shop_id}/close",
-            post(close_shop),
-        )
-        .route(
-            "/api/v1/me/shops/{shop_id}/reopen",
-            post(reopen_shop),
-        )
+        .route("/api/v1/me/shops/{shop_id}/close", post(close_shop))
+        .route("/api/v1/me/shops/{shop_id}/reopen", post(reopen_shop))
         .route(
             "/api/v1/me/shops/{shop_id}/branches",
             post(create_shop_branch),

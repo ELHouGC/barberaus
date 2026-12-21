@@ -1136,11 +1136,15 @@ impl Aggregate for ShopAggregate {
             ShopEvent::ShopPublicVisibilityChanged { enabled, .. } => {
                 self.public_visibility_enabled = enabled;
             }
-            ShopEvent::ShopClosed { previous_status, .. } => {
+            ShopEvent::ShopClosed {
+                previous_status, ..
+            } => {
                 self.status = ShopStatus::Closed;
                 self.status_before_closure = Some(previous_status);
             }
-            ShopEvent::ShopReopened { restored_status, .. } => {
+            ShopEvent::ShopReopened {
+                restored_status, ..
+            } => {
                 self.status = match restored_status {
                     ShopStatusBeforeClosure::Draft => ShopStatus::Draft,
                     ShopStatusBeforeClosure::Published => ShopStatus::Published,
@@ -2964,12 +2968,21 @@ mod tests {
 
         cqrs.execute(
             &shop_id.to_string(),
-            ShopCommand::SetPublicVisibility { actor_user_id: owner_id, enabled: false },
-        ).await.unwrap();
+            ShopCommand::SetPublicVisibility {
+                actor_user_id: owner_id,
+                enabled: false,
+            },
+        )
+        .await
+        .unwrap();
         cqrs.execute(
             &shop_id.to_string(),
-            ShopCommand::PublishShop { actor_user_id: owner_id },
-        ).await.unwrap();
+            ShopCommand::PublishShop {
+                actor_user_id: owner_id,
+            },
+        )
+        .await
+        .unwrap();
 
         let published = store.load_aggregate(&shop_id.to_string()).await.unwrap();
         assert_eq!(published.aggregate.status, ShopStatus::Published);
@@ -2977,12 +2990,21 @@ mod tests {
 
         cqrs.execute(
             &shop_id.to_string(),
-            ShopCommand::CloseShop { actor_user_id: owner_id },
-        ).await.unwrap();
+            ShopCommand::CloseShop {
+                actor_user_id: owner_id,
+            },
+        )
+        .await
+        .unwrap();
         cqrs.execute(
             &shop_id.to_string(),
-            ShopCommand::SetPublicVisibility { actor_user_id: owner_id, enabled: true },
-        ).await.unwrap();
+            ShopCommand::SetPublicVisibility {
+                actor_user_id: owner_id,
+                enabled: true,
+            },
+        )
+        .await
+        .unwrap();
 
         let closed = store.load_aggregate(&shop_id.to_string()).await.unwrap();
         assert_eq!(closed.aggregate.status, ShopStatus::Closed);
@@ -2994,26 +3016,41 @@ mod tests {
 
         cqrs.execute(
             &shop_id.to_string(),
-            ShopCommand::ReopenShop { actor_user_id: owner_id },
-        ).await.unwrap();
+            ShopCommand::ReopenShop {
+                actor_user_id: owner_id,
+            },
+        )
+        .await
+        .unwrap();
 
         let reopened = store.load_aggregate(&shop_id.to_string()).await.unwrap();
         assert_eq!(reopened.aggregate.status, ShopStatus::Published);
         assert_eq!(reopened.aggregate.status_before_closure, None);
         assert!(reopened.aggregate.public_visibility_enabled);
- 
+
         // Closing a still-draft shop and reopening it must not publish it.
         let draft_shop_id = Uuid::new_v4();
         create_shop(&cqrs, draft_shop_id, owner_id).await;
         cqrs.execute(
             &draft_shop_id.to_string(),
-            ShopCommand::CloseShop { actor_user_id: owner_id },
-        ).await.unwrap();
+            ShopCommand::CloseShop {
+                actor_user_id: owner_id,
+            },
+        )
+        .await
+        .unwrap();
         cqrs.execute(
             &draft_shop_id.to_string(),
-            ShopCommand::ReopenShop { actor_user_id: owner_id },
-        ).await.unwrap();
-        let restored_draft = store.load_aggregate(&draft_shop_id.to_string()).await.unwrap();
+            ShopCommand::ReopenShop {
+                actor_user_id: owner_id,
+            },
+        )
+        .await
+        .unwrap();
+        let restored_draft = store
+            .load_aggregate(&draft_shop_id.to_string())
+            .await
+            .unwrap();
         assert_eq!(restored_draft.aggregate.status, ShopStatus::Draft);
     }
 
@@ -3035,7 +3072,9 @@ mod tests {
                 invited_user_id,
                 membership_id,
             },
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
         let pending_join_membership_id = Uuid::new_v4();
         cqrs.execute(
             &shop_id.to_string(),
@@ -3043,61 +3082,83 @@ mod tests {
                 applicant_user_id,
                 membership_id: pending_join_membership_id,
             },
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
         cqrs.execute(
             &shop_id.to_string(),
-            ShopCommand::CloseShop { actor_user_id: owner_id },
-        ).await.unwrap();
-
-        let request = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::RequestToJoin {
-                applicant_user_id,
-                membership_id: Uuid::new_v4(),
+            ShopCommand::CloseShop {
+                actor_user_id: owner_id,
             },
-        ).await;
+        )
+        .await
+        .unwrap();
+
+        let request = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::RequestToJoin {
+                    applicant_user_id,
+                    membership_id: Uuid::new_v4(),
+                },
+            )
+            .await;
         assert!(matches!(
             request,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::ShopClosed
+            ))
         ));
 
-        let invitation = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::InviteBarber {
-                actor_user_id: owner_id,
-                invited_user_id: Uuid::new_v4(),
-                membership_id: Uuid::new_v4(),
-            },
-        ).await;
+        let invitation = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::InviteBarber {
+                    actor_user_id: owner_id,
+                    invited_user_id: Uuid::new_v4(),
+                    membership_id: Uuid::new_v4(),
+                },
+            )
+            .await;
         assert!(matches!(
             invitation,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::ShopClosed
+            ))
         ));
 
-        let acceptance = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::DecideShopInvitation {
-                actor_user_id: invited_user_id,
-                membership_id,
-                accepted: true,
-            },
-        ).await;
+        let acceptance = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideShopInvitation {
+                    actor_user_id: invited_user_id,
+                    membership_id,
+                    accepted: true,
+                },
+            )
+            .await;
         assert!(matches!(
             acceptance,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::ShopClosed
+            ))
         ));
 
-        let blocked_join_approval = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::DecideJoinRequest {
-                actor_user_id: owner_id,
-                membership_id: pending_join_membership_id,
-                approved: true,
-            },
-        ).await;
+        let blocked_join_approval = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideJoinRequest {
+                    actor_user_id: owner_id,
+                    membership_id: pending_join_membership_id,
+                    approved: true,
+                },
+            )
+            .await;
         assert!(matches!(
             blocked_join_approval,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::ShopClosed
+            ))
         ));
 
         cqrs.execute(
@@ -3107,7 +3168,9 @@ mod tests {
                 membership_id: pending_join_membership_id,
                 approved: false,
             },
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
 
         cqrs.execute(
             &shop_id.to_string(),
@@ -3116,18 +3179,26 @@ mod tests {
                 membership_id,
                 accepted: false,
             },
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
 
         let closed = store.load_aggregate(&shop_id.to_string()).await.unwrap();
         assert_eq!(closed.aggregate.status, ShopStatus::Closed);
         assert_eq!(
-            closed.aggregate.memberships.iter()
+            closed
+                .aggregate
+                .memberships
+                .iter()
                 .find(|membership| membership.membership_id == membership_id)
                 .map(|membership| membership.status),
             Some(super::ShopMembershipStatus::Rejected)
         );
         assert_eq!(
-            closed.aggregate.memberships.iter()
+            closed
+                .aggregate
+                .memberships
+                .iter()
                 .find(|membership| membership.membership_id == pending_join_membership_id)
                 .map(|membership| membership.status),
             Some(super::ShopMembershipStatus::Rejected)
@@ -3144,15 +3215,26 @@ mod tests {
         create_shop(&cqrs, shop_id, owner_id).await;
 
         for command in [
-            ShopCommand::PublishShop { actor_user_id: outsider_id },
-            ShopCommand::SetPublicVisibility { actor_user_id: outsider_id, enabled: false },
-            ShopCommand::CloseShop { actor_user_id: outsider_id },
-            ShopCommand::ReopenShop { actor_user_id: outsider_id },
+            ShopCommand::PublishShop {
+                actor_user_id: outsider_id,
+            },
+            ShopCommand::SetPublicVisibility {
+                actor_user_id: outsider_id,
+                enabled: false,
+            },
+            ShopCommand::CloseShop {
+                actor_user_id: outsider_id,
+            },
+            ShopCommand::ReopenShop {
+                actor_user_id: outsider_id,
+            },
         ] {
             assert!(cqrs.execute(&shop_id.to_string(), command).await.is_err());
         }
 
-        assert_eq!(store.load_events(&shop_id.to_string()).await.unwrap().len(), 1);
+        assert_eq!(
+            store.load_events(&shop_id.to_string()).await.unwrap().len(),
+            1
+        );
     }
-
 }

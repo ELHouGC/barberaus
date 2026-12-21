@@ -286,13 +286,12 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("owner can publish a draft shop");
 
-    let (published_status, published_visibility): (String, bool) = sqlx::query_as(
-        "SELECT status, public_visibility_enabled FROM shops WHERE shop_id = $1",
-    )
-    .bind(shop_id)
-    .fetch_one(&pool)
-    .await
-    .expect("read published shop state");
+    let (published_status, published_visibility): (String, bool) =
+        sqlx::query_as("SELECT status, public_visibility_enabled FROM shops WHERE shop_id = $1")
+            .bind(shop_id)
+            .fetch_one(&pool)
+            .await
+            .expect("read published shop state");
     assert_eq!(published_status, "published");
     assert!(!published_visibility, "published shops can remain private");
 
@@ -309,7 +308,9 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     assert_eq!(closed_status, "closed");
     assert!(closed_at.is_some());
 
-    let blocked_join_request = shop_app.request_to_join(lifecycle_barber_user, shop_id).await;
+    let blocked_join_request = shop_app
+        .request_to_join(lifecycle_barber_user, shop_id)
+        .await;
     assert!(matches!(
         blocked_join_request,
         Err(AppError::Shop(

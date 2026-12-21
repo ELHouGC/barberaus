@@ -334,11 +334,7 @@ impl ShopApp {
 
     /// Publish a draft shop. Visibility remains an independent owner preference;
     /// publication alone does not guarantee public discovery eligibility.
-    pub async fn publish_shop(
-        &self,
-        actor_user_id: Uuid,
-        shop_id: Uuid,
-    ) -> Result<(), AppError> {
+    pub async fn publish_shop(&self, actor_user_id: Uuid, shop_id: Uuid) -> Result<(), AppError> {
         self.ensure_projection_current(shop_id).await?;
         self.cqrs
             .execute(
@@ -372,11 +368,7 @@ impl ShopApp {
         Ok(())
     }
 
-    pub async fn close_shop(
-        &self,
-        actor_user_id: Uuid,
-        shop_id: Uuid,
-    ) -> Result<(), AppError> {
+    pub async fn close_shop(&self, actor_user_id: Uuid, shop_id: Uuid) -> Result<(), AppError> {
         self.ensure_projection_current(shop_id).await?;
         self.cqrs
             .execute(
@@ -388,11 +380,7 @@ impl ShopApp {
         Ok(())
     }
 
-    pub async fn reopen_shop(
-        &self,
-        actor_user_id: Uuid,
-        shop_id: Uuid,
-    ) -> Result<(), AppError> {
+    pub async fn reopen_shop(&self, actor_user_id: Uuid, shop_id: Uuid) -> Result<(), AppError> {
         self.ensure_projection_current(shop_id).await?;
         self.cqrs
             .execute(
