@@ -82,7 +82,7 @@ async fn geographic_area_catalog_validates_normalizes_upserts_and_links_barber_p
 
     let user_id = Uuid::new_v4();
     let barber_id = seed_barber(&pool, user_id).await;
-    let osm_id = ((Uuid::new_v4().as_u128() & i64::MAX as u128) as i64).max(1);
+    let osm_id = ((Uuid::new_v4().as_u128() % 8_000_000_000_000_000_000_u128) as i64) + 1;
     let area_id = crate::application::services::mobile_service_area_catalog::geographic_area_id_for_osm(
         "relation",
         osm_id,
