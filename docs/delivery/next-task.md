@@ -6,7 +6,7 @@
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
-**Latest branch implementation commit:** `5fc5a67772d77084feb3650b317573363dd30418`  
+**Latest branch HEAD:** `0f3c2939d698cafe008be627fcb803bb9df92dda`  
 **Latest user-verified code HEAD:** `9eee02044fb265136a4a4f407baf86cf0abbdb58`  
 **Current unverified slice:** barber-to-branch assignment lifecycle  
 **Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
@@ -65,7 +65,7 @@ The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because S
 
 ## Execution status
 
-**Verified implementation slice: BarberProfileAggregate and owned-profile lifecycle correction.** Implemented on `feat/b2-shop-domain-foundation`. The user reported `cargo test`: **122 passed, 0 failed, 1 ignored**, plus the BarberProfile projection E2E **1 passed** and the Shop/PostGIS E2E **1 passed**. This replaces direct SQL onboarding with an event-sourced create command, a transactional `barber_profiles` and audit projection, ordered replay-on-access recovery, and mandatory account ownership. ShopApp uses the shared BarberProfileApp to resolve barber identities. Shop memberships, invitations, manager grants, branches, ownership transfers and future branch assignments remain ShopAggregate responsibilities. See ADR-0004. This does not add a BarberProfile recovery worker; repair remains synchronous replay-on-access.
+**Verified implementation slice: BarberProfileAggregate and owned-profile lifecycle correction.** Implemented on `feat/b2-shop-domain-foundation`. The user reported `cargo test`: **122 passed, 0 failed, 1 ignored**, plus the BarberProfile projection E2E **1 passed** and the Shop/PostGIS E2E **1 passed**. This replaces direct SQL onboarding with an event-sourced create command, a transactional `barber_profiles` and audit projection, ordered replay-on-access recovery, and mandatory account ownership. ShopApp uses the shared BarberProfileApp to resolve barber identities. Shop memberships, invitations, manager grants, branches, ownership transfers and barber-to-branch assignments remain ShopAggregate responsibilities. See ADR-0004 and ADR-0006. This does not add a BarberProfile recovery worker; repair remains synchronous replay-on-access.
 
 **Previous completed backend slice: membership termination, roster and two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` and locally verified at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The transfer lifecycle includes owner-only proposals to an existing active barber membership, recipient-only inbox/accept/reject, owner withdrawal, atomic acceptance projection updating both membership roles and both shop owner pointers, and manager-grant cleanup. A pending transfer targeting a member is cancelled atomically if that member leaves or is terminated; the E2E verifies both exit paths and that the owner can create a fresh proposal afterward.
 
