@@ -78,7 +78,7 @@ Only as part of this cutover should the legacy `barber_location_assignments` que
 ## Implementation sequence
 
 1. **Preparatory implementation verified at `44b9a66`:** Nominatim location suggestions expose optional OSM object identity and feature metadata. The user reported the focused mapping test and full Cargo suite (**133 passed, 0 failed, 2 ignored**) plus the client production build passing. General location suggestions remain usable when these fields are absent.
-2. Add backend area-resolution/validation using Nominatim lookup and GeoJSON output. Test missing objects, non-area objects, invalid/empty geometry and valid Polygon/MultiPolygon conversion.
+2. **Selected-boundary resolver added; local verification pending:** call Nominatim lookup with the selected OSM way/relation reference, request address details, extra tags and GeoJSON polygon output, and accept only matching administrative boundary Polygon/MultiPolygon results. Tests cover identity mismatch, nodes, non-administrative objects and absent/empty/non-polygon geometry. PostGIS topology/SRID/coordinate validity checks are still required before persistence.
 3. Add the shared geographic-area catalogue and barber-selected-area projection with replay-safe persistence.
 4. Add barber-owned set/list/remove API operations, ownership checks and aggregate tests.
 5. Add point-in-polygon tests, shared-area use by multiple barbers, overlap handling, empty-set disablement and event/projection replay tests.
