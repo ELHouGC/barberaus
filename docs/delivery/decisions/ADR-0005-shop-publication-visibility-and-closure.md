@@ -61,4 +61,4 @@ The branch-assignment lifecycle and unified shop/mobile discovery query will enf
 
 ## Verification
 
-The branch adds aggregate tests for publication, independent visibility, closure/reopen restoration, owner-only control and closed-shop guards. The PostgreSQL/PostGIS E2E adds projection/audit verification and exercises the lifecycle through ShopApp. These additions are awaiting local verification; implementation is not recorded as test-passing until the local run succeeds.
+The user verified this lifecycle slice with the full Rust suite: **127 passed, 0 failed, 2 ignored**. The dedicated Shop/PostgreSQL/PostGIS E2E reported **1 passed, 0 failed**. It exercises the lifecycle through ShopApp and verifies relational and audit projections. The subsequent branch-assignment slice is a separate, newer change and remains pending local verification.

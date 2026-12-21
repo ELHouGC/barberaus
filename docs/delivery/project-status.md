@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest branch implementation commit:** `5fc5a67772d77084feb3650b317573363dd30418`  
+**Latest branch HEAD:** `0f3c2939d698cafe008be627fcb803bb9df92dda`  
 **Latest user-verified code HEAD:** `9eee02044fb265136a4a4f407baf86cf0abbdb58`  
 **Current unverified slice:** barber-to-branch assignment lifecycle  
 **Current milestone:** B2 — Shops, memberships, branches and mobile coverage  
@@ -90,7 +90,9 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 - The request workflow checks that applicants own a barber profile. Join-request review is owner- or active-manager-authorized; manager authority is read from the current grant plus active barber membership. The applicant alone can withdraw their pending request.
 - New domain tests and the expanded PostgreSQL/PostGIS E2E cover the first workflow. The user verified branch HEAD `24ed7cd357d4b0e4f50010176ce145d9775e75ac`: regular suite **111 passed, 0 failed, 1 ignored**; dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. The E2E applied the complete migration sequence and exercised request submission, approval, rejection, withdrawal and visibility/eligibility guards.
 - Authentication identifies the caller; shop role is checked by the aggregate or an explicit server-side repository query, never from client-supplied role data.
-- Shop invitations, recipient inbox and invitee acceptance/decline are implemented. The manager-grant lifecycle is also implemented and locally verified at branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`: owner appointment by public `barber_id`, invitee acceptance/decline, owner cancellation/revocation, retained grant history, recipient-scoped inbox, owner grant listing, effective `is_manager` summary state, and active-manager join-request review. The user reported **119 passed, 0 failed, 1 ignored** and the dedicated PostgreSQL/PostGIS E2E **1 passed, 0 failed**. Two compiler warnings remain deferred for later review as requested. Remaining B2 backend work is branch assignments, worldwide mobile coverage, unified discovery, and notification/account-deletion lifecycle integration. Shop publication/visibility/closure is implemented but awaits local verification. Map UI and Stadia integration belong to the frontend pass after the B2 backend is complete.
+- Shop invitations, recipient inbox and invitee acceptance/decline are implemented. The manager-grant lifecycle is also implemented and locally verified: owner appointment by public `barber_id`, invitee acceptance/decline, owner cancellation/revocation, retained grant history, recipient-scoped inbox, owner grant listing, effective `is_manager` summary state, and active-manager join-request review. Membership termination, voluntary leave, roster and two-party ownership transfer are also locally verified.
+- Shop publication, visibility and reversible closure are locally verified: the user reported **127 passed, 0 failed, 2 ignored** and the dedicated Shop/PostgreSQL/PostGIS E2E **1 passed**.
+- Branch assignments are now implemented on the feature branch but await local verification. Remaining B2 backend work after this slice is worldwide mobile coverage, unified shop/mobile discovery, and notification/account-deletion integration. Map UI and Stadia integration belong to the frontend pass after the B2 backend is complete.
 
 ## Geographic and map architecture
 
