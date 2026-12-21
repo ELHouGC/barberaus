@@ -12,12 +12,19 @@ pub enum BarberProfileEvent {
         is_listed: bool,
         created_at: DateTime<Utc>,
     },
+    MobileServiceAreasSet {
+        barber_id: Uuid,
+        actor_user_id: Uuid,
+        area_ids: Vec<Uuid>,
+        updated_at: DateTime<Utc>,
+    },
 }
 
 impl cqrs_es::DomainEvent for BarberProfileEvent {
     fn event_type(&self) -> String {
         match self {
             Self::BarberProfileCreated { .. } => "BarberProfileCreated",
+            Self::MobileServiceAreasSet { .. } => "MobileServiceAreasSet",
         }
         .to_string()
     }
