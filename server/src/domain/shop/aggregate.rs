@@ -7,7 +7,7 @@ use crate::domain::errors::ShopDomainError;
 
 use super::events::{
     FormerOwnerRole, ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind,
-    ShopOwnershipTransferSnapshot, ShopOwnershipTransferStatus,
+    ShopOwnershipTransferSnapshot, ShopOwnershipTransferStatus, ShopStatusBeforeClosure,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,6 +149,19 @@ pub enum ShopCommand {
         actor_user_id: Uuid,
         branch_id: Uuid,
     },
+    PublishShop {
+        actor_user_id: Uuid,
+    },
+    SetPublicVisibility {
+        actor_user_id: Uuid,
+        enabled: bool,
+    },
+    CloseShop {
+        actor_user_id: Uuid,
+    },
+    ReopenShop {
+        actor_user_id: Uuid,
+    },
     RequestToJoin {
         applicant_user_id: Uuid,
         membership_id: Uuid,
@@ -225,6 +238,8 @@ pub struct ShopAggregate {
     /// Owner-controlled visibility preference. Draft shops remain private
     /// regardless of this preference.
     pub public_visibility_enabled: bool,
+    /// State restored by ReopenShop after a temporary closure.
+    pub status_before_closure: Option<ShopStatusBeforeClosure>,
     pub branches: Vec<ShopBranchSnapshot>,
     pub memberships: Vec<ShopMembershipSnapshot>,
     pub manager_grants: Vec<ShopManagerGrantSnapshot>,
@@ -441,6 +456,81 @@ impl Aggregate for ShopAggregate {
                     .await;
                 }
             }
+            ShopCommand::PublishShop { actor_user_id } => {
+                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                self.require_owner(actor_user_id)?;
+                match self.status {
+                    ShopStatus::Draft => {
+                        sink.write(
+                            ShopEvent::ShopPublished {
+                                actor_user_id,
+                                published_at: Utc::now(),
+                            },
+                            self,
+                        )
+                        .await;
+                    }
+                    ShopStatus::Published => {}
+                    ShopStatus::Closed => return Err(ShopDomainError::ShopClosed),
+                }
+            }
+            ShopCommand::SetPublicVisibility {
+                actor_user_id,
+                enabled,
+            } => {
+                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                self.require_owner(actor_user_id)?;
+                if self.public_visibility_enabled != enabled {
+                    sink.write(
+                        ShopEvent::ShopPublicVisibilityChanged {
+                            actor_user_id,
+                            enabled,
+                            changed_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
+            }
+            ShopCommand::CloseShop { actor_user_id } => {
+                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                self.require_owner(actor_user_id)?;
+                let previous_status = match self.status {
+                    ShopStatus::Draft => Some(ShopStatusBeforeClosure::Draft),
+                    ShopStatus::Published => Some(ShopStatusBeforeClosure::Published),
+                    ShopStatus::Closed => None,
+                };
+                if let Some(previous_status) = previous_status {
+                    sink.write(
+                        ShopEvent::ShopClosed {
+                            actor_user_id,
+                            previous_status,
+                            closed_at: Utc::now(),
+                        },
+                        self,
+                    )
+                    .await;
+                }
+            }
+            ShopCommand::ReopenShop { actor_user_id } => {
+                self.shop_id.ok_or(ShopDomainError::ShopNotFound)?;
+                self.require_owner(actor_user_id)?;
+                if self.status != ShopStatus::Closed {
+                    return Err(ShopDomainError::ShopNotClosed);
+                }
+                let restored_status = self
+                    .status_before_closure
+                    .ok_or(ShopDomainError::InvalidState)?;
+                sink.write(
+                    ShopEvent::ShopReopened {
+                        actor_user_id,
+                        restored_status,
+                        reopened_at: Utc::now(),
+                    },
+                    self,
+                )
+                .await;
+            }
             ShopCommand::RequestToJoin {
                 applicant_user_id,
                 membership_id,
@@ -490,7 +580,6 @@ impl Aggregate for ShopAggregate {
                 approved,
             } => {
                 self.require_owner_or_manager(actor_user_id)?;
-                self.ensure_open_for_management()?;
 
                 let request = self
                     .memberships
@@ -502,6 +591,9 @@ impl Aggregate for ShopAggregate {
                     || request.status != ShopMembershipStatus::PendingApproval
                 {
                     return Err(ShopDomainError::MembershipRequestNotPending);
+                }
+                if approved {
+                    self.ensure_open_for_management()?;
                 }
                 let applicant_user_id = request.user_id;
 
@@ -616,7 +708,9 @@ impl Aggregate for ShopAggregate {
                 {
                     return Err(ShopDomainError::MembershipInvitationNotPending);
                 }
-                self.ensure_open_for_management()?;
+                if accepted {
+                    self.ensure_open_for_management()?;
+                }
                 let invited_user_id = invitation.user_id;
                 if accepted {
                     sink.write(
@@ -717,9 +811,8 @@ impl Aggregate for ShopAggregate {
                 {
                     return Err(ShopDomainError::ManagerMembershipNotEligible);
                 }
-                self.ensure_open_for_management()?;
-
                 if accepted {
+                    self.ensure_open_for_management()?;
                     sink.write(
                         ShopEvent::ShopManagerInvitationAccepted {
                             manager_grant_id,
@@ -973,6 +1066,7 @@ impl Aggregate for ShopAggregate {
                     return Err(ShopDomainError::OwnershipTransferTargetNotEligible);
                 }
                 if accepted {
+                    self.ensure_open_for_management()?;
                     let previous_owner_grant_id = match transfer.previous_owner_role {
                         FormerOwnerRole::Manager => Some(previous_owner_manager_grant_id),
                         FormerOwnerRole::Barber => None,
@@ -1035,6 +1129,24 @@ impl Aggregate for ShopAggregate {
 
     fn apply(&mut self, event: Self::Event) {
         match event {
+            ShopEvent::ShopPublished { .. } => {
+                self.status = ShopStatus::Published;
+                self.status_before_closure = None;
+            }
+            ShopEvent::ShopPublicVisibilityChanged { enabled, .. } => {
+                self.public_visibility_enabled = enabled;
+            }
+            ShopEvent::ShopClosed { previous_status, .. } => {
+                self.status = ShopStatus::Closed;
+                self.status_before_closure = Some(previous_status);
+            }
+            ShopEvent::ShopReopened { restored_status, .. } => {
+                self.status = match restored_status {
+                    ShopStatusBeforeClosure::Draft => ShopStatus::Draft,
+                    ShopStatusBeforeClosure::Published => ShopStatus::Published,
+                };
+                self.status_before_closure = None;
+            }
             ShopEvent::ShopCreated {
                 shop_id,
                 owner_user_id,
@@ -1050,6 +1162,7 @@ impl Aggregate for ShopAggregate {
                 self.description = description;
                 self.status = ShopStatus::Draft;
                 self.public_visibility_enabled = true;
+                self.status_before_closure = None;
                 self.branches.push(first_branch);
                 self.memberships.push(ShopMembershipSnapshot {
                     membership_id: owner_membership_id,
@@ -1346,7 +1459,10 @@ mod tests {
     use cqrs_es::{CqrsFramework, EventStore, mem_store::MemStore};
     use uuid::Uuid;
 
-    use super::{NewShopBranch, ShopAggregate, ShopCommand, ShopDomainError, ShopStatus};
+    use super::{
+        NewShopBranch, ShopAggregate, ShopCommand, ShopDomainError, ShopStatus,
+        ShopStatusBeforeClosure,
+    };
     use crate::domain::shop::events::ShopEvent;
 
     fn branch(name: &str, confirmed: bool) -> NewShopBranch {
@@ -2838,4 +2954,155 @@ mod tests {
             super::ShopManagerGrantStatus::Revoked
         );
     }
+    #[tokio::test]
+    async fn shop_publication_visibility_and_reopen_restore_the_preclosure_status() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::SetPublicVisibility { actor_user_id: owner_id, enabled: false },
+        ).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::PublishShop { actor_user_id: owner_id },
+        ).await.unwrap();
+
+        let published = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        assert_eq!(published.aggregate.status, ShopStatus::Published);
+        assert!(!published.aggregate.public_visibility_enabled);
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::CloseShop { actor_user_id: owner_id },
+        ).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::SetPublicVisibility { actor_user_id: owner_id, enabled: true },
+        ).await.unwrap();
+
+        let closed = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        assert_eq!(closed.aggregate.status, ShopStatus::Closed);
+        assert_eq!(
+            closed.aggregate.status_before_closure,
+            Some(ShopStatusBeforeClosure::Published)
+        );
+        assert!(closed.aggregate.public_visibility_enabled);
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::ReopenShop { actor_user_id: owner_id },
+        ).await.unwrap();
+
+        let reopened = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        assert_eq!(reopened.aggregate.status, ShopStatus::Published);
+        assert_eq!(reopened.aggregate.status_before_closure, None);
+        assert!(reopened.aggregate.public_visibility_enabled);
+    }
+
+    #[tokio::test]
+    async fn closed_shop_blocks_new_memberships_and_acceptance_but_allows_decline() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let invited_user_id = Uuid::new_v4();
+        let applicant_user_id = Uuid::new_v4();
+        let membership_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteBarber {
+                actor_user_id: owner_id,
+                invited_user_id,
+                membership_id,
+            },
+        ).await.unwrap();
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::CloseShop { actor_user_id: owner_id },
+        ).await.unwrap();
+
+        let request = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::RequestToJoin {
+                applicant_user_id,
+                membership_id: Uuid::new_v4(),
+            },
+        ).await;
+        assert!(matches!(
+            request,
+            Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
+        ));
+
+        let invitation = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::InviteBarber {
+                actor_user_id: owner_id,
+                invited_user_id: Uuid::new_v4(),
+                membership_id: Uuid::new_v4(),
+            },
+        ).await;
+        assert!(matches!(
+            invitation,
+            Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
+        ));
+
+        let acceptance = cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideShopInvitation {
+                actor_user_id: invited_user_id,
+                membership_id,
+                accepted: true,
+            },
+        ).await;
+        assert!(matches!(
+            acceptance,
+            Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
+        ));
+
+        cqrs.execute(
+            &shop_id.to_string(),
+            ShopCommand::DecideShopInvitation {
+                actor_user_id: invited_user_id,
+                membership_id,
+                accepted: false,
+            },
+        ).await.unwrap();
+
+        let closed = store.load_aggregate(&shop_id.to_string()).await.unwrap();
+        assert_eq!(closed.aggregate.status, ShopStatus::Closed);
+        assert_eq!(
+            closed.aggregate.memberships.iter()
+                .find(|membership| membership.membership_id == membership_id)
+                .map(|membership| membership.status),
+            Some(super::ShopMembershipStatus::Rejected)
+        );
+    }
+
+    #[tokio::test]
+    async fn only_the_owner_can_publish_change_visibility_close_or_reopen() {
+        let shop_id = Uuid::new_v4();
+        let owner_id = Uuid::new_v4();
+        let outsider_id = Uuid::new_v4();
+        let store = MemStore::<ShopAggregate>::default();
+        let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
+        create_shop(&cqrs, shop_id, owner_id).await;
+
+        for command in [
+            ShopCommand::PublishShop { actor_user_id: outsider_id },
+            ShopCommand::SetPublicVisibility { actor_user_id: outsider_id, enabled: false },
+            ShopCommand::CloseShop { actor_user_id: outsider_id },
+            ShopCommand::ReopenShop { actor_user_id: outsider_id },
+        ] {
+            assert!(cqrs.execute(&shop_id.to_string(), command).await.is_err());
+        }
+
+        assert_eq!(store.load_events(&shop_id.to_string()).await.unwrap().len(), 1);
+    }
+
 }
