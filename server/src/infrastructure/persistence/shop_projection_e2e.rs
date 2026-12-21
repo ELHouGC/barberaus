@@ -422,7 +422,11 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("owner can approve a second branch assignment");
     shop_app
-        .end_branch_assignment(lifecycle_barber_user, shop_id, west_assignment.assignment_id)
+        .end_branch_assignment(
+            lifecycle_barber_user,
+            shop_id,
+            west_assignment.assignment_id,
+        )
         .await
         .expect("barber can voluntarily end an active branch assignment");
 

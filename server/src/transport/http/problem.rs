@@ -227,11 +227,7 @@ fn shop(e: &ShopDomainError) -> Spec {
             "A branch with this name already exists",
         ),
         BranchNotFound => spec(S::NOT_FOUND, "BRANCH_NOT_FOUND", "Branch not found"),
-        BranchNotActive => spec(
-            S::CONFLICT,
-            "BRANCH_NOT_ACTIVE",
-            "Branch is not active",
-        ),
+        BranchNotActive => spec(S::CONFLICT, "BRANCH_NOT_ACTIVE", "Branch is not active"),
         BranchAssignmentAlreadyCurrent => spec(
             S::CONFLICT,
             "BRANCH_ASSIGNMENT_ALREADY_CURRENT",

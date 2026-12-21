@@ -8,8 +8,8 @@ use crate::{
         ports::shop_repository::{
             PendingShopInvitationRecord, PendingShopJoinRequestRecord,
             PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
-            ShopBranchAssignmentRecord, ShopManagerGrantRecord, ShopMemberRecord,
-            ShopRepository, ShopSummaryRecord,
+            ShopBranchAssignmentRecord, ShopManagerGrantRecord, ShopMemberRecord, ShopRepository,
+            ShopSummaryRecord,
         },
     },
     cqrs::{ShopCqrs, ShopProjectionRecoveryError},
