@@ -10,6 +10,10 @@ export interface ReverseLocationResponse {
   region: string | null
   country: string | null
   country_code: string | null
+  osm_type: 'node' | 'way' | 'relation' | null
+  osm_id: number | null
+  feature_class: string | null
+  feature_type: string | null
 }
 
 export interface SearchLocationRequest {
