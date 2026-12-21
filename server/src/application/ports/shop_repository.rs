@@ -73,6 +73,21 @@ pub struct ShopMemberRecord {
     pub joined_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShopBranchAssignmentRecord {
+    pub assignment_id: Uuid,
+    pub membership_id: Uuid,
+    pub branch_id: Uuid,
+    pub branch_display_name: String,
+    pub branch_status: String,
+    pub barber_id: Option<Uuid>,
+    pub display_name: String,
+    pub assignment_status: String,
+    pub requested_at: DateTime<Utc>,
+    pub decided_at: Option<DateTime<Utc>>,
+    pub ended_at: Option<DateTime<Utc>>,
+}
+
 #[async_trait]
 pub trait ShopRepository: Send + Sync {
     /// Lists shops for which the account currently has an active membership.
@@ -108,6 +123,20 @@ pub trait ShopRepository: Send + Sync {
         &self,
         user_id: Uuid,
     ) -> Result<Vec<PendingShopOwnershipTransferRecord>, RepoError>;
+
+    /// Lists current and historical assignments for the owner or an active manager.
+    async fn list_branch_assignments_for_manager(
+        &self,
+        shop_id: Uuid,
+        actor_user_id: Uuid,
+    ) -> Result<Vec<ShopBranchAssignmentRecord>, RepoError>;
+
+    /// Lists current and historical assignments belonging to the authenticated member.
+    async fn list_my_branch_assignments(
+        &self,
+        shop_id: Uuid,
+        member_user_id: Uuid,
+    ) -> Result<Vec<ShopBranchAssignmentRecord>, RepoError>;
 
     /// Lists active shop members for the owner or an active manager.
     async fn list_active_members_for_manager(
