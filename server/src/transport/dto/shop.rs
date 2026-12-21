@@ -7,7 +7,8 @@ use crate::{
         ports::shop_repository::{
             PendingShopInvitationRecord, PendingShopJoinRequestRecord,
             PendingShopManagerInvitationRecord, PendingShopOwnershipTransferRecord,
-            ShopBranchAssignmentRecord, ShopManagerGrantRecord, ShopMemberRecord, ShopSummaryRecord,
+            ShopBranchAssignmentRecord, ShopManagerGrantRecord, ShopMemberRecord,
+            ShopSummaryRecord,
         },
         shop_app::{
             BranchAssignmentCreatedRecord, CreatedBranchRecord, CreatedShopRecord,

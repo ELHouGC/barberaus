@@ -370,10 +370,7 @@ impl ShopAggregate {
             .collect()
     }
 
-    fn branch_assignments_to_end(
-        &self,
-        membership_id: Uuid,
-    ) -> (Vec<Uuid>, Vec<Uuid>) {
+    fn branch_assignments_to_end(&self, membership_id: Uuid) -> (Vec<Uuid>, Vec<Uuid>) {
         let cancelled = self
             .branch_assignments
             .iter()
@@ -647,9 +644,11 @@ impl Aggregate for ShopAggregate {
                 }) {
                     return Err(ShopDomainError::BranchAssignmentAlreadyCurrent);
                 }
-                if self.branch_assignments.iter().any(|assignment| {
-                    assignment.assignment_id == assignment_id
-                }) {
+                if self
+                    .branch_assignments
+                    .iter()
+                    .any(|assignment| assignment.assignment_id == assignment_id)
+                {
                     return Err(ShopDomainError::BranchAssignmentAlreadyExists);
                 }
 
@@ -1512,28 +1511,36 @@ impl Aggregate for ShopAggregate {
                 });
             }
             ShopEvent::ShopBranchAssignmentApproved { assignment_id, .. } => {
-                if let Some(assignment) = self.branch_assignments.iter_mut()
+                if let Some(assignment) = self
+                    .branch_assignments
+                    .iter_mut()
                     .find(|assignment| assignment.assignment_id == assignment_id)
                 {
                     assignment.status = ShopBranchAssignmentStatus::Active;
                 }
             }
             ShopEvent::ShopBranchAssignmentRejected { assignment_id, .. } => {
-                if let Some(assignment) = self.branch_assignments.iter_mut()
+                if let Some(assignment) = self
+                    .branch_assignments
+                    .iter_mut()
                     .find(|assignment| assignment.assignment_id == assignment_id)
                 {
                     assignment.status = ShopBranchAssignmentStatus::Rejected;
                 }
             }
             ShopEvent::ShopBranchAssignmentWithdrawn { assignment_id, .. } => {
-                if let Some(assignment) = self.branch_assignments.iter_mut()
+                if let Some(assignment) = self
+                    .branch_assignments
+                    .iter_mut()
                     .find(|assignment| assignment.assignment_id == assignment_id)
                 {
                     assignment.status = ShopBranchAssignmentStatus::Withdrawn;
                 }
             }
             ShopEvent::ShopBranchAssignmentEnded { assignment_id, .. } => {
-                if let Some(assignment) = self.branch_assignments.iter_mut()
+                if let Some(assignment) = self
+                    .branch_assignments
+                    .iter_mut()
                     .find(|assignment| assignment.assignment_id == assignment_id)
                 {
                     assignment.status = ShopBranchAssignmentStatus::Ended;
@@ -3740,8 +3747,15 @@ mod tests {
                 .status,
             ShopBranchAssignmentStatus::Rejected
         );
-        assert_eq!(manager_membership_id, final_state.memberships.iter()
-            .find(|membership| membership.user_id == manager_id).unwrap().membership_id);
+        assert_eq!(
+            manager_membership_id,
+            final_state
+                .memberships
+                .iter()
+                .find(|membership| membership.user_id == manager_id)
+                .unwrap()
+                .membership_id
+        );
     }
 
     #[tokio::test]
@@ -3763,11 +3777,23 @@ mod tests {
         )
         .await
         .unwrap();
-        let before = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate;
-        let central_id = before.branches.iter()
-            .find(|branch| branch.display_name == "Central").unwrap().branch_id;
-        let west_id = before.branches.iter()
-            .find(|branch| branch.display_name == "West").unwrap().branch_id;
+        let before = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
+        let central_id = before
+            .branches
+            .iter()
+            .find(|branch| branch.display_name == "Central")
+            .unwrap()
+            .branch_id;
+        let west_id = before
+            .branches
+            .iter()
+            .find(|branch| branch.display_name == "West")
+            .unwrap()
+            .branch_id;
 
         let active_id = Uuid::new_v4();
         cqrs.execute(
@@ -3812,29 +3838,45 @@ mod tests {
         .await
         .unwrap();
 
-        let deactivated = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate;
+        let deactivated = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
         assert_eq!(
-            deactivated.branch_assignments.iter()
-                .find(|assignment| assignment.assignment_id == pending_id).unwrap().status,
+            deactivated
+                .branch_assignments
+                .iter()
+                .find(|assignment| assignment.assignment_id == pending_id)
+                .unwrap()
+                .status,
             ShopBranchAssignmentStatus::Cancelled
         );
         assert_eq!(
-            deactivated.branch_assignments.iter()
-                .find(|assignment| assignment.assignment_id == active_id).unwrap().status,
+            deactivated
+                .branch_assignments
+                .iter()
+                .find(|assignment| assignment.assignment_id == active_id)
+                .unwrap()
+                .status,
             ShopBranchAssignmentStatus::Active
         );
 
-        let unavailable = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::RequestBranchAssignment {
-                actor_user_id: member_id,
-                branch_id: west_id,
-                assignment_id: Uuid::new_v4(),
-            },
-        ).await;
+        let unavailable = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::RequestBranchAssignment {
+                    actor_user_id: member_id,
+                    branch_id: west_id,
+                    assignment_id: Uuid::new_v4(),
+                },
+            )
+            .await;
         assert!(matches!(
             unavailable,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::BranchNotActive))
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::BranchNotActive
+            ))
         ));
 
         cqrs.execute(
@@ -3846,10 +3888,18 @@ mod tests {
         )
         .await
         .unwrap();
-        let reactivated = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate;
+        let reactivated = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
         assert_eq!(
-            reactivated.branch_assignments.iter()
-                .find(|assignment| assignment.assignment_id == active_id).unwrap().status,
+            reactivated
+                .branch_assignments
+                .iter()
+                .find(|assignment| assignment.assignment_id == active_id)
+                .unwrap()
+                .status,
             ShopBranchAssignmentStatus::Active
         );
     }
@@ -3864,7 +3914,13 @@ mod tests {
         let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
         create_shop(&cqrs, shop_id, owner_id).await;
         approve_active_member(&cqrs, shop_id, owner_id, member_id).await;
-        let branch_id = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate.branches[0].branch_id;
+        let branch_id = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate
+            .branches[0]
+            .branch_id;
 
         let pending_id = Uuid::new_v4();
         cqrs.execute(
@@ -3877,16 +3933,20 @@ mod tests {
         )
         .await
         .unwrap();
-        let wrong_withdrawal = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::WithdrawBranchAssignment {
-                actor_user_id: outsider_id,
-                assignment_id: pending_id,
-            },
-        ).await;
+        let wrong_withdrawal = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::WithdrawBranchAssignment {
+                    actor_user_id: outsider_id,
+                    assignment_id: pending_id,
+                },
+            )
+            .await;
         assert!(matches!(
             wrong_withdrawal,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::Forbidden))
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::Forbidden
+            ))
         ));
         cqrs.execute(
             &shop_id.to_string(),
@@ -3929,15 +3989,27 @@ mod tests {
         .await
         .unwrap();
 
-        let state = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate;
+        let state = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
         assert_eq!(
-            state.branch_assignments.iter()
-                .find(|assignment| assignment.assignment_id == pending_id).unwrap().status,
+            state
+                .branch_assignments
+                .iter()
+                .find(|assignment| assignment.assignment_id == pending_id)
+                .unwrap()
+                .status,
             ShopBranchAssignmentStatus::Withdrawn
         );
         assert_eq!(
-            state.branch_assignments.iter()
-                .find(|assignment| assignment.assignment_id == active_id).unwrap().status,
+            state
+                .branch_assignments
+                .iter()
+                .find(|assignment| assignment.assignment_id == active_id)
+                .unwrap()
+                .status,
             ShopBranchAssignmentStatus::Ended
         );
     }
@@ -3961,11 +4033,23 @@ mod tests {
         )
         .await
         .unwrap();
-        let aggregate = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate;
-        let central_id = aggregate.branches.iter()
-            .find(|branch| branch.display_name == "Central").unwrap().branch_id;
-        let west_id = aggregate.branches.iter()
-            .find(|branch| branch.display_name == "West").unwrap().branch_id;
+        let aggregate = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
+        let central_id = aggregate
+            .branches
+            .iter()
+            .find(|branch| branch.display_name == "Central")
+            .unwrap()
+            .branch_id;
+        let west_id = aggregate
+            .branches
+            .iter()
+            .find(|branch| branch.display_name == "West")
+            .unwrap()
+            .branch_id;
 
         let active_id = Uuid::new_v4();
         cqrs.execute(
@@ -4010,15 +4094,27 @@ mod tests {
         .await
         .unwrap();
 
-        let state = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate;
+        let state = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
         assert_eq!(
-            state.branch_assignments.iter()
-                .find(|assignment| assignment.assignment_id == active_id).unwrap().status,
+            state
+                .branch_assignments
+                .iter()
+                .find(|assignment| assignment.assignment_id == active_id)
+                .unwrap()
+                .status,
             ShopBranchAssignmentStatus::Ended
         );
         assert_eq!(
-            state.branch_assignments.iter()
-                .find(|assignment| assignment.assignment_id == pending_id).unwrap().status,
+            state
+                .branch_assignments
+                .iter()
+                .find(|assignment| assignment.assignment_id == pending_id)
+                .unwrap()
+                .status,
             ShopBranchAssignmentStatus::Cancelled
         );
     }
@@ -4032,7 +4128,13 @@ mod tests {
         let cqrs = CqrsFramework::new(store.clone(), Vec::new(), ());
         create_shop(&cqrs, shop_id, owner_id).await;
         approve_active_member(&cqrs, shop_id, owner_id, member_id).await;
-        let branch_id = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate.branches[0].branch_id;
+        let branch_id = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate
+            .branches[0]
+            .branch_id;
         let assignment_id = Uuid::new_v4();
         cqrs.execute(
             &shop_id.to_string(),
@@ -4046,34 +4148,44 @@ mod tests {
         .unwrap();
         cqrs.execute(
             &shop_id.to_string(),
-            ShopCommand::CloseShop { actor_user_id: owner_id },
+            ShopCommand::CloseShop {
+                actor_user_id: owner_id,
+            },
         )
         .await
         .unwrap();
 
-        let blocked_request = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::RequestBranchAssignment {
-                actor_user_id: member_id,
-                branch_id,
-                assignment_id: Uuid::new_v4(),
-            },
-        ).await;
+        let blocked_request = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::RequestBranchAssignment {
+                    actor_user_id: member_id,
+                    branch_id,
+                    assignment_id: Uuid::new_v4(),
+                },
+            )
+            .await;
         assert!(matches!(
             blocked_request,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::ShopClosed
+            ))
         ));
-        let blocked_approval = cqrs.execute(
-            &shop_id.to_string(),
-            ShopCommand::DecideBranchAssignment {
-                actor_user_id: owner_id,
-                assignment_id,
-                approved: true,
-            },
-        ).await;
+        let blocked_approval = cqrs
+            .execute(
+                &shop_id.to_string(),
+                ShopCommand::DecideBranchAssignment {
+                    actor_user_id: owner_id,
+                    assignment_id,
+                    approved: true,
+                },
+            )
+            .await;
         assert!(matches!(
             blocked_approval,
-            Err(cqrs_es::AggregateError::UserError(ShopDomainError::ShopClosed))
+            Err(cqrs_es::AggregateError::UserError(
+                ShopDomainError::ShopClosed
+            ))
         ));
         cqrs.execute(
             &shop_id.to_string(),
@@ -4082,14 +4194,23 @@ mod tests {
                 assignment_id,
                 approved: false,
             },
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
 
-        let state = store.load_aggregate(&shop_id.to_string()).await.unwrap().aggregate;
+        let state = store
+            .load_aggregate(&shop_id.to_string())
+            .await
+            .unwrap()
+            .aggregate;
         assert_eq!(
-            state.branch_assignments.iter()
-                .find(|assignment| assignment.assignment_id == assignment_id).unwrap().status,
+            state
+                .branch_assignments
+                .iter()
+                .find(|assignment| assignment.assignment_id == assignment_id)
+                .unwrap()
+                .status,
             ShopBranchAssignmentStatus::Rejected
         );
     }
-
 }
