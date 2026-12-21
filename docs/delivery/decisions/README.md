@@ -15,6 +15,7 @@ Use this directory for material architecture decisions that affect boundaries, d
 - [ADR-0001 — MapLibre GL JS and credit-aware vector tiles](ADR-0001-maplibre-and-credit-aware-vector-tiles.md) — accepted renderer/provider direction and Stadia caching/usage constraints.
 - [ADR-0002 — Shop lifecycle aggregate and normalized spatial projections](ADR-0002-shop-aggregate-and-postgis-projections.md) — proposed B2 persistence and projection baseline; retry-on-access recovery is verified, while durable retry processing remains an operational consideration.
 - [ADR-0003 — Shop membership, manager authority and ownership transfer](ADR-0003-shop-membership-and-ownership-lifecycle.md) — retained membership history, separate manager grants, two-party ownership transfer and server-side resource authorization.
+- [ADR-0007 — Barber mobile service areas](ADR-0007-barber-mobile-service-areas.md) — proposed locality-based mobile/home-visit coverage for individual barbers; technical contract pending implementation review.
 
 ## Template
 
