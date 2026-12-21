@@ -94,6 +94,14 @@ struct NominatimSearchResult {
     lat: Option<String>,
     lon: Option<String>,
     address: Option<NominatimAddress>,
+    #[serde(default)]
+    osm_type: Option<String>,
+    #[serde(default)]
+    osm_id: Option<i64>,
+    #[serde(default, rename = "class", alias = "category")]
+    feature_class: Option<String>,
+    #[serde(default, rename = "type")]
+    feature_type: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -185,6 +193,10 @@ fn map_search_result(result: NominatimSearchResult) -> Option<LocationSuggestion
         region,
         country,
         country_code,
+        osm_type: non_empty(result.osm_type),
+        osm_id: result.osm_id,
+        feature_class: non_empty(result.feature_class),
+        feature_type: non_empty(result.feature_type),
     })
 }
 
