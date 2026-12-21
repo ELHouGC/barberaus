@@ -38,8 +38,7 @@ impl MobileServiceAreaCatalogService {
         osm_type: &str,
         osm_id: i64,
     ) -> Result<GeographicAreaRecord, AppError> {
-        let osm_type = normalize_osm_type(osm_type)
-            .ok_or_else(invalid_area_error)?;
+        let osm_type = normalize_osm_type(osm_type).ok_or_else(invalid_area_error)?;
         if osm_id <= 0 {
             return Err(invalid_area_error());
         }
@@ -124,18 +123,23 @@ fn matches_requested_object(
 }
 
 fn is_supported_administrative_boundary(resolved: &ResolvedMobileServiceArea) -> bool {
-    resolved.feature_class == "boundary"
-        && resolved.feature_type == "administrative"
+    resolved.feature_class == "boundary" && resolved.feature_type == "administrative"
 }
 
 fn normalized_country_code(value: Option<&str>) -> Option<String> {
     let value = value?.trim();
-    (value.len() == 2 && value.chars().all(|character| character.is_ascii_alphabetic()))
-        .then(|| value.to_ascii_lowercase())
+    (value.len() == 2
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphabetic()))
+    .then(|| value.to_ascii_lowercase())
 }
 
 fn normalized_optional_text(value: Option<&str>) -> Option<String> {
-    value.map(str::trim).filter(|value| !value.is_empty()).map(str::to_string)
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
 }
 
 fn is_valid_geojson_polygon(geometry: &Value) -> bool {
