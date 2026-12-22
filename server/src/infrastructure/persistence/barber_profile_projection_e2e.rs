@@ -14,7 +14,7 @@ use crate::{
             },
         },
         services::mobile_service_area_catalog::{
-            geographic_area_id_for_osm, MobileServiceAreaCatalogService,
+            MobileServiceAreaCatalogService, geographic_area_id_for_osm,
         },
     },
     cqrs::create_barber_profile_cqrs,
@@ -55,9 +55,7 @@ impl LocationResolver for StaticMobileAreaResolver {
         Ok(self
             .areas
             .iter()
-            .find(|area| {
-                area.osm_type.eq_ignore_ascii_case(osm_type) && area.osm_id == osm_id
-            })
+            .find(|area| area.osm_type.eq_ignore_ascii_case(osm_type) && area.osm_id == osm_id)
             .cloned())
     }
 }
@@ -340,10 +338,12 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     // Inject one failure during the MobileServiceAreasSet projection.
     // The event must remain committed while the relation/audit transaction
     // rolls back; the next owner-scoped read must replay it successfully.
-    sqlx::query("DROP TRIGGER IF EXISTS test_mobile_area_projection_failure ON barber_profile_audit_events")
-        .execute(&pool)
-        .await
-        .expect("remove any leftover mobile-area projection failure trigger");
+    sqlx::query(
+        "DROP TRIGGER IF EXISTS test_mobile_area_projection_failure ON barber_profile_audit_events",
+    )
+    .execute(&pool)
+    .await
+    .expect("remove any leftover mobile-area projection failure trigger");
     sqlx::query("DROP FUNCTION IF EXISTS test_mobile_area_projection_failure_fn()")
         .execute(&pool)
         .await
@@ -410,10 +410,12 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .expect("verify mobile-area source event survived projection failure");
     assert_eq!(source_events_after_failure, 2);
 
-    sqlx::query("DROP TRIGGER IF EXISTS test_mobile_area_projection_failure ON barber_profile_audit_events")
-        .execute(&pool)
-        .await
-        .expect("drop mobile-area projection failure trigger");
+    sqlx::query(
+        "DROP TRIGGER IF EXISTS test_mobile_area_projection_failure ON barber_profile_audit_events",
+    )
+    .execute(&pool)
+    .await
+    .expect("drop mobile-area projection failure trigger");
     sqlx::query("DROP FUNCTION IF EXISTS test_mobile_area_projection_failure_fn()")
         .execute(&pool)
         .await
@@ -425,9 +427,11 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         .expect("owner-scoped read replays the committed mobile-area event");
     assert_eq!(first_selection.len(), 2);
     assert!(first_selection.iter().any(|area| area.area_id == area_id));
-    assert!(first_selection
-        .iter()
-        .any(|area| area.area_id == overlap_area_id));
+    assert!(
+        first_selection
+            .iter()
+            .any(|area| area.area_id == overlap_area_id)
+    );
 
     let profile_cqrs = create_barber_profile_cqrs(pool.clone());
     let selected_count: i64 = sqlx::query_scalar(
@@ -445,9 +449,11 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         .expect("list the authenticated owner's selected areas");
     assert_eq!(listed_areas.len(), 2);
     assert!(listed_areas.iter().any(|area| area.area_id == area_id));
-    assert!(listed_areas
-        .iter()
-        .any(|area| area.area_id == overlap_area_id));
+    assert!(
+        listed_areas
+            .iter()
+            .any(|area| area.area_id == overlap_area_id)
+    );
 
     // PostGIS is authoritative for point coverage; no centroid or customer
     // search radius is substituted for this polygon.
@@ -494,10 +500,7 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .await
     .expect("create second barber profile");
     let second_selection = app
-        .set_owned_mobile_service_areas(
-            second_user_id,
-            vec![("relation".to_string(), osm_id)],
-        )
+        .set_owned_mobile_service_areas(second_user_id, vec![("relation".to_string(), osm_id)])
         .await
         .expect("select the shared area for a second barber");
     assert_eq!(second_selection.len(), 1);
@@ -523,8 +526,8 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
 
     // Sending the same set again is a domain no-op, not a second event.
     app.set_owned_mobile_service_areas(owner_user_id, selected_osm_areas.clone())
-    .await
-    .expect("repeat identical mobile service area selection");
+        .await
+        .expect("repeat identical mobile service area selection");
     let events_after_duplicate_set = profile_cqrs
         .load_events(&barber_id.to_string())
         .await
@@ -563,9 +566,7 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     assert_eq!(second_barber_areas.len(), 1);
     assert_eq!(second_barber_areas[0].area_id, area_id);
 
-    let unrelated_user = app
-        .list_owned_mobile_service_areas(Uuid::new_v4())
-        .await;
+    let unrelated_user = app.list_owned_mobile_service_areas(Uuid::new_v4()).await;
     assert!(matches!(
         unrelated_user,
         Err(crate::application::error::AppError::NotFound(
@@ -595,11 +596,13 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     // rule that a profile cannot be detached from its owning account.
     let mut cleanup = pool.begin().await.expect("begin profile E2E cleanup");
     for profile_id in [barber_id, second_barber_id] {
-        sqlx::query("DELETE FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1")
-            .bind(profile_id.to_string())
-            .execute(&mut *cleanup)
-            .await
-            .expect("delete profile event stream");
+        sqlx::query(
+            "DELETE FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1",
+        )
+        .bind(profile_id.to_string())
+        .execute(&mut *cleanup)
+        .await
+        .expect("delete profile event stream");
         sqlx::query("DELETE FROM barber_profile_audit_events WHERE barber_id = $1")
             .bind(profile_id)
             .execute(&mut *cleanup)
