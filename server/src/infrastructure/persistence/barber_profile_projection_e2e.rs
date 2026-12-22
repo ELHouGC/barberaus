@@ -6,19 +6,78 @@ use uuid::Uuid;
 use crate::{
     application::{
         barber_profile_app::BarberProfileApp,
-        ports::barber_profile_repository::BarberProfileRepository,
-        services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
+        ports::{
+            barber_profile_repository::BarberProfileRepository,
+            location_resolver::{
+                LocationResolver, LocationResolverError, LocationSuggestion, ResolvedLocation,
+                ResolvedMobileServiceArea,
+            },
+        },
+        services::mobile_service_area_catalog::{
+            geographic_area_id_for_osm, MobileServiceAreaCatalogService,
+        },
     },
     cqrs::create_barber_profile_cqrs,
-    domain::{
-        barber_profile::aggregate::{barber_profile_id_for_user, BarberProfileCommand},
-        errors::UserDomainError,
-    },
+    domain::{barber_profile::aggregate::barber_profile_id_for_user, errors::UserDomainError},
     infrastructure::persistence::{
         pg_barber_profile_repository::PgBarberProfileRepository,
         pg_geographic_area_repository::PgGeographicAreaRepository,
     },
 };
+
+struct StaticMobileAreaResolver {
+    osm_type: String,
+    osm_id: i64,
+}
+
+#[async_trait::async_trait]
+impl LocationResolver for StaticMobileAreaResolver {
+    async fn reverse(
+        &self,
+        _latitude: f64,
+        _longitude: f64,
+    ) -> Result<Option<ResolvedLocation>, LocationResolverError> {
+        Ok(None)
+    }
+
+    async fn search(
+        &self,
+        _query: &str,
+        _country_code_hint: Option<&str>,
+    ) -> Result<Vec<LocationSuggestion>, LocationResolverError> {
+        Ok(Vec::new())
+    }
+
+    async fn resolve_mobile_service_area(
+        &self,
+        osm_type: &str,
+        osm_id: i64,
+    ) -> Result<Option<ResolvedMobileServiceArea>, LocationResolverError> {
+        if !self.osm_type.eq_ignore_ascii_case(osm_type) || self.osm_id != osm_id {
+            return Ok(None);
+        }
+
+        Ok(Some(ResolvedMobileServiceArea {
+            osm_type: self.osm_type.clone(),
+            osm_id: self.osm_id,
+            display_name: "E2E Municipality".to_string(),
+            country_code: Some("dz".to_string()),
+            feature_class: "boundary".to_string(),
+            feature_type: "administrative".to_string(),
+            admin_level: Some("8".to_string()),
+            geometry: serde_json::json!({
+                "type": "Polygon",
+                "coordinates": [[
+                    [3.0, 36.0],
+                    [3.1, 36.0],
+                    [3.1, 36.1],
+                    [3.0, 36.1],
+                    [3.0, 36.0]
+                ]]
+            }),
+        }))
+    }
+}
 
 #[tokio::test]
 #[ignore = "requires a dedicated PostgreSQL database in TEST_DATABASE_URL"]
@@ -37,6 +96,7 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         .expect("apply the complete migration sequence to the test database");
 
     let owner_user_id = Uuid::new_v4();
+    let osm_id = ((Uuid::new_v4().as_u128() % 8_000_000_000_000_000_000_u128) as i64) + 1;
     sqlx::query(
         r#"
         INSERT INTO user_credentials (user_id, email, password_hash, full_name)
@@ -90,8 +150,12 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
 
     let repository: Arc<dyn BarberProfileRepository> =
         Arc::new(PgBarberProfileRepository::new(pool.clone()));
+    let area_resolver: Arc<dyn LocationResolver> = Arc::new(StaticMobileAreaResolver {
+        osm_type: "relation".to_string(),
+        osm_id,
+    });
     let mobile_service_area_catalog = Arc::new(MobileServiceAreaCatalogService::new(
-        None,
+        Some(area_resolver),
         Arc::new(PgGeographicAreaRepository::new(pool.clone())),
     ));
     let app = BarberProfileApp::new(
@@ -242,47 +306,22 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .expect("inspect barber profile ownership constraint");
     assert!(user_id_is_required);
 
-    // Seed one shared administrative boundary and exercise the profile-owned
-    // selection event through the same production CQRS projection.
-    let area_id = Uuid::new_v4();
-    let osm_id = ((Uuid::new_v4().as_u128() % 8_000_000_000_000_000_000_u128) as i64) + 1;
-    sqlx::query(
-        r#"
-        INSERT INTO geographic_areas (
-            area_id, source, osm_type, osm_id, display_name, country_code,
-            feature_class, feature_type, boundary
+    // Exercise the complete owner-scoped application path. The test
+    // resolver returns a server-owned GeoJSON boundary for the selected OSM
+    // identity; the client never supplies geometry.
+    let area_id = geographic_area_id_for_osm("relation", osm_id);
+    let first_selection = app
+        .set_owned_mobile_service_areas(
+            owner_user_id,
+            vec![("relation".to_string(), osm_id)],
         )
-        VALUES (
-            $1, 'openstreetmap', 'relation', $2, 'E2E Municipality', 'dz',
-            'boundary', 'administrative',
-            ST_Multi(ST_GeomFromText(
-                'POLYGON((3 36, 3.1 36, 3.1 36.1, 3 36.1, 3 36))',
-                4326
-            ))
-        )
-        "#,
-    )
-    .bind(area_id)
-    .bind(osm_id)
-    .execute(&pool)
-    .await
-    .expect("seed shared geographic area");
+        .await
+        .expect("resolve and select the owner's mobile service area");
+    assert_eq!(first_selection.len(), 1);
+    assert_eq!(first_selection[0].area_id, area_id);
+    assert_eq!(first_selection[0].display_name, "E2E Municipality");
 
     let profile_cqrs = create_barber_profile_cqrs(pool.clone());
-    profile_cqrs
-        .execute(
-            &barber_id.to_string(),
-            BarberProfileCommand::SetMobileServiceAreas {
-                area_ids: vec![area_id],
-            },
-        )
-        .await
-        .expect("append barber mobile service area selection event");
-    profile_cqrs
-        .ensure_projection(&barber_id.to_string())
-        .await
-        .expect("project selected mobile service area");
-
     let selected_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*)::BIGINT FROM barber_mobile_service_areas WHERE barber_id = $1 AND area_id = $2",
     )
@@ -293,16 +332,88 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .expect("read selected mobile service area");
     assert_eq!(selected_count, 1);
 
-    // Sending the same set again is a domain no-op, not a second event.
-    profile_cqrs
-        .execute(
-            &barber_id.to_string(),
-            BarberProfileCommand::SetMobileServiceAreas {
-                area_ids: vec![area_id],
-            },
+    let listed_areas = app
+        .list_owned_mobile_service_areas(owner_user_id)
+        .await
+        .expect("list the authenticated owner's selected areas");
+    assert_eq!(listed_areas.len(), 1);
+    assert_eq!(listed_areas[0].area_id, area_id);
+
+    // PostGIS is authoritative for point coverage; no centroid or customer
+    // search radius is substituted for this polygon.
+    let (inside, outside): (bool, bool) = sqlx::query_as(
+        r#"
+        SELECT
+            ST_Covers(boundary, ST_SetSRID(ST_MakePoint(3.05, 36.05), 4326)),
+            ST_Covers(boundary, ST_SetSRID(ST_MakePoint(4.0, 37.0), 4326))
+        FROM geographic_areas
+        WHERE area_id = $1
+        "#,
+    )
+    .bind(area_id)
+    .fetch_one(&pool)
+    .await
+    .expect("test PostGIS point-in-polygon coverage");
+    assert!(inside);
+    assert!(!outside);
+
+    // A second barber can select the same shared catalogue area without
+    // creating a duplicate boundary record.
+    let second_user_id = Uuid::new_v4();
+    let second_barber_id = barber_profile_id_for_user(second_user_id);
+    sqlx::query(
+        r#"
+        INSERT INTO user_credentials (user_id, email, password_hash, full_name)
+        VALUES ($1, $2, 'test-only-password-hash', 'Second Barber Profile E2E Owner')
+        "#,
+    )
+    .bind(second_user_id)
+    .bind(format!("barber-profile-{second_user_id}@example.test"))
+    .execute(&pool)
+    .await
+    .expect("seed second profile owner account");
+    app.create_profile(
+        second_user_id,
+        "Second E2E Barber".to_string(),
+        vec!["fades_and_tapers".to_string()],
+    )
+    .await
+    .expect("create second barber profile");
+    let second_selection = app
+        .set_owned_mobile_service_areas(
+            second_user_id,
+            vec![("relation".to_string(), osm_id)],
         )
         .await
-        .expect("repeat identical mobile service area selection");
+        .expect("select the shared area for a second barber");
+    assert_eq!(second_selection.len(), 1);
+    assert_eq!(second_selection[0].area_id, area_id);
+
+    let catalogue_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM geographic_areas WHERE source = 'openstreetmap' AND osm_type = 'relation' AND osm_id = $1",
+    )
+    .bind(osm_id)
+    .fetch_one(&pool)
+    .await
+    .expect("count canonical shared OSM area");
+    assert_eq!(catalogue_count, 1);
+
+    let shared_selection_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM barber_mobile_service_areas WHERE area_id = $1",
+    )
+    .bind(area_id)
+    .fetch_one(&pool)
+    .await
+    .expect("count barbers selecting the shared area");
+    assert_eq!(shared_selection_count, 2);
+
+    // Sending the same set again is a domain no-op, not a second event.
+    app.set_owned_mobile_service_areas(
+        owner_user_id,
+        vec![("relation".to_string(), osm_id)],
+    )
+    .await
+    .expect("repeat identical mobile service area selection");
     let events_after_duplicate_set = profile_cqrs
         .load_events(&barber_id.to_string())
         .await
@@ -315,17 +426,9 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
 
     // An empty set clears the mobile offer without affecting the profile or
     // any shop membership/branch-assignment data.
-    profile_cqrs
-        .execute(
-            &barber_id.to_string(),
-            BarberProfileCommand::SetMobileServiceAreas { area_ids: vec![] },
-        )
+    app.set_owned_mobile_service_areas(owner_user_id, vec![])
         .await
-        .expect("append mobile service area clear event");
-    profile_cqrs
-        .ensure_projection(&barber_id.to_string())
-        .await
-        .expect("project cleared mobile service areas");
+        .expect("clear the owner's mobile service areas");
 
     let remaining_area_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*)::BIGINT FROM barber_mobile_service_areas WHERE barber_id = $1",
@@ -334,7 +437,20 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .fetch_one(&pool)
     .await
     .expect("count remaining mobile service areas");
-    assert_eq!(remaining_area_count, 0);
+    assert_eq!(remaining_area_count, 1);
+
+    assert!(
+        app.list_owned_mobile_service_areas(owner_user_id)
+            .await
+            .expect("list cleared owner selection")
+            .is_empty()
+    );
+    let second_barber_areas = app
+        .list_owned_mobile_service_areas(second_user_id)
+        .await
+        .expect("second barber retains the shared selection");
+    assert_eq!(second_barber_areas.len(), 1);
+    assert_eq!(second_barber_areas[0].area_id, area_id);
 
     let latest_audit: (i64, String, Uuid) = sqlx::query_as(
         r#"
@@ -354,38 +470,40 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         (3, "MobileServiceAreasSet".to_string(), owner_user_id)
     );
 
-    // Clean up this isolated E2E identity while retaining the production rule
-    // that a profile cannot be detached from its owning account.
+    // Clean up both isolated E2E identities while retaining the production
+    // rule that a profile cannot be detached from its owning account.
     let mut cleanup = pool.begin().await.expect("begin profile E2E cleanup");
-    sqlx::query("DELETE FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1")
-        .bind(barber_id.to_string())
-        .execute(&mut *cleanup)
-        .await
-        .expect("delete profile event stream");
-    sqlx::query("DELETE FROM barber_profile_audit_events WHERE barber_id = $1")
-        .bind(barber_id)
-        .execute(&mut *cleanup)
-        .await
-        .expect("delete profile audit timeline");
-    sqlx::query("DELETE FROM barber_mobile_service_areas WHERE barber_id = $1")
-        .bind(barber_id)
-        .execute(&mut *cleanup)
-        .await
-        .expect("delete mobile area selection projection");
-    sqlx::query("DELETE FROM barber_profiles WHERE barber_id = $1")
-        .bind(barber_id)
-        .execute(&mut *cleanup)
-        .await
-        .expect("delete profile projection");
+    for profile_id in [barber_id, second_barber_id] {
+        sqlx::query("DELETE FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1")
+            .bind(profile_id.to_string())
+            .execute(&mut *cleanup)
+            .await
+            .expect("delete profile event stream");
+        sqlx::query("DELETE FROM barber_profile_audit_events WHERE barber_id = $1")
+            .bind(profile_id)
+            .execute(&mut *cleanup)
+            .await
+            .expect("delete profile audit timeline");
+        sqlx::query("DELETE FROM barber_mobile_service_areas WHERE barber_id = $1")
+            .bind(profile_id)
+            .execute(&mut *cleanup)
+            .await
+            .expect("delete mobile area selection projection");
+        sqlx::query("DELETE FROM barber_profiles WHERE barber_id = $1")
+            .bind(profile_id)
+            .execute(&mut *cleanup)
+            .await
+            .expect("delete profile projection");
+    }
     sqlx::query("DELETE FROM geographic_areas WHERE area_id = $1")
         .bind(area_id)
         .execute(&mut *cleanup)
         .await
         .expect("delete shared geographic area");
-    sqlx::query("DELETE FROM user_credentials WHERE user_id = $1")
-        .bind(owner_user_id)
+    sqlx::query("DELETE FROM user_credentials WHERE user_id = ANY($1)")
+        .bind(vec![owner_user_id, second_user_id])
         .execute(&mut *cleanup)
         .await
-        .expect("delete test account");
+        .expect("delete test accounts");
     cleanup.commit().await.expect("commit profile E2E cleanup");
 }
