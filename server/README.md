@@ -175,7 +175,7 @@ All BarberProfile routes below require bearer authentication. The mobile-area en
 | `GET /api/v1/me/barber-profile/mobile-service-areas` | Returns the authenticated barber's selected mobile/home-visit areas. An account without an owned BarberProfile receives `404 BARBER_PROFILE_NOT_FOUND`; an existing profile with no mobile offer receives an empty array. |
 | `PUT /api/v1/me/barber-profile/mobile-service-areas` | Replaces the complete selection. Body: `{ "areas": [{ "osm_type": "relation", "osm_id": 12345 }] }`. Each item must identify an OSM way or relation with a resolvable administrative Polygon/MultiPolygon boundary. The server resolves geometry through configured Nominatim and validates it with PostGIS; client-supplied geometry is never trusted. Send `{ "areas": [] }` to clear the mobile offer. |
 
-The current implementation is in B2 and awaits local API/PostgreSQL E2E verification. Configure `NOMINATIM_BASE_URL` for writes; without a configured resolver, area replacement reports the Nominatim dependency as unavailable. Required OpenStreetMap attribution and production ODbL review remain before production launch.
+The current implementation is in B2 and awaits local API/PostgreSQL E2E verification. If an OSM object cannot be resolved as a supported administrative boundary, the response includes a `validation.unsupported_area_boundary` field violation. Configure `NOMINATIM_BASE_URL` for writes; without a configured resolver, area replacement reports the Nominatim dependency as unavailable. Required OpenStreetMap attribution and production ODbL review remain before production launch.
 
 ### Client profile and styles
 
