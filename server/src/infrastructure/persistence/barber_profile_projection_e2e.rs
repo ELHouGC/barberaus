@@ -412,10 +412,14 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .await
     .expect("create second barber profile");
     let second_selection = app
-        .set_owned_mobile_service_areas(second_user_id, selected_osm_areas.clone())
+        .set_owned_mobile_service_areas(
+            second_user_id,
+            vec![("relation".to_string(), osm_id)],
+        )
         .await
         .expect("select the shared area for a second barber");
-    assert_eq!(second_selection.len(), 2);
+    assert_eq!(second_selection.len(), 1);
+    assert_eq!(second_selection[0].area_id, area_id);
 
     let catalogue_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*)::BIGINT FROM geographic_areas WHERE source = 'openstreetmap' AND osm_type = 'relation' AND osm_id = ANY($1)",
@@ -433,7 +437,7 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .fetch_one(&pool)
     .await
     .expect("count barbers selecting the shared areas");
-    assert_eq!(shared_selection_count, 4);
+    assert_eq!(shared_selection_count, 3);
 
     // Sending the same set again is a domain no-op, not a second event.
     app.set_owned_mobile_service_areas(owner_user_id, selected_osm_areas.clone())
@@ -473,12 +477,19 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     let second_barber_areas = app
         .list_owned_mobile_service_areas(second_user_id)
         .await
-        .expect("second barber retains the shared selection");
-    assert_eq!(second_barber_areas.len(), 2);
-    assert!(second_barber_areas.iter().any(|area| area.area_id == area_id));
-    assert!(second_barber_areas
-        .iter()
-        .any(|area| area.area_id == overlap_area_id));
+        .expect("second barber retains only their own selection");
+    assert_eq!(second_barber_areas.len(), 1);
+    assert_eq!(second_barber_areas[0].area_id, area_id);
+
+    let unrelated_user = app
+        .list_owned_mobile_service_areas(Uuid::new_v4())
+        .await;
+    assert!(matches!(
+        unrelated_user,
+        Err(crate::application::error::AppError::NotFound(
+            crate::application::error::Resource::BarberProfile
+        ))
+    ));
 
     let latest_audit: (i64, String, Uuid) = sqlx::query_as(
         r#"
