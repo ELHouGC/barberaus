@@ -16,7 +16,7 @@ This document records the agreed order of future barber-platform work. It does n
 
 First-class shops and shop-owned branches; authorized barber memberships; explicit barber-to-branch assignments; mobile coverage by supported commune/town IDs. A barber may belong to several shops and also provide home visits. A mobile-only barber does not need a shop.
 
-### B3 entry prerequisite — shop tenant context
+### B2 backend finalization — shop tenant context
 
 Before building shop/branch-scoped service management, add the selected-shop context and tenant-authorization foundation inside the existing Barber workspace. A barber may belong to multiple shops, but a shop selection is not an authorization grant; every shop-scoped operation must validate current membership and permissions. Finalize the context contract and backend tenant enforcement as part of B2 backend finalization, before backend acceptance; integrate the selected-shop experience during the subsequent B2 frontend pass, before B3 service workflows. See [ADR-0008](../../delivery/decisions/ADR-0008-shop-tenant-context-and-switching.md).
 
