@@ -16,6 +16,7 @@ Use this directory for material architecture decisions that affect boundaries, d
 - [ADR-0002 — Shop lifecycle aggregate and normalized spatial projections](ADR-0002-shop-aggregate-and-postgis-projections.md) — proposed B2 persistence and projection baseline; retry-on-access recovery is verified, while durable retry processing remains an operational consideration.
 - [ADR-0003 — Shop membership, manager authority and ownership transfer](ADR-0003-shop-membership-and-ownership-lifecycle.md) — retained membership history, separate manager grants, two-party ownership transfer and server-side resource authorization.
 - [ADR-0007 — Barber mobile service areas](ADR-0007-barber-mobile-service-areas.md) — proposed locality-based mobile/home-visit coverage for individual barbers; technical contract pending implementation review.
+- [ADR-0008 — Shop tenant context and multi-shop switching](ADR-0008-shop-tenant-context-and-switching.md) — proposed selected-shop context within the Barber workspace; planned as a B3 entry prerequisite, with session/API contract pending review.
 
 ## Template
 
