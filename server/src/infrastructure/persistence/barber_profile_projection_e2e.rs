@@ -337,10 +337,84 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         ("relation".to_string(), osm_id),
         ("relation".to_string(), overlap_osm_id),
     ];
-    let first_selection = app
+    // Inject one failure during the MobileServiceAreasSet projection.
+    // The event must remain committed while the relation/audit transaction
+    // rolls back; the next owner-scoped read must replay it successfully.
+    sqlx::query(
+        r#"
+        CREATE FUNCTION test_mobile_area_projection_failure_fn()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $
+        BEGIN
+            IF NEW.event_type = 'MobileServiceAreasSet' THEN
+                RAISE EXCEPTION 'intentional mobile-area audit failure for E2E test';
+            END IF;
+            RETURN NEW;
+        END;
+        $
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .expect("create mobile-area projection failure function");
+    sqlx::query(
+        r#"
+        CREATE TRIGGER test_mobile_area_projection_failure
+        BEFORE INSERT ON barber_profile_audit_events
+        FOR EACH ROW EXECUTE FUNCTION test_mobile_area_projection_failure_fn()
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .expect("create mobile-area projection failure trigger");
+
+    let failed_selection = app
         .set_owned_mobile_service_areas(owner_user_id, selected_osm_areas.clone())
+        .await;
+    assert!(matches!(
+        failed_selection,
+        Err(crate::application::error::AppError::Unavailable {
+            dependency: "barber_profile_projection",
+            ..
+        })
+    ));
+
+    let failed_projection_rows: (i64, i64) = sqlx::query_as(
+        r#"
+        SELECT
+            (SELECT COUNT(*) FROM barber_mobile_service_areas WHERE barber_id = $1),
+            (SELECT COUNT(*) FROM barber_profile_audit_events WHERE barber_id = $1)
+        "#,
+    )
+    .bind(barber_id)
+    .fetch_one(&pool)
+    .await
+    .expect("verify failed mobile-area projection rolled back");
+    assert_eq!(failed_projection_rows, (0, 1));
+
+    let source_events_after_failure: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM events WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1",
+    )
+    .bind(barber_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("verify mobile-area source event survived projection failure");
+    assert_eq!(source_events_after_failure, 2);
+
+    sqlx::query("DROP TRIGGER IF EXISTS test_mobile_area_projection_failure ON barber_profile_audit_events")
+        .execute(&pool)
         .await
-        .expect("resolve and select the owner's mobile service areas");
+        .expect("drop mobile-area projection failure trigger");
+    sqlx::query("DROP FUNCTION IF EXISTS test_mobile_area_projection_failure_fn()")
+        .execute(&pool)
+        .await
+        .expect("drop mobile-area projection failure function");
+
+    let first_selection = app
+        .list_owned_mobile_service_areas(owner_user_id)
+        .await
+        .expect("owner-scoped read replays the committed mobile-area event");
     assert_eq!(first_selection.len(), 2);
     assert!(first_selection.iter().any(|area| area.area_id == area_id));
     assert!(first_selection
