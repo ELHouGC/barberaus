@@ -4,7 +4,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::application::{
-    error::{AppError, Resource, Violation},
+    error::{AppError, Violation},
     ports::{
         geographic_area_repository::{
             GeographicAreaRecord, GeographicAreaRepository, GeographicAreaUpsert,
@@ -57,12 +57,12 @@ impl MobileServiceAreaCatalogService {
             .resolve_mobile_service_area(&osm_type, osm_id)
             .await
             .map_err(|error| AppError::unavailable("nominatim", error))?
-            .ok_or(AppError::NotFound(Resource::Location))?;
+            .ok_or_else(invalid_area_error)?;
 
         if !matches_requested_object(&resolved, &osm_type, osm_id)
             || !is_supported_administrative_boundary(&resolved)
         {
-            return Err(AppError::NotFound(Resource::Location));
+            return Err(invalid_area_error());
         }
 
         if !is_valid_geojson_polygon(&resolved.geometry) {
@@ -346,7 +346,26 @@ mod tests {
 
         assert!(matches!(
             service.resolve_and_store("way", 100).await,
-            Err(AppError::NotFound(Resource::Location))
+            Err(AppError::Validation(violations))
+                if violations.len() == 1
+                    && violations[0].key == "validation.unsupported_area_boundary"
+        ));
+        assert!(repository.last_input.lock().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn reports_an_unsupported_area_when_no_boundary_can_be_resolved() {
+        let repository = Arc::new(RecordingRepository::default());
+        let service = MobileServiceAreaCatalogService::new(
+            Some(Arc::new(FixedResolver { area: None })),
+            repository.clone(),
+        );
+
+        assert!(matches!(
+            service.resolve_and_store("relation", 100).await,
+            Err(AppError::Validation(violations))
+                if violations.len() == 1
+                    && violations[0].key == "validation.unsupported_area_boundary"
         ));
         assert!(repository.last_input.lock().unwrap().is_none());
     }
