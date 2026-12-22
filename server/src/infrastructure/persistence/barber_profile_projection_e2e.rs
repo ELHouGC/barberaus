@@ -340,6 +340,14 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     // Inject one failure during the MobileServiceAreasSet projection.
     // The event must remain committed while the relation/audit transaction
     // rolls back; the next owner-scoped read must replay it successfully.
+    sqlx::query("DROP TRIGGER IF EXISTS test_mobile_area_projection_failure ON barber_profile_audit_events")
+        .execute(&pool)
+        .await
+        .expect("remove any leftover mobile-area projection failure trigger");
+    sqlx::query("DROP FUNCTION IF EXISTS test_mobile_area_projection_failure_fn()")
+        .execute(&pool)
+        .await
+        .expect("remove any leftover mobile-area projection failure function");
     sqlx::query(
         r#"
         CREATE FUNCTION test_mobile_area_projection_failure_fn()
