@@ -132,7 +132,8 @@ impl AppState {
                         .expect("NOMINATIM_BASE_URL must be a valid HTTP(S) URL"),
                 ) as Arc<dyn LocationResolver>
             });
-        let location_resolution = Arc::new(LocationResolutionService::new(location_resolver.clone()));
+        let location_resolution =
+            Arc::new(LocationResolutionService::new(location_resolver.clone()));
         let geographic_area_repository: Arc<dyn GeographicAreaRepository> =
             Arc::new(PgGeographicAreaRepository::new(db_pool.clone()));
         let mobile_service_area_catalog = Arc::new(MobileServiceAreaCatalogService::new(
