@@ -18,7 +18,7 @@ First-class shops and shop-owned branches; authorized barber memberships; explic
 
 ### B3 entry prerequisite — shop tenant context
 
-Before building shop/branch-scoped service management, add the selected-shop context and tenant-authorization foundation inside the existing Barber workspace. A barber may belong to multiple shops, but a shop selection is not an authorization grant; every shop-scoped operation must validate current membership and permissions. This is planned after B2 backend acceptance and before B3 service workflows. See [ADR-0008](../../delivery/decisions/ADR-0008-shop-tenant-context-and-switching.md).
+Before building shop/branch-scoped service management, add the selected-shop context and tenant-authorization foundation inside the existing Barber workspace. A barber may belong to multiple shops, but a shop selection is not an authorization grant; every shop-scoped operation must validate current membership and permissions. Finalize the contract after B2 backend acceptance and integrate the selected-shop experience during B2 frontend work, before B3 service workflows. See [ADR-0008](../../delivery/decisions/ADR-0008-shop-tenant-context-and-switching.md).
 
 ### B3 — Services
 
