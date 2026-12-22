@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::application::ports::{
     barber_profile_repository::{
         BarberProfileRepository, BarberSpecialtyRecord, LocalizedSpecialtyName,
-        OwnedBarberProfileRecord,
+        OwnedBarberProfileRecord, OwnedMobileServiceAreaRecord,
     },
     repo_error::RepoError,
 };
@@ -63,6 +63,42 @@ impl BarberProfileRepository for PgBarberProfileRepository {
         Ok(row.map(Into::into))
     }
 
+    async fn list_owned_mobile_service_areas(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<OwnedMobileServiceAreaRecord>, RepoError> {
+        let rows = sqlx::query_as::<_, OwnedMobileServiceAreaRow>(
+            r#"
+            SELECT
+                area.area_id,
+                area.source,
+                area.osm_type,
+                area.osm_id,
+                area.display_name,
+                area.country_code,
+                area.feature_class,
+                area.feature_type,
+                area.admin_level
+            FROM barber_profiles AS profile
+            INNER JOIN barber_mobile_service_areas AS selected
+                ON selected.barber_id = profile.barber_id
+            INNER JOIN geographic_areas AS area
+                ON area.area_id = selected.area_id
+            WHERE profile.user_id = $1
+            ORDER BY
+                area.country_code NULLS LAST,
+                lower(area.display_name),
+                area.area_id
+            "#,
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("barber_profile.list_owned_mobile_service_areas"))?;
+
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
     async fn get_owner_user_id_for_barber(
         &self,
         barber_id: Uuid,
@@ -110,6 +146,35 @@ struct OwnedProfileRow {
     display_name: String,
     specialties: Vec<String>,
     is_listed: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct OwnedMobileServiceAreaRow {
+    area_id: Uuid,
+    source: String,
+    osm_type: String,
+    osm_id: i64,
+    display_name: String,
+    country_code: Option<String>,
+    feature_class: String,
+    feature_type: String,
+    admin_level: Option<String>,
+}
+
+impl From<OwnedMobileServiceAreaRow> for OwnedMobileServiceAreaRecord {
+    fn from(row: OwnedMobileServiceAreaRow) -> Self {
+        Self {
+            area_id: row.area_id,
+            source: row.source,
+            osm_type: row.osm_type,
+            osm_id: row.osm_id,
+            display_name: row.display_name,
+            country_code: row.country_code,
+            feature_class: row.feature_class,
+            feature_type: row.feature_type,
+            admin_level: row.admin_level,
+        }
+    }
 }
 
 impl From<OwnedProfileRow> for OwnedBarberProfileRecord {
