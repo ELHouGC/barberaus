@@ -26,8 +26,7 @@ use crate::{
 };
 
 struct StaticMobileAreaResolver {
-    osm_type: String,
-    osm_id: i64,
+    areas: Vec<ResolvedMobileServiceArea>,
 }
 
 #[async_trait::async_trait]
@@ -53,29 +52,13 @@ impl LocationResolver for StaticMobileAreaResolver {
         osm_type: &str,
         osm_id: i64,
     ) -> Result<Option<ResolvedMobileServiceArea>, LocationResolverError> {
-        if !self.osm_type.eq_ignore_ascii_case(osm_type) || self.osm_id != osm_id {
-            return Ok(None);
-        }
-
-        Ok(Some(ResolvedMobileServiceArea {
-            osm_type: self.osm_type.clone(),
-            osm_id: self.osm_id,
-            display_name: "E2E Municipality".to_string(),
-            country_code: Some("dz".to_string()),
-            feature_class: "boundary".to_string(),
-            feature_type: "administrative".to_string(),
-            admin_level: Some("8".to_string()),
-            geometry: serde_json::json!({
-                "type": "Polygon",
-                "coordinates": [[
-                    [3.0, 36.0],
-                    [3.1, 36.0],
-                    [3.1, 36.1],
-                    [3.0, 36.1],
-                    [3.0, 36.0]
-                ]]
-            }),
-        }))
+        Ok(self
+            .areas
+            .iter()
+            .find(|area| {
+                area.osm_type.eq_ignore_ascii_case(osm_type) && area.osm_id == osm_id
+            })
+            .cloned())
     }
 }
 
@@ -97,6 +80,7 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
 
     let owner_user_id = Uuid::new_v4();
     let osm_id = ((Uuid::new_v4().as_u128() % 8_000_000_000_000_000_000_u128) as i64) + 1;
+    let overlap_osm_id = osm_id + 1;
     sqlx::query(
         r#"
         INSERT INTO user_credentials (user_id, email, password_hash, full_name)
@@ -151,8 +135,46 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     let repository: Arc<dyn BarberProfileRepository> =
         Arc::new(PgBarberProfileRepository::new(pool.clone()));
     let area_resolver: Arc<dyn LocationResolver> = Arc::new(StaticMobileAreaResolver {
-        osm_type: "relation".to_string(),
-        osm_id,
+        areas: vec![
+            ResolvedMobileServiceArea {
+                osm_type: "relation".to_string(),
+                osm_id,
+                display_name: "E2E Municipality".to_string(),
+                country_code: Some("dz".to_string()),
+                feature_class: "boundary".to_string(),
+                feature_type: "administrative".to_string(),
+                admin_level: Some("8".to_string()),
+                geometry: serde_json::json!({
+                    "type": "Polygon",
+                    "coordinates": [[
+                        [3.0, 36.0],
+                        [3.1, 36.0],
+                        [3.1, 36.1],
+                        [3.0, 36.1],
+                        [3.0, 36.0]
+                    ]]
+                }),
+            },
+            ResolvedMobileServiceArea {
+                osm_type: "relation".to_string(),
+                osm_id: overlap_osm_id,
+                display_name: "E2E Overlap Municipality".to_string(),
+                country_code: Some("dz".to_string()),
+                feature_class: "boundary".to_string(),
+                feature_type: "administrative".to_string(),
+                admin_level: Some("8".to_string()),
+                geometry: serde_json::json!({
+                    "type": "Polygon",
+                    "coordinates": [[
+                        [3.05, 36.05],
+                        [3.15, 36.05],
+                        [3.15, 36.15],
+                        [3.05, 36.15],
+                        [3.05, 36.05]
+                    ]]
+                }),
+            },
+        ],
     });
     let mobile_service_area_catalog = Arc::new(MobileServiceAreaCatalogService::new(
         Some(area_resolver),
@@ -310,52 +332,62 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     // resolver returns a server-owned GeoJSON boundary for the selected OSM
     // identity; the client never supplies geometry.
     let area_id = geographic_area_id_for_osm("relation", osm_id);
+    let overlap_area_id = geographic_area_id_for_osm("relation", overlap_osm_id);
+    let selected_osm_areas = vec![
+        ("relation".to_string(), osm_id),
+        ("relation".to_string(), overlap_osm_id),
+    ];
     let first_selection = app
-        .set_owned_mobile_service_areas(
-            owner_user_id,
-            vec![("relation".to_string(), osm_id)],
-        )
+        .set_owned_mobile_service_areas(owner_user_id, selected_osm_areas.clone())
         .await
-        .expect("resolve and select the owner's mobile service area");
-    assert_eq!(first_selection.len(), 1);
-    assert_eq!(first_selection[0].area_id, area_id);
-    assert_eq!(first_selection[0].display_name, "E2E Municipality");
+        .expect("resolve and select the owner's mobile service areas");
+    assert_eq!(first_selection.len(), 2);
+    assert!(first_selection.iter().any(|area| area.area_id == area_id));
+    assert!(first_selection
+        .iter()
+        .any(|area| area.area_id == overlap_area_id));
 
     let profile_cqrs = create_barber_profile_cqrs(pool.clone());
     let selected_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*)::BIGINT FROM barber_mobile_service_areas WHERE barber_id = $1 AND area_id = $2",
+        "SELECT COUNT(*)::BIGINT FROM barber_mobile_service_areas WHERE barber_id = $1",
     )
     .bind(barber_id)
-    .bind(area_id)
     .fetch_one(&pool)
     .await
-    .expect("read selected mobile service area");
-    assert_eq!(selected_count, 1);
+    .expect("count selected mobile service areas");
+    assert_eq!(selected_count, 2);
 
     let listed_areas = app
         .list_owned_mobile_service_areas(owner_user_id)
         .await
         .expect("list the authenticated owner's selected areas");
-    assert_eq!(listed_areas.len(), 1);
-    assert_eq!(listed_areas[0].area_id, area_id);
+    assert_eq!(listed_areas.len(), 2);
+    assert!(listed_areas.iter().any(|area| area.area_id == area_id));
+    assert!(listed_areas
+        .iter()
+        .any(|area| area.area_id == overlap_area_id));
 
     // PostGIS is authoritative for point coverage; no centroid or customer
     // search radius is substituted for this polygon.
-    let (inside, outside): (bool, bool) = sqlx::query_as(
+    let (covering_areas, outside_areas): (i64, i64) = sqlx::query_as(
         r#"
         SELECT
-            ST_Covers(boundary, ST_SetSRID(ST_MakePoint(3.05, 36.05), 4326)),
-            ST_Covers(boundary, ST_SetSRID(ST_MakePoint(4.0, 37.0), 4326))
+            COUNT(*) FILTER (
+                WHERE ST_Covers(boundary, ST_SetSRID(ST_MakePoint(3.075, 36.075), 4326))
+            )::BIGINT,
+            COUNT(*) FILTER (
+                WHERE ST_Covers(boundary, ST_SetSRID(ST_MakePoint(4.0, 37.0), 4326))
+            )::BIGINT
         FROM geographic_areas
-        WHERE area_id = $1
+        WHERE area_id = ANY($1)
         "#,
     )
-    .bind(area_id)
+    .bind(vec![area_id, overlap_area_id])
     .fetch_one(&pool)
     .await
-    .expect("test PostGIS point-in-polygon coverage");
-    assert!(inside);
-    assert!(!outside);
+    .expect("test PostGIS point-in-polygon coverage and overlap");
+    assert_eq!(covering_areas, 2);
+    assert_eq!(outside_areas, 0);
 
     // A second barber can select the same shared catalogue area without
     // creating a duplicate boundary record.
@@ -380,38 +412,31 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .await
     .expect("create second barber profile");
     let second_selection = app
-        .set_owned_mobile_service_areas(
-            second_user_id,
-            vec![("relation".to_string(), osm_id)],
-        )
+        .set_owned_mobile_service_areas(second_user_id, selected_osm_areas.clone())
         .await
         .expect("select the shared area for a second barber");
-    assert_eq!(second_selection.len(), 1);
-    assert_eq!(second_selection[0].area_id, area_id);
+    assert_eq!(second_selection.len(), 2);
 
     let catalogue_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*)::BIGINT FROM geographic_areas WHERE source = 'openstreetmap' AND osm_type = 'relation' AND osm_id = $1",
+        "SELECT COUNT(*)::BIGINT FROM geographic_areas WHERE source = 'openstreetmap' AND osm_type = 'relation' AND osm_id = ANY($1)",
     )
-    .bind(osm_id)
+    .bind(vec![osm_id, overlap_osm_id])
     .fetch_one(&pool)
     .await
-    .expect("count canonical shared OSM area");
-    assert_eq!(catalogue_count, 1);
+    .expect("count canonical shared OSM areas");
+    assert_eq!(catalogue_count, 2);
 
     let shared_selection_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*)::BIGINT FROM barber_mobile_service_areas WHERE area_id = $1",
+        "SELECT COUNT(*)::BIGINT FROM barber_mobile_service_areas WHERE area_id = ANY($1)",
     )
-    .bind(area_id)
+    .bind(vec![area_id, overlap_area_id])
     .fetch_one(&pool)
     .await
-    .expect("count barbers selecting the shared area");
-    assert_eq!(shared_selection_count, 2);
+    .expect("count barbers selecting the shared areas");
+    assert_eq!(shared_selection_count, 4);
 
     // Sending the same set again is a domain no-op, not a second event.
-    app.set_owned_mobile_service_areas(
-        owner_user_id,
-        vec![("relation".to_string(), osm_id)],
-    )
+    app.set_owned_mobile_service_areas(owner_user_id, selected_osm_areas.clone())
     .await
     .expect("repeat identical mobile service area selection");
     let events_after_duplicate_set = profile_cqrs
@@ -437,7 +462,7 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
     .fetch_one(&pool)
     .await
     .expect("count remaining mobile service areas");
-    assert_eq!(remaining_area_count, 1);
+    assert_eq!(remaining_area_count, 0);
 
     assert!(
         app.list_owned_mobile_service_areas(owner_user_id)
@@ -449,8 +474,11 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         .list_owned_mobile_service_areas(second_user_id)
         .await
         .expect("second barber retains the shared selection");
-    assert_eq!(second_barber_areas.len(), 1);
-    assert_eq!(second_barber_areas[0].area_id, area_id);
+    assert_eq!(second_barber_areas.len(), 2);
+    assert!(second_barber_areas.iter().any(|area| area.area_id == area_id));
+    assert!(second_barber_areas
+        .iter()
+        .any(|area| area.area_id == overlap_area_id));
 
     let latest_audit: (i64, String, Uuid) = sqlx::query_as(
         r#"
@@ -495,11 +523,11 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
             .await
             .expect("delete profile projection");
     }
-    sqlx::query("DELETE FROM geographic_areas WHERE area_id = $1")
-        .bind(area_id)
+    sqlx::query("DELETE FROM geographic_areas WHERE area_id = ANY($1)")
+        .bind(vec![area_id, overlap_area_id])
         .execute(&mut *cleanup)
         .await
-        .expect("delete shared geographic area");
+        .expect("delete shared geographic areas");
     sqlx::query("DELETE FROM user_credentials WHERE user_id = ANY($1)")
         .bind(vec![owner_user_id, second_user_id])
         .execute(&mut *cleanup)
