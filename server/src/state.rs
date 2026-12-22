@@ -10,6 +10,7 @@ use crate::{
         ports::{
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
             barber_profile_repository::BarberProfileRepository,
+            geographic_area_repository::GeographicAreaRepository,
             location_resolver::LocationResolver, shop_repository::ShopRepository,
             style_photo_catalog_repository::StylePhotoCatalogRepository,
             verification_recovery_outbox::VerificationRecoveryOutbox,
@@ -20,6 +21,7 @@ use crate::{
             cloudinary_service::CloudinaryService,
             email_verification::{EmailSender, EmailVerificationService},
             location_resolution::LocationResolutionService,
+            mobile_service_area_catalog::MobileServiceAreaCatalogService,
             style_photo_catalog::StylePhotoCatalogService,
             verification_recovery::VerificationRecoveryService,
         },
@@ -37,6 +39,7 @@ use crate::{
             pg_barber_discovery_repository::PgBarberDiscoveryRepository,
             pg_barber_profile_repository::PgBarberProfileRepository,
             pg_email_verification_repository::PostgresEmailVerificationRepo,
+            pg_geographic_area_repository::PgGeographicAreaRepository,
             pg_shop_repository::PgShopRepository,
             pg_style_photo_catalog_repository::PostgresStylePhotoCatalogRepository,
             pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
@@ -129,7 +132,13 @@ impl AppState {
                         .expect("NOMINATIM_BASE_URL must be a valid HTTP(S) URL"),
                 ) as Arc<dyn LocationResolver>
             });
-        let location_resolution = Arc::new(LocationResolutionService::new(location_resolver));
+        let location_resolution = Arc::new(LocationResolutionService::new(location_resolver.clone()));
+        let geographic_area_repository: Arc<dyn GeographicAreaRepository> =
+            Arc::new(PgGeographicAreaRepository::new(db_pool.clone()));
+        let mobile_service_area_catalog = Arc::new(MobileServiceAreaCatalogService::new(
+            location_resolver,
+            geographic_area_repository,
+        ));
 
         let barber_discovery_repository =
             Arc::new(PgBarberDiscoveryRepository::new(db_pool.clone()));
@@ -141,6 +150,7 @@ impl AppState {
         let barber_profile_app = Arc::new(BarberProfileApp::new(
             barber_profile_cqrs,
             Arc::clone(&barber_profile_repository),
+            mobile_service_area_catalog,
         ));
 
         let shop_repository: Arc<dyn ShopRepository> =
