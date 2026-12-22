@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::{
     application::{
         barber_profile_app::BarberProfileApp,
+        services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
         ports::{
             barber_profile_repository::BarberProfileRepository,
             geographic_area_repository::{
@@ -37,7 +38,14 @@ async fn seed_barber(pool: &PgPool, user_id: Uuid) -> Uuid {
 
     let repository: Arc<dyn BarberProfileRepository> =
         Arc::new(PgBarberProfileRepository::new(pool.clone()));
-    let app = BarberProfileApp::new(create_barber_profile_cqrs(pool.clone()), repository);
+    let app = BarberProfileApp::new(
+        create_barber_profile_cqrs(pool.clone()),
+        repository,
+        Arc::new(MobileServiceAreaCatalogService::new(
+            None,
+            Arc::new(PgGeographicAreaRepository::new(pool.clone())),
+        )),
+    );
     app.create_profile(
         user_id,
         "Geographic Area E2E Barber".to_string(),
