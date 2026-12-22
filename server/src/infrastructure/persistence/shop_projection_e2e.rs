@@ -2,6 +2,7 @@ use crate::{
     application::{
         barber_profile_app::BarberProfileApp,
         error::{AppError, ConflictKind},
+        services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
         ports::{
             barber_profile_repository::BarberProfileRepository, shop_repository::ShopRepository,
         },
@@ -14,6 +15,7 @@ use crate::{
     },
     infrastructure::persistence::{
         pg_barber_profile_repository::PgBarberProfileRepository,
+        pg_geographic_area_repository::PgGeographicAreaRepository,
         pg_shop_repository::PgShopRepository,
     },
 };
@@ -29,6 +31,13 @@ struct ProjectedBranchRow {
     longitude: f64,
     latitude: f64,
     srid: i32,
+}
+
+fn mobile_service_area_catalog(pool: &PgPool) -> Arc<MobileServiceAreaCatalogService> {
+    Arc::new(MobileServiceAreaCatalogService::new(
+        None,
+        Arc::new(PgGeographicAreaRepository::new(pool.clone())),
+    ))
 }
 
 fn branch(display_name: &str, latitude: f64, longitude: f64) -> NewShopBranch {
@@ -61,7 +70,11 @@ async fn seed_barber(pool: &PgPool, user_id: Uuid, display_name: &str) {
     seed_owner(pool, user_id).await;
     let repository: Arc<dyn BarberProfileRepository> =
         Arc::new(PgBarberProfileRepository::new(pool.clone()));
-    let app = BarberProfileApp::new(create_barber_profile_cqrs(pool.clone()), repository);
+    let app = BarberProfileApp::new(
+        create_barber_profile_cqrs(pool.clone()),
+        repository,
+        mobile_service_area_catalog(pool),
+    );
     app.create_profile(
         user_id,
         display_name.to_string(),
@@ -101,6 +114,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
     let barber_profile_app = Arc::new(BarberProfileApp::new(
         create_barber_profile_cqrs(pool.clone()),
         barber_profile_repository,
+        mobile_service_area_catalog(&pool),
     ));
     let shop_app = ShopApp::new(Arc::clone(&cqrs), shop_repository, barber_profile_app);
 
