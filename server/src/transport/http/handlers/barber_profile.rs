@@ -8,7 +8,8 @@ use crate::{
     state::AppState,
     transport::{
         dto::barber_profile::{
-            BarberProfileResponse, BarberSpecialtyResponse, CreateBarberProfileRequest,
+            BarberMobileServiceAreaResponse, BarberProfileResponse, BarberSpecialtyResponse,
+            CreateBarberProfileRequest, SetMobileServiceAreasRequest,
         },
         http::extractors::auth_context::AuthContext,
         response::ApiResponse,
@@ -40,6 +41,45 @@ pub async fn get_my_barber_profile(
         .map(Into::into);
 
     Ok(Json(ApiResponse::success(profile)))
+}
+
+pub async fn get_my_mobile_service_areas(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<Json<ApiResponse<Vec<BarberMobileServiceAreaResponse>>>, AppError> {
+    let areas = state
+        .barber_profile_app
+        .list_owned_mobile_service_areas(auth.user_id())
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+
+    Ok(Json(ApiResponse::success(areas)))
+}
+
+pub async fn set_my_mobile_service_areas(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    payload: Result<Json<SetMobileServiceAreasRequest>, JsonRejection>,
+) -> Result<Json<ApiResponse<Vec<BarberMobileServiceAreaResponse>>>, AppError> {
+    let Json(payload) = payload.map_err(|_| {
+        AppError::Validation(vec![Violation {
+            pointer: "/".to_string(),
+            key: "validation.invalid_json",
+        }])
+    })?;
+    let selected_areas = payload.validate()?;
+
+    let areas = state
+        .barber_profile_app
+        .set_owned_mobile_service_areas(auth.user_id(), selected_areas)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+
+    Ok(Json(ApiResponse::success(areas)))
 }
 
 pub async fn create_my_barber_profile(
