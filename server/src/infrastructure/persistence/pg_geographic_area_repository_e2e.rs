@@ -7,13 +7,13 @@ use uuid::Uuid;
 use crate::{
     application::{
         barber_profile_app::BarberProfileApp,
-        services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
         ports::{
             barber_profile_repository::BarberProfileRepository,
             geographic_area_repository::{
                 GeographicAreaRepository, GeographicAreaUpsert, OPEN_STREET_MAP_SOURCE,
             },
         },
+        services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
     },
     cqrs::create_barber_profile_cqrs,
     domain::barber_profile::aggregate::barber_profile_id_for_user,
