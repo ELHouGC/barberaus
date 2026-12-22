@@ -70,7 +70,8 @@ In `server/src/transport/http/auth_cookies.rs`, cookie creation uses SameSite=St
 
 ## Open decisions
 
-- Barber workspace navigation/screens and the final product UX for the switch action.
+- Barber workspace navigation/screens and the final product UX for the Client/Barber workspace switch.
+- Shop tenant context and multi-shop switching inside the Barber workspace; this is not implemented and is recorded as a proposed B3 entry prerequisite in [ADR-0008](../delivery/decisions/ADR-0008-shop-tenant-context-and-switching.md).
 - Exact token/access lifetime and refresh-session policy.
 - Multi-device session policy.
 - Account recovery and credential revocation across all devices.
