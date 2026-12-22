@@ -6,7 +6,7 @@
 
 The client onboarding/discovery foundation and initial barber-profile onboarding are the current platform base. PRs #22 and #23 contain the capability/workspace separation and initial owned barber-profile flow. The user reports 100 Rust tests passing and has run Android E2E; two client-side regressions were found and targeted fixes pushed afterward. Those latest fixes still need a focused retest.
 
-**B2 — shops, memberships, branches and local mobile-service areas — is the active milestone.** The shop foundation, membership/manager/ownership lifecycles, publication/visibility/closure and barber-to-branch assignments are implemented and locally verified on the draft PR #25 branch. The user reported **132 passed, 0 failed, 2 ignored** at parent code HEAD `03c451e`; after a test-only audit-count correction, the dedicated PostgreSQL/PostGIS E2E passed at corrected HEAD `72b0251` (**1 passed, 0 failed**). The Nominatim selected-boundary resolver is locally verified. The shared PostGIS `geographic_areas` catalogue, deterministic OSM identity, boundary-validation upsert and separate `barber_mobile_service_areas` relation have now been implemented in the next slice; its local Cargo and database verification is pending. Barber-owned selection and projection, unified shop/mobile discovery, and notification/account-deletion integration remain backend work. The Nominatim selected-area resolver now accepts only an exact administrative way/relation Polygon/MultiPolygon; the user verified the focused tests and full Cargo suite at `a50fe0fbeff147d8d99af6d8f088f9f74d5da63c` (**138 passed, 0 failed, 2 ignored**). The product owner selected a backend-first sequence: complete B2 backend, then integrate B2 frontend, then begin B3. The later order remains B3 service catalogue, B4 availability/schedules, then B5 booking.
+**B2 — shops, memberships, branches and local mobile-service areas — is the active milestone.** The shop foundation, membership/manager/ownership lifecycles, publication/visibility/closure and barber-to-branch assignments are implemented and locally verified on draft PR #25. The Nominatim selected-boundary resolver, shared PostGIS geographic-area catalogue/relation, and BarberProfile-owned mobile-area selection/projection are also implemented. The user reported focused mobile-service tests **11 passed, 0 failed**; the extended BarberProfile/PostgreSQL E2E **1 passed, 0 failed**; and full `cargo test` **147 passed, 0 failed, 3 ignored** at code HEAD `46a8a3536b486e3238b82d1215d2fa2379ec9171`. Remaining B2 backend work is the owner-scoped mobile-area list/set API, unified shop/mobile discovery, and notification/account-deletion integration, followed by backend acceptance and the frontend integration pass. The agreed delivery order remains B2 backend → B2 frontend → B3. A separate shop tenant-context foundation is now recorded as a proposed B3 entry prerequisite in [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md): design it at the B2-to-B3 boundary and implement it before shop/branch-scoped B3 service management, rather than waiting until B5.
 
 Do not jump to the booking workflow while its foundations are not yet delivered. Community sharing is recorded as a later feature and is deferred behind this roadmap.
 
@@ -26,6 +26,7 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 | Milestone | Scope |
 |---|---|
 | **B2** | Shops, memberships, branches, local mobile-service areas |
+| **B3 entry prerequisite** | Shop tenant context and multi-shop switching; design at the B2/B3 boundary and implement before shop/branch-scoped service workflows |
 | **B3** | Service catalogue and barber-owned service management |
 | **B4** | Availability and schedules |
 | **B5** | Booking workflow |
@@ -46,9 +47,15 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 
 B2 excludes service CRUD, schedules, slot availability, booking APIs/UI, payments, cancellations, and reviews.
 
+### B3 entry prerequisite — shop tenant context and multi-shop switching
+
+After B2 backend acceptance, design and implement the shop tenant-context foundation before starting shop/branch-scoped B3 service-management endpoints. Keep `CLIENT` and `BARBER` as the broad workspaces; selecting one shop is a separate tenant context within the Barber workspace. The selected shop is not authorization: every shop-scoped read/write must validate the authenticated account's current membership and owner/manager permissions, and check branch assignment separately where required. A barber's global profile and mobile-service areas remain usable without a selected shop.
+
+This belongs before B3 service workflows, not after B3 and immediately before B5. The B3 service model includes branch applicability, and B4 schedules/availability also need shop/branch isolation. Waiting until booking would require retrofitting those earlier APIs. The product need and proposed invariants are recorded in [ADR-0008 — Shop tenant context and multi-shop switching](decisions/ADR-0008-shop-tenant-context-and-switching.md). The exact selected-context transport and lifetime remain open for design review; this is a proposed architecture, not implemented functionality.
+
 ### B3 — service catalogue and barber-owned service management
 
-After B2, design the suggested service catalogue and barber-owned offerings separately from specialties. Service records will need approved customer-facing identity, price/currency, duration, active state, and delivery/branch applicability. Detailed contracts are B3 work; do not implement them in B2.
+After the tenant-context prerequisite, design the suggested service catalogue and barber-owned offerings separately from specialties. Service records will need approved customer-facing identity, price/currency, duration, active state, and delivery/branch applicability. Detailed contracts are B3 work; do not implement them in B2.
 
 ### B4 — availability and schedules
 
