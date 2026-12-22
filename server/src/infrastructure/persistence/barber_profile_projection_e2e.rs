@@ -353,14 +353,14 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
         CREATE FUNCTION test_mobile_area_projection_failure_fn()
         RETURNS trigger
         LANGUAGE plpgsql
-        AS $
+        AS $mobile_area_failure$
         BEGIN
             IF NEW.event_type = 'MobileServiceAreasSet' THEN
                 RAISE EXCEPTION 'intentional mobile-area audit failure for E2E test';
             END IF;
             RETURN NEW;
         END;
-        $
+        $mobile_area_failure$
         "#,
     )
     .execute(&pool)
