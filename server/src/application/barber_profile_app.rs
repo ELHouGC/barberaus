@@ -3,10 +3,12 @@ use uuid::Uuid;
 
 use crate::{
     application::{
-        error::{AppError, Violation},
+        error::{AppError, Resource, Violation},
         ports::barber_profile_repository::{
             BarberProfileRepository, BarberSpecialtyRecord, OwnedBarberProfileRecord,
+            OwnedMobileServiceAreaRecord,
         },
+        services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
     },
     cqrs::BarberProfileCqrs,
     domain::{
@@ -18,11 +20,20 @@ use crate::{
 pub struct BarberProfileApp {
     cqrs: Arc<BarberProfileCqrs>,
     repository: Arc<dyn BarberProfileRepository>,
+    mobile_service_area_catalog: Arc<MobileServiceAreaCatalogService>,
 }
 
 impl BarberProfileApp {
-    pub fn new(cqrs: Arc<BarberProfileCqrs>, repository: Arc<dyn BarberProfileRepository>) -> Self {
-        Self { cqrs, repository }
+    pub fn new(
+        cqrs: Arc<BarberProfileCqrs>,
+        repository: Arc<dyn BarberProfileRepository>,
+        mobile_service_area_catalog: Arc<MobileServiceAreaCatalogService>,
+    ) -> Self {
+        Self {
+            cqrs,
+            repository,
+            mobile_service_area_catalog,
+        }
     }
 
     pub async fn list_active_specialties(&self) -> Result<Vec<BarberSpecialtyRecord>, AppError> {
@@ -43,6 +54,65 @@ impl BarberProfileApp {
             .map_err(AppError::from)?;
         self.repository
             .get_owned_profile(user_id)
+            .await
+            .map_err(AppError::from)
+    }
+
+    /// Lists the authenticated barber's currently selected mobile/home-visit
+    /// service areas. A missing barber profile is not represented as an empty
+    /// selection.
+    pub async fn list_owned_mobile_service_areas(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<OwnedMobileServiceAreaRecord>, AppError> {
+        if self.get_owned_profile(user_id).await?.is_none() {
+            return Err(AppError::NotFound(Resource::BarberProfile));
+        }
+
+        self.repository
+            .list_owned_mobile_service_areas(user_id)
+            .await
+            .map_err(AppError::from)
+    }
+
+    /// Replaces the complete mobile/home-visit coverage set. The client sends
+    /// OSM object identities only; the server resolves and validates every
+    /// selected boundary before recording the BarberProfile event.
+    pub async fn set_owned_mobile_service_areas(
+        &self,
+        user_id: Uuid,
+        selected_areas: Vec<(String, i64)>,
+    ) -> Result<Vec<OwnedMobileServiceAreaRecord>, AppError> {
+        if self.get_owned_profile(user_id).await?.is_none() {
+            return Err(AppError::NotFound(Resource::BarberProfile));
+        }
+
+        let barber_id = barber_profile_id_for_user(user_id);
+        let mut area_ids = Vec::with_capacity(selected_areas.len());
+
+        for (osm_type, osm_id) in selected_areas {
+            let area = self
+                .mobile_service_area_catalog
+                .resolve_and_store(&osm_type, osm_id)
+                .await?;
+            area_ids.push(area.area_id);
+        }
+
+        self.cqrs
+            .execute(
+                &barber_id.to_string(),
+                BarberProfileCommand::SetMobileServiceAreas { area_ids },
+            )
+            .await
+            .map_err(AppError::from)?;
+
+        self.cqrs
+            .ensure_projection(&barber_id.to_string())
+            .await
+            .map_err(AppError::from)?;
+
+        self.repository
+            .list_owned_mobile_service_areas(user_id)
             .await
             .map_err(AppError::from)
     }
