@@ -328,6 +328,15 @@ cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -
 
 The test verifies shop creation, owner membership, branch lifecycle events, ordered audit rows and PostGIS coordinates. It then injects a failure at the final audit insert. The event remains committed, while the whole relational/PostGIS projection transaction rolls back. After removing the injected failure, it retries the same application-level create request with the same idempotency key; the original shop is projected and the original IDs are returned without appending another event. Repeating the request is safe, while reusing the key with a different payload returns a conflict.
 
+The BarberProfile/PostgreSQL E2E is also ignored in the regular suite. Run it against a separate empty, disposable PostGIS database:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/barberaus_barber_profile_test"
+cargo test barber_profile_cqrs_projects_onboarding_and_retains_its_event_history -- --ignored --nocapture
+```
+
+In addition to profile creation/recovery, this E2E exercises mobile-area list/replace/clear through the application service, owner scoping, reuse of shared OSM boundaries by two barber profiles, overlapping boundary coverage, idempotency and recovery after a failed mobile-area projection. It creates and removes its test identities, selected-area rows and test boundaries. Do not run it against development or production data.
+
 Tests live next to the modules they cover. Do not add CI workflows.
 
 ## Known limitations
