@@ -75,6 +75,7 @@ mod tests {
             services::{
                 avatar_asset_cleanup::AvatarAssetCleanupService,
                 email_verification::{EmailSender, EmailVerificationService},
+                mobile_service_area_catalog::MobileServiceAreaCatalogService,
                 style_photo_catalog::StylePhotoCatalogService,
                 verification_recovery::VerificationRecoveryService,
             },
@@ -91,6 +92,7 @@ mod tests {
                 pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
                 pg_barber_profile_repository::PgBarberProfileRepository,
                 pg_email_verification_repository::PostgresEmailVerificationRepo,
+                pg_geographic_area_repository::PgGeographicAreaRepository,
                 pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
             },
         },
@@ -187,9 +189,14 @@ mod tests {
         );
         let barber_profile_repository: Arc<dyn BarberProfileRepository> =
             Arc::new(PgBarberProfileRepository::new(db_pool.clone()));
+        let mobile_service_area_catalog = Arc::new(MobileServiceAreaCatalogService::new(
+            None,
+            Arc::new(PgGeographicAreaRepository::new(db_pool.clone())),
+        ));
         let barber_profile_app = Arc::new(BarberProfileApp::new(
             create_barber_profile_cqrs(db_pool.clone()),
             Arc::clone(&barber_profile_repository),
+            mobile_service_area_catalog,
         ));
         let client_profile_app = Arc::new(
             crate::application::client_profile_app::ClientProfileApp::new(
