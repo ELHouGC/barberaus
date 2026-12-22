@@ -2,10 +2,10 @@ use crate::{
     application::{
         barber_profile_app::BarberProfileApp,
         error::{AppError, ConflictKind},
-        services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
         ports::{
             barber_profile_repository::BarberProfileRepository, shop_repository::ShopRepository,
         },
+        services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
         shop_app::ShopApp,
     },
     cqrs::{create_barber_profile_cqrs, create_shop_cqrs},
