@@ -7,13 +7,17 @@ use crate::{
     application::{
         barber_profile_app::BarberProfileApp,
         ports::barber_profile_repository::BarberProfileRepository,
+        services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
     },
     cqrs::create_barber_profile_cqrs,
     domain::{
         barber_profile::aggregate::{barber_profile_id_for_user, BarberProfileCommand},
         errors::UserDomainError,
     },
-    infrastructure::persistence::pg_barber_profile_repository::PgBarberProfileRepository,
+    infrastructure::persistence::{
+        pg_barber_profile_repository::PgBarberProfileRepository,
+        pg_geographic_area_repository::PgGeographicAreaRepository,
+    },
 };
 
 #[tokio::test]
@@ -86,7 +90,15 @@ async fn barber_profile_cqrs_projects_onboarding_and_retains_its_event_history()
 
     let repository: Arc<dyn BarberProfileRepository> =
         Arc::new(PgBarberProfileRepository::new(pool.clone()));
-    let app = BarberProfileApp::new(create_barber_profile_cqrs(pool.clone()), repository);
+    let mobile_service_area_catalog = Arc::new(MobileServiceAreaCatalogService::new(
+        None,
+        Arc::new(PgGeographicAreaRepository::new(pool.clone())),
+    ));
+    let app = BarberProfileApp::new(
+        create_barber_profile_cqrs(pool.clone()),
+        repository,
+        mobile_service_area_catalog,
+    );
     let barber_id = barber_profile_id_for_user(owner_user_id);
 
     let failed_create = app
