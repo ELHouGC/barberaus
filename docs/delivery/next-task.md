@@ -9,8 +9,9 @@
 **Latest implementation HEAD:** `9dc45731d21a8d0f8fef29f7a5ecfdae1e7844c4`  
 **Latest full-suite verified code HEAD:** `46a8a3536b486e3238b82d1215d2fa2379ec9171` — **147 passed, 0 failed, 3 ignored**  
 **Latest targeted BarberProfile/PostgreSQL E2E verified code HEAD:** `46a8a3536b486e3238b82d1215d2fa2379ec9171` — **1 passed, 0 failed**  
-**Current next slice:** owner-scoped mobile-area list/set API, unified shop/mobile discovery, and notification/account-deletion integration. Formatting-only corrections are committed; rerun `cargo fmt --check` against the latest branch HEAD.  
-**Agreed delivery sequence:** finish the B2 backend → integrate the completed B2 workflows in the frontend → start B3
+**Current next slice:** owner-scoped mobile-area list/set API, then unified shop/mobile discovery and notification/account-deletion integration. Formatting-only corrections are committed; rerun `cargo fmt --check` against the latest branch HEAD.  
+**B2 backend finalization:** after those domain slices, finalize the selected-shop tenant-context contract, review/complete server-side cross-tenant authorization, and add stale-membership/tenant-isolation tests under [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md) before backend acceptance.  
+**Agreed delivery sequence:** finish B2 backend slices and tenant-context finalization → backend acceptance → integrate B2 frontend workflows including selected-shop switching → start B3
 
 ## Current state
 
