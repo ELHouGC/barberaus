@@ -44,11 +44,13 @@ Do not add an `active_shop_id` token claim or a shop-switch endpoint merely by a
 
 ## Roadmap placement
 
-This is a **B2-to-B3 boundary item** and a prerequisite for B3 shop/branch-scoped service management. It must not be postponed until after services or until immediately before booking.
+This work is part of **B2 backend finalization**, after the remaining mobile-area API, unified discovery, and notification/account-deletion slices, and before B2 backend acceptance. It is not deferred to B3 or B5.
 
-After B2 backend acceptance, finalize the tenant-context and authorization contract before the B2 frontend integration pass. The selected-shop picker, shop switching/navigation and stale-context recovery should be integrated as part of that B2 frontend pass, alongside the shop workflows. Verify that all shop-scoped API operations enforce the authenticated account's current membership and permissions; implement any missing backend support before B3 begins.
+During B2 backend finalization, complete the architecture decision for selected-shop context, review every shop-scoped read/write for tenant isolation, implement any missing server-side context/authorization support, and add cross-tenant authorization and stale-membership tests. The backend must be ready to receive a requested shop context and independently verify current membership and permissions; the client-selected shop must never be treated as proof of access.
 
-This placement is earlier than the suggested point between services and reservations: B3 service offerings are expected to have branch applicability, and B4 schedules/availability also depend on shop/branch boundaries. Deferring context isolation until after B3 would force earlier service and scheduling APIs and screens to be retrofitted. The design belongs at B2 backend close-out; the user-facing selected-shop experience belongs in B2 frontend integration. This does not expand the currently active B2 mobile-area/API implementation task.
+The selected-shop picker, switching/navigation and stale-context recovery are then integrated during the **B2 frontend integration pass**, alongside existing shop workflows. Keep `CLIENT` and `BARBER` as the broad workspaces; the shop is a separate tenant context inside the Barber workspace. A barber's global profile and mobile-service areas remain usable without a selected shop.
+
+This belongs before B3 service workflows because B3 offerings have branch applicability, while B4 schedules/availability also depend on shop/branch boundaries. Waiting until after services would require retrofitting earlier APIs and screens. This placement does not change the currently active B2 mobile-area/API task.
 
 ## Alternatives considered
 
@@ -62,7 +64,7 @@ This placement is earlier than the suggested point between services and reservat
 - B2 membership and branch-assignment workflows remain the source of shop authority; no membership or assignment is created by switching context.
 - A dedicated design pass must settle context transport/lifetime, shop-picker behavior, authorization middleware/application boundaries and tests before B3 shop-scoped service management begins.
 - Add tests for membership in multiple shops, cross-tenant access denial, owner/manager/member permission differences, revoked/ended membership, branch assignment checks, mobile-only/global barber operations, and stale selected-shop recovery.
-- This ADR remains **Proposed** until the product/engineering contract is explicitly reviewed and accepted.
+- This ADR remains **Proposed** until the product/engineering contract and backend enforcement approach are explicitly reviewed and accepted.
 
 ## Evidence and references
 
