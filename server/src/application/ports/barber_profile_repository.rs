@@ -21,6 +21,19 @@ pub struct OwnedBarberProfileRecord {
     pub is_listed: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnedMobileServiceAreaRecord {
+    pub area_id: Uuid,
+    pub source: String,
+    pub osm_type: String,
+    pub osm_id: i64,
+    pub display_name: String,
+    pub country_code: Option<String>,
+    pub feature_class: String,
+    pub feature_type: String,
+    pub admin_level: Option<String>,
+}
+
 /// Read-side queries and reference-catalogue validation for the
 /// BarberProfileAggregate's relational projection.
 #[async_trait]
@@ -31,6 +44,13 @@ pub trait BarberProfileRepository: Send + Sync {
         &self,
         user_id: Uuid,
     ) -> Result<Option<OwnedBarberProfileRecord>, RepoError>;
+
+    /// Returns only the mobile-service areas attached to a profile owned by
+    /// the supplied authenticated account.
+    async fn list_owned_mobile_service_areas(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<OwnedMobileServiceAreaRecord>, RepoError>;
 
     /// Resolves a profile ID to its required owning account.
     async fn get_owner_user_id_for_barber(
