@@ -480,4 +480,45 @@ mod tests {
             "application/problem+json"
         );
     }
+
+    #[tokio::test]
+    async fn mobile_service_area_list_route_rejects_unauthenticated_requests() {
+        let response = crate::transport::http::router::barber_profile::create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v1/me/barber-profile/mobile-service-areas")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
+
+    #[tokio::test]
+    async fn mobile_service_area_replace_route_rejects_unauthenticated_requests() {
+        let response = crate::transport::http::router::barber_profile::create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/me/barber-profile/mobile-service-areas")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"areas":[]}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
+    }
 }
