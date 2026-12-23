@@ -17,7 +17,7 @@ Use this directory for material architecture decisions that affect boundaries, d
 - [ADR-0003 — Shop membership, manager authority and ownership transfer](ADR-0003-shop-membership-and-ownership-lifecycle.md) — retained membership history, separate manager grants, two-party ownership transfer and server-side resource authorization.
 - [ADR-0007 — Barber mobile service areas](ADR-0007-barber-mobile-service-areas.md) — locality-based mobile/home-visit coverage; owner-scoped area API and unified shop/mobile discovery are implemented and locally verified.
 - [ADR-0008 — Shop tenant context and multi-shop switching](ADR-0008-shop-tenant-context-and-switching.md) — proposed selected-shop context within the Barber workspace; backend authorization finalization is a B2 acceptance prerequisite and picker/switching UX precedes B3.
-- [ADR-0009 — Durable notifications and real-time delivery](ADR-0009-notification-delivery-and-realtime.md) — proposed PostgreSQL inbox/outbox, Redis Pub/Sub fan-out, authenticated Axum SSE and separate FCM/APNs background delivery; pending product-owner approval.
+- [ADR-0009 — Durable notifications and real-time delivery](ADR-0009-notification-delivery-and-realtime.md) — accepted PostgreSQL inbox/outbox, Redis Pub/Sub fan-out, authenticated Axum SSE and separate FCM/APNs background delivery; native Android/iOS transport proofs remain implementation gates.
 
 ## Template
 
