@@ -3,7 +3,9 @@ use uuid::Uuid;
 
 use crate::application::{
     error::{AppError, Violation},
-    ports::barber_discovery_repository::NearbyBarberRecord,
+    ports::barber_discovery_repository::{
+        BarberWorkArrangementRecord, NearbyBarberRecord,
+    },
 };
 
 #[derive(Debug, Deserialize)]
@@ -41,6 +43,58 @@ impl SearchBarbersRequest {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BarberWorkArrangementResponse {
+    ShopBranch {
+        shop_id: Uuid,
+        shop_name: String,
+        branch_id: Uuid,
+        branch_name: String,
+        location_name: Option<String>,
+        location_address: Option<String>,
+        distance_km: f64,
+    },
+    MobileServiceArea {
+        area_id: Uuid,
+        area_name: String,
+        country_code: Option<String>,
+    },
+}
+
+impl From<BarberWorkArrangementRecord> for BarberWorkArrangementResponse {
+    fn from(arrangement: BarberWorkArrangementRecord) -> Self {
+        match arrangement {
+            BarberWorkArrangementRecord::ShopBranch {
+                shop_id,
+                shop_name,
+                branch_id,
+                branch_name,
+                location_name,
+                location_address,
+                distance_km,
+            } => Self::ShopBranch {
+                shop_id,
+                shop_name,
+                branch_id,
+                branch_name,
+                location_name,
+                location_address,
+                distance_km,
+            },
+            BarberWorkArrangementRecord::MobileServiceArea {
+                area_id,
+                area_name,
+                country_code,
+            } => Self::MobileServiceArea {
+                area_id,
+                area_name,
+                country_code,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub struct NearbyBarberResponse {
     pub barber_id: Uuid,
     pub display_name: String,
@@ -51,9 +105,12 @@ pub struct NearbyBarberResponse {
     pub follower_count: i32,
     pub rating: Option<f64>,
     pub available: Option<bool>,
+    /// Present only when a qualifying physical shop branch exists.
     pub location_name: Option<String>,
     pub location_address: Option<String>,
-    pub distance_km: f64,
+    /// Distance to the nearest qualifying physical branch; null for mobile-only results.
+    pub distance_km: Option<f64>,
+    pub work_arrangements: Vec<BarberWorkArrangementResponse>,
 }
 
 impl From<NearbyBarberRecord> for NearbyBarberResponse {
@@ -71,6 +128,11 @@ impl From<NearbyBarberRecord> for NearbyBarberResponse {
             location_name: barber.location_name,
             location_address: barber.location_address,
             distance_km: barber.distance_km,
+            work_arrangements: barber
+                .work_arrangements
+                .into_iter()
+                .map(Into::into)
+                .collect(),
         }
     }
 }
