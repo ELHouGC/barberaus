@@ -282,7 +282,7 @@ async fn seed_shop_with_terminated_member(
 
 async fn seed_mobile_area(pool: &PgPool, barber_ids: &[Uuid]) {
     let area_id = Uuid::new_v4();
-    let osm_id = (Uuid::new_v4().as_u128() % i64::MAX as u128) as i64;
+    let osm_id = ((Uuid::new_v4().as_u128() % i64::MAX as u128) as i64) + 1;
 
     sqlx::query(
         r#"
