@@ -43,7 +43,10 @@
         </p>
 
         <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span class="text-tx-secondary">{{ barber.distance_km.toFixed(1) }} km away</span>
+          <span v-if="barber.distance_km !== null" class="text-tx-secondary">
+            {{ barber.distance_km.toFixed(1) }} km to nearest shop
+          </span>
+          <span v-else class="text-tx-secondary">Provides home visits in your area</span>
           <span v-if="barber.location_name" class="text-tx-muted">· {{ barber.location_name }}</span>
         </div>
         <p v-if="barber.location_address" class="mt-2 text-xs leading-5 text-tx-muted">
