@@ -48,6 +48,12 @@
           </span>
           <span v-else class="text-tx-secondary">Provides home visits in your area</span>
           <span v-if="barber.location_name" class="text-tx-muted">· {{ barber.location_name }}</span>
+          <span
+            v-if="barber.distance_km !== null && barber.work_arrangements.some((arrangement) => arrangement.kind === 'mobile_service_area')"
+            class="text-tx-muted"
+          >
+            · Also offers home visits
+          </span>
         </div>
         <p v-if="barber.location_address" class="mt-2 text-xs leading-5 text-tx-muted">
           {{ barber.location_address }}
