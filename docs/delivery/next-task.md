@@ -1,12 +1,12 @@
 # Delivery Handoff — B2 Work Arrangements
 
-**Snapshot date:** 2026-12-22  
+**Snapshot date:** 2026-12-23  
 **Repository:** `ELHouGC/barberaus`  
 **Implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
 **Merged prerequisites:** PR #22, #23 and #24  
 **Current milestone:** B2 — Shops, memberships, branches and local mobile service areas  
-**Latest implementation code HEAD:** `6f86a4ffac5d2c43fedfee7d9f8b08e9165a438f` (documentation updates follow this code commit)  
+**Latest implementation code HEAD:** `c69c422f67cd1eee4a5e0269d2464d844b44aaf5` (documentation updates follow this code commit)  
 **Latest full-suite verified code HEAD:** `b4f5cb32abe6aa6dd20723732272b59dfaa244db` — **153 passed, 0 failed, 3 ignored** (156 tests total)  
 **Latest targeted BarberProfile/PostgreSQL E2E verified code HEAD:** `b4f5cb32abe6aa6dd20723732272b59dfaa244db` — **1 passed, 0 failed**  
 **Verified mobile-area API:** `cargo fmt --check` clean; `cargo test --no-run` passed; the updated BarberProfile/PostgreSQL E2E passed; full `cargo test` passed with 153/0/3.  
