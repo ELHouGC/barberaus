@@ -12,7 +12,8 @@
 **Client production build:** `cd client; npm run build` — passed (`✓ built in 4.63s`).  
 **Rust checks:** `cargo fmt --check` clean; `cargo test --no-run` passed.  
 **Verified B2 geographic/discovery slices:** owner-scoped mobile-service-area GET/PUT and unified shop/mobile discovery are implemented and locally verified.  
-**Current next slice:** audit existing lifecycle notifications and account-deletion paths, agree the real-time/durable notification architecture, then implement notification delivery for committed shop lifecycle transitions and non-owner account deletion.  
+**Accepted notification architecture:** ADR-0009 is accepted. Use PostgreSQL inbox + transactional outbox, Redis Pub/Sub live fan-out, authenticated Axum SSE for foreground updates and FCM/APNs for background/terminated mobile delivery. Android/iOS streaming and native-push integration proofs are implementation gates, not reasons to replace the durable architecture.  
+**Current next slice:** define the notification event/recipient matrix and transaction boundaries from the existing ShopAggregate/projection flows, then implement the durable PostgreSQL inbox/outbox and commit-safe notification creation for the first lifecycle event.  
 **B2 backend finalization:** after these domain slices, finalize the selected-shop tenant-context contract, review/complete server-side cross-tenant authorization, and add stale-membership/tenant-isolation tests under [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md) before backend acceptance.  
 **Agreed delivery sequence:** finish B2 backend slices and tenant-context finalization → backend acceptance → integrate B2 frontend workflows including selected-shop switching → start B3
 
