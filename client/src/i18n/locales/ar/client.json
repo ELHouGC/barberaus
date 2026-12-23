@@ -152,7 +152,9 @@
       "viewProfile": "عرض الملف الشخصي لـ {name}",
       "closeBarberProfile": "إغلاق ملف الحلاق",
       "nearestShopDistance": "يبعد {distance} كم عن أقرب محل",
-      "servesYourArea": "يقدم خدماته في منطقتك"
+      "servesYourArea": "يقدم خدماته في منطقتك",
+      "providesHomeVisitsInArea": "يوفّر زيارات منزلية في منطقتك",
+      "alsoOffersHomeVisits": "يوفّر أيضاً خدمة الزيارة المنزلية"
     },
     "filterDistanceTitle": "مسافة البحث",
     "filterServicesTitle": "الخدمات",
