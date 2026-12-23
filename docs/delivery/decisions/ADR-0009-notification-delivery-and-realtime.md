@@ -1,6 +1,6 @@
 # ADR-0009 — Durable notifications and real-time delivery
 
-- **Status:** Proposed — awaiting product-owner approval
+- **Status:** Accepted — approved by the product owner on 2026-12-23
 - **Date:** 2026-12-23
 - **Decision owners:** Product owner / engineering
 - **Scope:** B2 shop membership, manager, ownership-transfer and account-deletion notifications
@@ -16,9 +16,9 @@ The existing `client/src/transport/websocket.ts` is not a usable notification co
 
 The client API transport already reads the current access token and sends it as a Bearer Authorization header. In Tauri it uses `@tauri-apps/plugin-http`'s `fetch`.
 
-## Proposed approach
+## Decision
 
-Use different mechanisms for durable storage, foreground real-time delivery, and background mobile delivery. They are complementary, not competing choices.
+Adopt separate but coordinated mechanisms for durable storage, reliable dispatch, foreground real-time delivery, multi-instance fan-out and background mobile delivery. They are complementary parts of one notification architecture.
 
 ### 1. Durable in-app inbox — PostgreSQL
 
@@ -53,7 +53,7 @@ Use different mechanisms for durable storage, foreground real-time delivery, and
 ### 5. Background or terminated mobile app — remote push
 
 - SSE covers an active foreground connection; it cannot be relied upon while the mobile app is suspended or terminated.
-- When background delivery is brought into scope, use a remote-push channel: FCM for Android and FCM's APNs integration for iOS, with per-installation device tokens stored and revocable on the backend.
+- Use a remote-push channel for background or terminated apps: FCM for Android and APNs for iOS (direct APNs or FCM's APNs integration, selected during native integration), with per-installation device tokens stored and revocable on the backend.
 - Push payloads should contain only a notification ID/type and minimal display text. The app fetches the authoritative notification from Barberaus after opening.
 - Validate Tauri v2 Android and iOS integration before selecting a plugin or native bridge. The official Tauri notification plugin documents local/system notification display; do not assume that it supplies remote push transport by itself.
 - Keep push dispatch behind the same outbox/retry boundary. Failure or delay in push delivery must not erase the in-app inbox item.
@@ -65,13 +65,13 @@ Use different mechanisms for durable storage, foreground real-time delivery, and
 3. **Redis Pub/Sub as the notification store/queue.** Rejected as the source of truth because Pub/Sub does not retain messages for disconnected consumers. PostgreSQL plus the transactional outbox preserves the notification and dispatch intent.
 4. **Remote push as the only channel.** Rejected because the app needs a durable inbox and foreground updates regardless of platform push permissions, token state or delivery timing.
 
-## Consequences and validation required
+## Consequences and implementation gates
 
 - PostgreSQL owns notification history and read state; the outbox owns reliable dispatch intent; Redis Pub/Sub owns only live fan-out; SSE owns foreground delivery; FCM/APNs own native background delivery.
 - Add tests proving notifications are written only for committed transitions, replay does not duplicate rows, recipients are correctly scoped, and outbox retries are safe.
 - Add tests for reconnect and inbox catch-up, expired credentials, disconnected subscribers and multiple API instances.
-- Before accepting SSE, run a small streaming-fetch proof on Android and iOS through the existing Tauri HTTP plugin, including cancellation and reconnect behavior.
-- Before enabling remote push, prove Android and iOS device-token registration, rotation/revocation, foreground handling, background delivery, notification tap routing and provider credential handling.
+- Before shipping SSE on the native clients, run a streaming-fetch proof on Android and iOS through the Tauri HTTP plugin, including bearer authentication, cancellation, reconnect and catch-up behavior. If the plugin cannot provide incremental streaming, keep the accepted delivery architecture and select an authenticated transport adapter for the affected platform.
+- Before shipping remote push, prove Android and iOS device-token registration, rotation/revocation, foreground handling, background delivery, notification tap routing and provider credential handling.
 - The exact notification-recipient matrix for each membership, manager, ownership-transfer and deletion event remains a product-policy input and must be specified before implementing each event.
 
 ## Evidence and references
