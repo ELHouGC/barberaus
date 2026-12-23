@@ -3,9 +3,7 @@ use uuid::Uuid;
 
 use crate::application::{
     error::{AppError, Violation},
-    ports::barber_discovery_repository::{
-        BarberWorkArrangementRecord, NearbyBarberRecord,
-    },
+    ports::barber_discovery_repository::{BarberWorkArrangementRecord, NearbyBarberRecord},
 };
 
 #[derive(Debug, Deserialize)]

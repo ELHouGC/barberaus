@@ -167,7 +167,10 @@ async fn seed_shop_with_terminated_member(
     let branch_id = Uuid::new_v4();
     let location_id = Uuid::new_v4();
 
-    let mut tx = pool.begin().await.expect("begin terminated-membership fixture");
+    let mut tx = pool
+        .begin()
+        .await
+        .expect("begin terminated-membership fixture");
 
     sqlx::query(
         r#"
@@ -277,7 +280,9 @@ async fn seed_shop_with_terminated_member(
     .await
     .expect("seed stale active branch assignment");
 
-    tx.commit().await.expect("commit terminated-membership fixture");
+    tx.commit()
+        .await
+        .expect("commit terminated-membership fixture");
 }
 
 async fn seed_mobile_area(pool: &PgPool, barber_ids: &[Uuid]) {
@@ -307,14 +312,12 @@ async fn seed_mobile_area(pool: &PgPool, barber_ids: &[Uuid]) {
     .expect("seed shared mobile service boundary");
 
     for barber_id in barber_ids {
-        sqlx::query(
-            "INSERT INTO barber_mobile_service_areas (barber_id, area_id) VALUES ($1, $2)",
-        )
-        .bind(barber_id)
-        .bind(area_id)
-        .execute(pool)
-        .await
-        .expect("select shared mobile service area for barber");
+        sqlx::query("INSERT INTO barber_mobile_service_areas (barber_id, area_id) VALUES ($1, $2)")
+            .bind(barber_id)
+            .bind(area_id)
+            .execute(pool)
+            .await
+            .expect("select shared mobile service area for barber");
     }
 }
 
@@ -447,7 +450,11 @@ async fn unified_discovery_returns_eligible_shop_and_mobile_arrangements_once() 
         .await
         .expect("run unified shop/mobile discovery query");
 
-    assert_eq!(results.len(), 2, "only the dual and mobile-only barbers qualify");
+    assert_eq!(
+        results.len(),
+        2,
+        "only the dual and mobile-only barbers qualify"
+    );
 
     let dual = results
         .iter()
@@ -488,30 +495,46 @@ async fn unified_discovery_returns_eligible_shop_and_mobile_arrangements_once() 
     let mut returned_ids: Vec<Uuid> = results.iter().map(|barber| barber.barber_id).collect();
     returned_ids.sort_unstable();
     returned_ids.dedup();
-    assert_eq!(returned_ids.len(), results.len(), "each barber appears once");
+    assert_eq!(
+        returned_ids.len(),
+        results.len(),
+        "each barber appears once"
+    );
 
     assert!(
-        !results.iter().any(|barber| barber.barber_id == out_of_radius_barber),
+        !results
+            .iter()
+            .any(|barber| barber.barber_id == out_of_radius_barber),
         "shop branches outside the requested radius are excluded"
     );
     assert!(
-        !results.iter().any(|barber| barber.barber_id == draft_barber),
+        !results
+            .iter()
+            .any(|barber| barber.barber_id == draft_barber),
         "draft shops are excluded"
     );
     assert!(
-        !results.iter().any(|barber| barber.barber_id == private_barber),
+        !results
+            .iter()
+            .any(|barber| barber.barber_id == private_barber),
         "shops hidden from public discovery are excluded"
     );
     assert!(
-        !results.iter().any(|barber| barber.barber_id == deactivated_barber),
+        !results
+            .iter()
+            .any(|barber| barber.barber_id == deactivated_barber),
         "deactivated branches are excluded"
     );
     assert!(
-        !results.iter().any(|barber| barber.barber_id == stale_member_barber),
+        !results
+            .iter()
+            .any(|barber| barber.barber_id == stale_member_barber),
         "an active assignment cannot override a terminated membership"
     );
     assert!(
-        !results.iter().any(|barber| barber.barber_id == unlisted_barber),
+        !results
+            .iter()
+            .any(|barber| barber.barber_id == unlisted_barber),
         "unlisted profiles are excluded even when mobile coverage matches"
     );
 }
