@@ -30,6 +30,9 @@ pub mod pg_shop_projection;
 pub mod pg_shop_repository;
 
 #[cfg(test)]
+mod barber_discovery_e2e;
+
+#[cfg(test)]
 mod pg_geographic_area_repository_e2e;
 
 #[cfg(test)]
