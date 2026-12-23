@@ -1,12 +1,12 @@
 # Barberaus — Project Status
 
-**Snapshot date:** 2026-12-22  
+**Snapshot date:** 2026-12-23  
 **Main HEAD after integration:** `36293f3816f6978f50876e3d90fe53a7d0905443`  
 **Merged implementation PRs:** #17–#23  
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest implementation code HEAD:** `6f86a4ffac5d2c43fedfee7d9f8b08e9165a438f` (documentation updates follow this code commit)  
+**Latest implementation code HEAD:** `c69c422f67cd1eee4a5e0269d2464d844b44aaf5` (documentation updates follow this code commit)  
 **Latest full-suite verified code HEAD:** `b4f5cb32abe6aa6dd20723732272b59dfaa244db` — **153 passed, 0 failed, 3 ignored**  
 **Latest targeted BarberProfile/PostgreSQL E2E verified code HEAD:** `b4f5cb32abe6aa6dd20723732272b59dfaa244db` — **1 passed, 0 failed**  
 **Current next slice:** locally verify unified shop/mobile discovery (dedicated PostgreSQL/PostGIS E2E, full Cargo suite and client build), then complete notification/account-deletion integration. ADR-0008 tenant-context and server-side tenant-isolation finalization follows before backend acceptance.  
