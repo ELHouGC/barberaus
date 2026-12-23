@@ -150,7 +150,9 @@
       "follow": "متابعة",
       "followBarber": "تابع الحلاق",
       "viewProfile": "عرض الملف الشخصي لـ {name}",
-      "closeBarberProfile": "إغلاق ملف الحلاق"
+      "closeBarberProfile": "إغلاق ملف الحلاق",
+      "nearestShopDistance": "يبعد {distance} كم عن أقرب محل",
+      "servesYourArea": "يقدم خدماته في منطقتك"
     },
     "filterDistanceTitle": "مسافة البحث",
     "filterServicesTitle": "الخدمات",

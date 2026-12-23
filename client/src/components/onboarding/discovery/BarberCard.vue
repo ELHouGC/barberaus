@@ -39,7 +39,12 @@
       </button>
 
       <p class="mt-1 flex items-center gap-1.5 text-[11px] text-tx-secondary">
-        <span>{{ t('client.discovery.card.distanceAway', { distance: barber.distance_km.toFixed(1) }) }}</span>
+        <span v-if="barber.distance_km !== null">
+          {{ t('client.discovery.card.nearestShopDistance', { distance: barber.distance_km.toFixed(1) }) }}
+        </span>
+        <span v-else>
+          {{ t('client.discovery.card.servesYourArea') }}
+        </span>
       </p>
 
       <div class="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-tx-muted">
