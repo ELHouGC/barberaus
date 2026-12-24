@@ -93,7 +93,15 @@ The first persistence-foundation increment is present on `feat/b2-shop-domain-fo
 - PostgreSQL repository with caller-owned transaction insertion, source-event idempotency, independent realtime/push outbox rows, workspace-scoped reads, and lease-token-protected claims/acknowledgements/retries.
 - Ignored PostgreSQL E2E coverage for workspace separation, cross-account isolation, replay idempotency, transaction rollback and expired-lease reclamation.
 
-The repository is not yet wired into shop event projections. Recipient resolution/event integration, notification HTTP APIs, the worker, Redis Pub/Sub, SSE, device registration and remote push remain outstanding.
+The persistence foundation is now partially wired into Shop event projections:
+
+- Join-request submission creates BARBER inbox items for the shop owner and active managers; approval/rejection notifies the applicant.
+- A barber invitation notifies the invitee; acceptance/decline notifies the original inviter resolved from the retained membership row.
+- Primary membership termination notifies the removed member, while voluntary leave notifies the remaining owner and active managers. Automatically cancelled/revoked related grants and proposals do not create secondary notifications.
+- Recipient resolution and notification/outbox insertion run inside the same PostgreSQL transaction as the Shop projection and audit row.
+- The Shop projection E2E now asserts recipient identities for these transitions and suppression of a redundant self-withdrawal notification. Local verification of this increment is pending.
+
+Still outstanding are manager invitation/grant transitions, ownership-transfer transitions, branch-assignment transitions (including branch deactivation), non-owner account-deletion notifications, notification HTTP APIs, the worker, Redis Pub/Sub, SSE, device registration and remote push.
 
 ## Evidence and references
 
