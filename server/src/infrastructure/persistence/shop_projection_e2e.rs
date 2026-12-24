@@ -84,6 +84,35 @@ async fn seed_barber(pool: &PgPool, user_id: Uuid, display_name: &str) {
     .expect("seed test barber profile through BarberProfileAggregate");
 }
 
+async fn event_notification_recipients(
+    pool: &PgPool,
+    shop_id: Uuid,
+    event_type: &str,
+    membership_id: Uuid,
+) -> Vec<(Uuid, String)> {
+    sqlx::query_as(
+        r#"
+        SELECT notification.recipient_user_id, notification.notification_type
+        FROM notifications AS notification
+        INNER JOIN shop_audit_events AS audit
+            ON audit.shop_id = $2
+           AND audit.event_sequence = notification.source_event_sequence
+           AND audit.event_type = $3
+           AND audit.event_payload ->> 'membership_id' = $4
+        WHERE notification.source_aggregate_type = 'Shop'
+          AND notification.source_aggregate_id = $1
+        ORDER BY notification.recipient_user_id, notification.notification_type
+        "#,
+    )
+    .bind(shop_id.to_string())
+    .bind(shop_id)
+    .bind(event_type)
+    .bind(membership_id.to_string())
+    .fetch_all(pool)
+    .await
+    .expect("read notifications produced by the selected shop event")
+}
+
 /// Exercises the real PostgreSQL event store, CQRS dispatch, relational
 /// projection and PostGIS location writes. It also injects a failure at the
 /// final audit insert to prove the preceding projection writes roll back as
@@ -408,6 +437,30 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("owner can approve assignment test membership");
 
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopJoinRequestSubmitted",
+            assignment_membership.membership_id,
+        )
+        .await,
+        vec![(owner_id, "shop_join_request_received".to_string())]
+    );
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopJoinRequestApproved",
+            assignment_membership.membership_id,
+        )
+        .await,
+        vec![(
+            lifecycle_barber_user,
+            "shop_join_request_approved".to_string()
+        )]
+    );
+
     let central_assignment = shop_app
         .request_branch_assignment(lifecycle_barber_user, shop_id, created_shop.branch_id)
         .await
@@ -495,6 +548,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .terminate_membership(owner_id, shop_id, assignment_membership.membership_id)
         .await
         .expect("membership termination ends the member's current branch assignments");
+
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopMembershipTerminated",
+            assignment_membership.membership_id,
+        )
+        .await,
+        vec![(
+            lifecycle_barber_user,
+            "shop_membership_removed".to_string()
+        )]
+    );
     let assignments_after_termination = shop_app
         .list_branch_assignments_for_manager(owner_id, shop_id)
         .await
@@ -587,6 +654,30 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("shop owner can approve a pending join request");
 
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopJoinRequestSubmitted",
+            approved_request.membership_id,
+        )
+        .await,
+        vec![(owner_id, "shop_join_request_received".to_string())]
+    );
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopJoinRequestApproved",
+            approved_request.membership_id,
+        )
+        .await,
+        vec![(
+            applicant_one,
+            "shop_join_request_approved".to_string()
+        )]
+    );
+
     let rejected_request = shop_app
         .request_to_join(applicant_two, shop_id)
         .await
@@ -596,6 +687,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("shop owner can reject a pending join request");
 
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopJoinRequestRejected",
+            rejected_request.membership_id,
+        )
+        .await,
+        vec![(
+            applicant_two,
+            "shop_join_request_rejected".to_string()
+        )]
+    );
+
     let withdrawn_request = shop_app
         .request_to_join(applicant_three, shop_id)
         .await
@@ -604,6 +709,18 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .withdraw_join_request(applicant_three, shop_id, withdrawn_request.membership_id)
         .await
         .expect("applicant can withdraw their own pending request");
+
+    assert!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopJoinRequestWithdrawn",
+            withdrawn_request.membership_id,
+        )
+        .await
+        .is_empty(),
+        "an applicant withdrawing their own request should not receive a redundant notification"
+    );
 
     let membership_states: Vec<(Uuid, String)> = sqlx::query_as(
         r#"
@@ -690,6 +807,19 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("shop owner can invite an account-owned barber profile");
     assert_eq!(accepted_invitation.status, "pending_acceptance");
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopBarberInvited",
+            accepted_invitation.membership_id,
+        )
+        .await,
+        vec![(
+            applicant_two,
+            "shop_invitation_received".to_string()
+        )]
+    );
 
     let invited_account_inbox = shop_app
         .list_pending_invitations(applicant_two)
@@ -752,6 +882,17 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("invited barber can accept the invitation");
 
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopInvitationAccepted",
+            accepted_invitation.membership_id,
+        )
+        .await,
+        vec![(owner_id, "shop_invitation_accepted".to_string())]
+    );
+
     assert!(
         shop_app
             .list_pending_invitations(applicant_two)
@@ -783,6 +924,17 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         )
         .await
         .expect("invited barber can decline the invitation");
+
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopInvitationDeclined",
+            declined_invitation.membership_id,
+        )
+        .await,
+        vec![(owner_id, "shop_invitation_declined".to_string())]
+    );
 
     let repeated_invitation_response = shop_app
         .decide_shop_invitation(
@@ -1311,6 +1463,21 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .terminate_membership(owner_id, shop_id, accepted_invitation.membership_id)
         .await
         .expect("owner can terminate a manager membership");
+
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopMembershipTerminated",
+            accepted_invitation.membership_id,
+        )
+        .await,
+        vec![(
+            applicant_two,
+            "shop_membership_removed".to_string()
+        )]
+    );
+
     let terminated_manager_projection: (String, String, bool) = sqlx::query_as(
         r#"
         SELECT membership.membership_status, grant_row.grant_status,
@@ -1382,6 +1549,18 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .leave_shop(applicant_three, shop_id)
         .await
         .expect("manager can voluntarily leave the shop");
+
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopMembershipTerminated",
+            reinvitation.membership_id,
+        )
+        .await,
+        vec![(owner_id, "shop_member_left".to_string())]
+    );
+
     let manager_leave_projection: (String, String, bool) = sqlx::query_as(
         r#"
         SELECT membership.membership_status, grant_row.grant_status,
