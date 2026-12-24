@@ -277,7 +277,7 @@ impl NotificationOutbox for PgNotificationRepository {
                     status = 'pending'
                     OR (status = 'processing' AND locked_until <= CURRENT_TIMESTAMP)
                   )
-                ORDER BY available_at ASC, created_at ASC
+                ORDER BY available_at ASC, created_at ASC, id ASC
                 FOR UPDATE SKIP LOCKED
                 LIMIT 1
             )
