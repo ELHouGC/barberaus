@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "183905776267",
+    "project_id": "barberaus",
+    "storage_bucket": "barberaus.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:183905776267:android:5ecda6712bbf66ea0d1a8e",
+        "android_client_info": {
+          "package_name": "com.barberaus.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBjGZKhP0094FggHu2agC5dUbNCzhwlqrQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:183905776267:android:361dbc278f8aa1460d1a8e",
+        "android_client_info": {
+          "package_name": "com.barberaus.app.debug"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBjGZKhP0094FggHu2agC5dUbNCzhwlqrQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

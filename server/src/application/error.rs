@@ -1,5 +1,7 @@
 // application/error.rs
-use crate::domain::errors::{BarberDomainError, ClientDomainError, UserDomainError};
+use crate::domain::errors::{
+    BarberDomainError, ClientDomainError, ShopDomainError, UserDomainError,
+};
 use uuid::Uuid;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -18,6 +20,8 @@ pub enum AppError {
     ClientProfile(ClientDomainError),
     #[error(transparent)]
     BarberProfile(BarberDomainError),
+    #[error(transparent)]
+    Shop(ShopDomainError),
     #[error(transparent)]
     User(UserDomainError),
     #[error("not found: {0:?}")]
@@ -66,6 +70,7 @@ pub enum ConflictKind {
     EmailExists,
     AccountAlreadyVerified,
     AvatarAssetPendingDeletion,
+    IdempotencyKeyReused,
 }
 
 /// One failing field: JSON pointer + i18n key.
@@ -95,6 +100,11 @@ impl From<ClientDomainError> for AppError {
 impl From<UserDomainError> for AppError {
     fn from(e: UserDomainError) -> Self {
         Self::User(e)
+    }
+}
+impl From<BarberDomainError> for AppError {
+    fn from(e: BarberDomainError) -> Self {
+        Self::BarberProfile(e)
     }
 }
 
@@ -129,6 +139,26 @@ impl From<RepoError> for AppError {
                 source: Box::new(e),
             },
             RepoError::Unexpected { .. } => AppError::Internal(Box::new(e)),
+        }
+    }
+}
+
+impl From<ShopDomainError> for AppError {
+    fn from(error: ShopDomainError) -> Self {
+        Self::Shop(error)
+    }
+}
+
+impl From<crate::cqrs::BarberProfileProjectionRecoveryError> for AppError {
+    fn from(error: crate::cqrs::BarberProfileProjectionRecoveryError) -> Self {
+        match error {
+            crate::cqrs::BarberProfileProjectionRecoveryError::EventStore(source) => source.into(),
+            crate::cqrs::BarberProfileProjectionRecoveryError::Projection(source) => {
+                AppError::Unavailable {
+                    dependency: "barber_profile_projection",
+                    source: Box::new(source),
+                }
+            }
         }
     }
 }

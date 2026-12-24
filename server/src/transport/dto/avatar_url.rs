@@ -155,9 +155,7 @@ impl AvatarUrl {
         let [folder, owner, file] = rest else {
             return Err(AvatarUrlError::WrongStructure);
         };
-        let (file_stem, extension) = file
-            .rsplit_once('.')
-            .ok_or(AvatarUrlError::BadExtension)?;
+        let (file_stem, extension) = file.rsplit_once('.').ok_or(AvatarUrlError::BadExtension)?;
         if file_stem.is_empty()
             || !ALLOWED_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
         {

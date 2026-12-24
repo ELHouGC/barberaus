@@ -38,7 +38,14 @@
       </button>
 
       <p class="mt-1 flex items-center gap-1.5 text-[11px] text-tx-secondary">
-        <span>{{ barber.distance_km.toFixed(1) }} km away</span>
+        <span v-if="barber.distance_km !== null">{{ barber.distance_km.toFixed(1) }} km to nearest shop</span>
+        <span v-else>Serves your area</span>
+      </p>
+      <p
+        v-if="barber.work_arrangements.some((arrangement) => arrangement.kind === 'mobile_service_area') && barber.distance_km !== null"
+        class="mt-1 text-[10px] text-tx-muted"
+      >
+        Also offers home visits
       </p>
 
       <div class="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-tx-muted">

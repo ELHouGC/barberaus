@@ -25,10 +25,6 @@ pub enum UserAccountEvent {
         user_id: Uuid,
         verified_at: DateTime<Utc>,
     },
-    BarberProfileEnabled {
-        user_id: Uuid,
-        enabled_at: DateTime<Utc>,
-    },
 }
 
 impl DomainEvent for UserAccountEvent {
@@ -36,7 +32,6 @@ impl DomainEvent for UserAccountEvent {
         match self {
             UserAccountEvent::UserRegistered { .. } => "UserRegistered".to_string(),
             UserAccountEvent::EmailVerified { .. } => "EmailVerified".to_string(),
-            UserAccountEvent::BarberProfileEnabled { .. } => "BarberProfileEnabled".to_string(),
         }
     }
 
@@ -44,7 +39,6 @@ impl DomainEvent for UserAccountEvent {
         match self {
             UserAccountEvent::UserRegistered { .. } => "1.0".to_string(),
             UserAccountEvent::EmailVerified { .. } => "1.0".to_string(),
-            UserAccountEvent::BarberProfileEnabled { .. } => "1.0".to_string(),
         }
     }
 }
@@ -90,7 +84,6 @@ fn default_registered_at() -> DateTime<Utc> {
     DateTime::from_timestamp(0, 0).unwrap_or_else(Utc::now)
 }
 
-
 #[cfg(test)]
 mod avatar_event_tests {
     use chrono::Utc;
@@ -103,7 +96,8 @@ mod avatar_event_tests {
         let asset_id = Uuid::new_v4();
         let event = ClientProfileEvent::AvatarUpdated {
             asset_id,
-            avatar_url: "https://res.cloudinary.com/demo/image/upload/avatars/user/new.jpg".to_string(),
+            avatar_url: "https://res.cloudinary.com/demo/image/upload/avatars/user/new.jpg"
+                .to_string(),
             crop_coordinates: crate::domain::user::value_objects::CropCoordinates {
                 x: 0,
                 y: 0,
@@ -113,11 +107,12 @@ mod avatar_event_tests {
         };
 
         let payload = serde_json::to_value(event).unwrap();
-        assert_eq!(
-            payload["AvatarUpdated"]["asset_id"],
-            asset_id.to_string()
+        assert_eq!(payload["AvatarUpdated"]["asset_id"], asset_id.to_string());
+        assert!(
+            payload["AvatarUpdated"]
+                .get("previous_avatar_url")
+                .is_none()
         );
-        assert!(payload["AvatarUpdated"].get("previous_avatar_url").is_none());
     }
 
     #[test]
@@ -129,9 +124,6 @@ mod avatar_event_tests {
         };
 
         let payload = serde_json::to_value(event).unwrap();
-        assert_eq!(
-            payload["AvatarRemoved"]["asset_id"],
-            asset_id.to_string()
-        );
+        assert_eq!(payload["AvatarRemoved"]["asset_id"], asset_id.to_string());
     }
 }

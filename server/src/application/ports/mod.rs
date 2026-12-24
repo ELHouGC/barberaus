@@ -1,9 +1,12 @@
 pub mod auth_repository;
-pub mod email_verification_repository;
-pub mod repo_error;
-pub mod verification_recovery_outbox;
 pub mod avatar_asset_cleanup_outbox;
-pub mod style_photo_catalog_repository;
-pub mod location_resolver;
 pub mod barber_discovery_repository;
 pub mod barber_profile_repository;
+pub mod email_verification_repository;
+pub mod geographic_area_repository;
+pub mod location_resolver;
+pub mod notification;
+pub mod repo_error;
+pub mod shop_repository;
+pub mod style_photo_catalog_repository;
+pub mod verification_recovery_outbox;

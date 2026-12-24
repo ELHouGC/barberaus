@@ -1,10 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    application::{
-        error::{AppError, Violation},
-        ports::location_resolver::{LocationSuggestion, ResolvedLocation},
-    },
+use crate::application::{
+    error::{AppError, Violation},
+    ports::location_resolver::{LocationSuggestion, ResolvedLocation},
 };
 
 #[derive(Debug, Deserialize)]
@@ -89,6 +87,10 @@ pub struct LocationSearchSuggestionResponse {
     pub region: Option<String>,
     pub country: Option<String>,
     pub country_code: Option<String>,
+    pub osm_type: Option<String>,
+    pub osm_id: Option<i64>,
+    pub feature_class: Option<String>,
+    pub feature_type: Option<String>,
 }
 
 impl From<LocationSuggestion> for LocationSearchSuggestionResponse {
@@ -103,6 +105,10 @@ impl From<LocationSuggestion> for LocationSearchSuggestionResponse {
             region: location.region,
             country: location.country,
             country_code: location.country_code,
+            osm_type: location.osm_type,
+            osm_id: location.osm_id,
+            feature_class: location.feature_class,
+            feature_type: location.feature_type,
         }
     }
 }
@@ -113,46 +119,56 @@ mod tests {
 
     #[test]
     fn accepts_valid_coordinate_bounds() {
-        assert!(ReverseLocationRequest {
-            latitude: 90.0,
-            longitude: -180.0,
-        }
-        .validate()
-        .is_ok());
+        assert!(
+            ReverseLocationRequest {
+                latitude: 90.0,
+                longitude: -180.0,
+            }
+            .validate()
+            .is_ok()
+        );
     }
 
     #[test]
     fn rejects_out_of_range_latitude_and_longitude() {
-        assert!(ReverseLocationRequest {
-            latitude: 90.1,
-            longitude: 0.0,
-        }
-        .validate()
-        .is_err());
+        assert!(
+            ReverseLocationRequest {
+                latitude: 90.1,
+                longitude: 0.0,
+            }
+            .validate()
+            .is_err()
+        );
 
-        assert!(ReverseLocationRequest {
-            latitude: 0.0,
-            longitude: -180.1,
-        }
-        .validate()
-        .is_err());
+        assert!(
+            ReverseLocationRequest {
+                latitude: 0.0,
+                longitude: -180.1,
+            }
+            .validate()
+            .is_err()
+        );
     }
 
     #[test]
     fn rejects_non_finite_coordinates() {
-        assert!(ReverseLocationRequest {
-            latitude: f64::NAN,
-            longitude: 0.0,
-        }
-        .validate()
-        .is_err());
+        assert!(
+            ReverseLocationRequest {
+                latitude: f64::NAN,
+                longitude: 0.0,
+            }
+            .validate()
+            .is_err()
+        );
 
-        assert!(ReverseLocationRequest {
-            latitude: 0.0,
-            longitude: f64::INFINITY,
-        }
-        .validate()
-        .is_err());
+        assert!(
+            ReverseLocationRequest {
+                latitude: 0.0,
+                longitude: f64::INFINITY,
+            }
+            .validate()
+            .is_err()
+        );
     }
 
     #[test]

@@ -6,7 +6,7 @@
 
 The client onboarding/discovery foundation and initial barber-profile onboarding are the current platform base. PRs #22 and #23 contain the capability/workspace separation and initial owned barber-profile flow. The user reports 100 Rust tests passing and has run Android E2E; two client-side regressions were found and targeted fixes pushed afterward. Those latest fixes still need a focused retest.
 
-**The next milestone is B2 — shops, memberships, branches, and mobile coverage.** Continue the barber platform in its agreed order: B2 work arrangements, B3 service catalogue and barber-owned service management, B4 availability and schedules, then B5 booking workflow.
+**B2 — shops, memberships, branches and local mobile-service areas — is the active milestone.** The shop foundation, membership/manager/ownership lifecycles, publication/visibility/closure, branch assignments, mobile-area selection/API and unified shop/mobile discovery are implemented on draft PR #25. The user reports `cargo fmt --check` clean, `cargo test --no-run` passed, full `cargo test` **153 passed, 0 failed, 4 ignored**, the dedicated unified discovery PostgreSQL/PostGIS E2E **1 passed, 0 failed**, and the client production build passed (`npm run build` from `client/`). The discovery E2E was run separately because it is ignored by the default suite. The remaining B2 backend order is lifecycle notification delivery and non-owner account-deletion integration using the accepted architecture in [ADR-0009](decisions/ADR-0009-notification-delivery-and-realtime.md) → selected-shop tenant-context and server-side authorization finalization under proposed [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md), all before backend acceptance. The selected-shop picker and switching UX remain part of the subsequent B2 frontend integration pass. The agreed delivery order remains B2 backend → B2 frontend → B3.
 
 Do not jump to the booking workflow while its foundations are not yet delivered. Community sharing is recorded as a later feature and is deferred behind this roadmap.
 
@@ -25,30 +25,39 @@ This is the agreed delivery order. The current next milestone is B2. Booking is 
 
 | Milestone | Scope |
 |---|---|
-| **B2** | Shops, memberships, branches, mobile coverage |
+| **B2** | Shops, memberships, branches, local mobile-service areas |
+| **B2 backend finalization** | Finalize selected-shop context design, review/complete server-side tenant authorization and cross-tenant tests before backend acceptance; integrate the selected-shop experience in the subsequent B2 frontend pass |
 | **B3** | Service catalogue and barber-owned service management |
 | **B4** | Availability and schedules |
 | **B5** | Booking workflow |
 | **Later** | Payments, cancellations, reviews and business analytics |
 
-### B2 — current next milestone
+### B2 — active milestone (complete backend first, then frontend integration)
 
 - Design and implement first-class shops and shop-owned branches.
 - Support multiple authorized shop memberships per barber.
 - Require explicit barber-to-branch assignments; joining a shop does not imply working at every branch.
-- Support mobile/home-visit coverage worldwide by selected towns/communes or their local administrative equivalents, using the existing self-hosted Nominatim service and OpenStreetMap data. Keep the domain model country-neutral and account for differing administrative levels and naming. The Algeria-only development extract is due to local capacity, not product scope; re-import a suitable extract if required objects or boundaries are missing. Do not introduce a separate geocoder or geographic dataset unless Nominatim/OSM proves insufficient. Shop and mobile arrangements can coexist; mobile-only barbers need no shop.
+- Support optional mobile/home-visit services within barber-selected towns, communes or their local administrative equivalents, using the existing self-hosted Nominatim service and OpenStreetMap data. Keep the model country-neutral and account for country-specific administrative naming and hierarchy. This is a local service area for an individual barber, not worldwide availability. Barberaus itself must support users and location workflows across countries. The Algeria-only development extract is a local capacity constraint, not product scope; re-import a suitable extract when testing areas outside Algeria. Do not introduce another geocoder or geographic dataset unless Nominatim/OSM proves insufficient. Shop and mobile arrangements can coexist; mobile-only barbers need no shop.
 - Reuse the existing PostGIS `locations` table as canonical physical locations.
 - Use OpenStreetMap-derived map tiles for branch pin selection, with a configurable production-appropriate tile provider/deployment and visible attribution.
 - Inspect and deliberately evolve `barber_location_assignments`; the current development database is disposable, so no legacy row backfill is required. Verify all migrations from an empty database.
-- Define shop creation, joining/approval, membership lifecycle, and branch-management authorization before implementing those operations.
+- Keep shop membership, manager-grant lifecycle and branch authorization aligned with ADR-0003. Shop lifecycle, branch assignments, mobile-area APIs and unified shop/mobile discovery are locally verified. The unified discovery implementation under [ADR-0007](decisions/ADR-0007-barber-mobile-service-areas.md) has passed its dedicated PostgreSQL/PostGIS E2E (**1 passed, 0 failed**); the default full suite reports **153 passed, 0 failed, 4 ignored**. Complete the remaining B2 backend in this order: (1) lifecycle notification architecture and delivery for committed membership/manager/ownership-transfer transitions, plus non-owner account-deletion integration; (2) B2 backend finalization for shop tenant context: settle the selected-shop context contract, audit every shop-scoped read/write for tenant isolation, implement any missing server-side context/authorization support, and add cross-tenant/stale-membership tests under [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md). Then run the full backend acceptance suite. Only after backend acceptance, carry out the dedicated frontend integration pass, including the shop picker, selected-shop switching/navigation and stale-context recovery alongside existing shop workflows, local service-area management, unified discovery and MapLibre/Stadia branch-location UX. Start B3 only after that pass.
 - Keep customer home-visit destinations out of public work-arrangement data; they belong to a future reservation.
 - Defer Support-approved branch hard deletion and closed-shop owner account-deletion resolution until a future Backoffice management system exists. In B2, branch deactivation is supported but hard deletion is not; owner account deletion remains blocked while the account owns a closed shop.
 
 B2 excludes service CRUD, schedules, slot availability, booking APIs/UI, payments, cancellations, and reviews.
 
+### B2 backend finalization — shop tenant context and multi-shop authorization
+
+After implementing and verifying notifications on the accepted ADR-0009 architecture and completing non-owner account deletion, finalize the selected-shop context contract and complete any missing server-side tenant enforcement before B2 backend acceptance. Review every shop-scoped read/write, validate current membership and owner/manager permissions from persisted state, keep branch assignment checks separate, and add cross-tenant and stale-membership tests.
+
+Keep `CLIENT` and `BARBER` as the broad workspaces; selecting a shop is a separate tenant context inside the Barber workspace. A barber's global profile and mobile-service areas remain usable without a selected shop. Do not assume an `active_shop_id` JWT claim or a shop-switch endpoint without evaluating request-scoped and session-scoped alternatives.
+
+The selected-shop picker, navigation/switching and stale-context recovery are integrated during the subsequent **B2 frontend integration pass**. This work must be complete before B3 service workflows because B3 offerings have branch applicability, while B4 schedules/availability also depend on shop/branch boundaries. See [ADR-0008 — Shop tenant context and multi-shop switching](decisions/ADR-0008-shop-tenant-context-and-switching.md). The architecture is proposed and not yet implemented.
+
 ### B3 — service catalogue and barber-owned service management
 
-After B2, design the suggested service catalogue and barber-owned offerings separately from specialties. Service records will need approved customer-facing identity, price/currency, duration, active state, and delivery/branch applicability. Detailed contracts are B3 work; do not implement them in B2.
+After the tenant-context prerequisite, design the suggested service catalogue and barber-owned offerings separately from specialties. Service records will need approved customer-facing identity, price/currency, duration, active state, and delivery/branch applicability. Detailed contracts are B3 work; do not implement them in B2.
 
 ### B4 — availability and schedules
 
@@ -138,7 +147,7 @@ When the API is deployed behind a trusted Cloudflare edge, it may use the `CF-IP
 
 The client point and radius are request-scoped discovery inputs only. Do not add a profile/event/read-model field or client-location table for them. Avoid logging precise coordinates or typed place queries. Show OpenStreetMap attribution. No public Nominatim dependency is used.
 
-The current development import contains Algeria only because the local environment has limited storage and compute capacity. This does not make Barberaus an Algeria-only product: B2 data contracts and behavior must be worldwide and country-neutral. The development Nominatim database can be re-imported with a larger or different extract when needed. A production launch must provision and maintain Nominatim data with worldwide coverage suitable for expected usage; country hints only optimize search within whatever data is imported.
+The current development import contains Algeria only because the local environment has limited storage and compute capacity. This does not make Barberaus an Algeria-only product: application behavior and geographic data contracts must be country-neutral. The mobile-service area selected by an individual barber remains local to the places they serve. The development Nominatim database can be re-imported with a larger or different extract when needed. A production launch must provision and maintain Nominatim data for the countries where Barberaus is launched; country hints only optimize search within whatever data is imported.
 
 #### Real barber profile suggestions
 

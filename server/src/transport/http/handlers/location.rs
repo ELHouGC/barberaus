@@ -71,8 +71,7 @@ pub async fn handle_search_locations(
     })?;
     let request = payload.validate()?;
 
-    let country_hint =
-        trusted_network_country(&headers, state.config.trust_cloudflare_ip_country);
+    let country_hint = trusted_network_country(&headers, state.config.trust_cloudflare_ip_country);
     let suggestions = state
         .location_resolution
         .search(&request.query, country_hint.as_deref())

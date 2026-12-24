@@ -152,6 +152,31 @@ All routes are under `/api/v1` unless noted. "Public" means the route is not beh
 | `POST /auth/session/refresh` | Refresh credential | Reads the refresh token from a cookie or the `X-Refresh-Token` header, rotates it, and returns a new access token and cookie. |
 | `POST /auth/session/logout` | Bearer token and refresh credential | Blacklists the access token, deletes the Redis refresh entry, and clears the cookie. |
 
+### Shops (B2.1 draft foundation)
+
+All shop routes require bearer authentication. `POST /api/v1/me/shops` also requires an `Idempotency-Key` header containing a UUID. Generate this UUID once per logical create request and reuse it for every retry. The key is scoped to the authenticated owner; the server derives stable shop, owner-membership, first-branch and first-location IDs from it. Reusing the same key with a different create payload returns `409 IDEMPOTENCY_KEY_REUSED`.
+
+| Method and path | Behavior |
+|---|---|
+| `GET /api/v1/me/shops` | Lists shops where the account has active membership. |
+| `POST /api/v1/me/shops` | Creates a private draft shop and its first explicitly confirmed branch. Requires `Idempotency-Key: <uuid>`. |
+| `POST /api/v1/me/shops/{shop_id}/branches` | Adds a confirmed branch. |
+| `POST /api/v1/me/shops/{shop_id}/branches/{branch_id}/deactivate` | Reversibly deactivates a branch. |
+| `POST /api/v1/me/shops/{shop_id}/branches/{branch_id}/reactivate` | Reactivates a branch. |
+
+After each shop command, the application checks the event stream against the projection. If projection dispatch failed, it attempts ordered replay before reporting success. This is retry-on-access recovery, not a background projection worker.
+
+### Barber profile and mobile-service areas
+
+All BarberProfile routes below require bearer authentication. The mobile-area endpoints act only on the BarberProfile owned by the authenticated account; no user ID or polygon geometry is accepted from the client.
+
+| Method and path | Behavior |
+|---|---|
+| `GET /api/v1/me/barber-profile/mobile-service-areas` | Returns the authenticated barber's selected mobile/home-visit areas. An account without an owned BarberProfile receives `404 BARBER_PROFILE_NOT_FOUND`; an existing profile with no mobile offer receives an empty array. |
+| `PUT /api/v1/me/barber-profile/mobile-service-areas` | Replaces the complete selection. Body: `{ "areas": [{ "osm_type": "relation", "osm_id": 12345 }] }`. Each item must identify an OSM way or relation with a resolvable administrative Polygon/MultiPolygon boundary. The server resolves geometry through configured Nominatim and validates it with PostGIS; client-supplied geometry is never trusted. Send `{ "areas": [] }` to clear the mobile offer. |
+
+The current implementation is in B2 and awaits local API/PostgreSQL E2E verification. If an OSM object cannot be resolved as a supported administrative boundary, the response includes a `validation.unsupported_area_boundary` field violation. Configure `NOMINATIM_BASE_URL` for writes; without a configured resolver, area replacement reports the Nominatim dependency as unavailable. Required OpenStreetMap attribution and production ODbL review remain before production launch.
+
 ### Client profile and styles
 
 The three routes marked "Bearer" use the `require_auth` middleware.
@@ -285,24 +310,34 @@ Account activation updates `email_verifications` and `user_credentials` in one t
 
 ## Testing
 
-```sh
+The regular suite contains database-independent unit and route tests:
+
+```powershell
 cd server
 cargo test
 ```
 
-Tests live next to the modules they cover. They exercise:
+The PostgreSQL-backed shop projection E2E test is kept ignored in the regular suite because it requires a dedicated PostgreSQL database with PostGIS. It applies the complete migration sequence and exercises the real PostgreSQL event store and CQRS projection.
 
-- avatar URL policy and Cloudinary signature generation
-- style catalog parsing and ID resolution
-- aggregate state transitions and replay
-- account-view projection
-- refresh-token extraction
-- route validation
-- unauthenticated access to protected preferences
+Create an **empty, disposable test database** on the PostGIS instance. Do not point this test at the development database, shared environments or production. From PowerShell:
 
-Some route tests use a lazy PostgreSQL pool, so this is not a full database-backed integration suite. There is no dedicated test directory and no frontend test suite.
+```powershell
+$env:TEST_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/barberaus_shop_projection_test"
+cargo test shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records -- --ignored --nocapture
+```
 
-Projection tests cover account identity and client-profile state, including avatar, style-preference and follow updates. Run the complete suite after applying the renamed migrations; no verification result is claimed for the account-view refactor in this branch.
+The test verifies shop creation, owner membership, branch lifecycle events, ordered audit rows and PostGIS coordinates. It then injects a failure at the final audit insert. The event remains committed, while the whole relational/PostGIS projection transaction rolls back. After removing the injected failure, it retries the same application-level create request with the same idempotency key; the original shop is projected and the original IDs are returned without appending another event. Repeating the request is safe, while reusing the key with a different payload returns a conflict.
+
+The BarberProfile/PostgreSQL E2E is also ignored in the regular suite. Run it against a separate empty, disposable PostGIS database:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/barberaus_barber_profile_test"
+cargo test barber_profile_cqrs_projects_onboarding_and_retains_its_event_history -- --ignored --nocapture
+```
+
+In addition to profile creation/recovery, this E2E exercises mobile-area list/replace/clear through the application service, owner scoping, reuse of shared OSM boundaries by two barber profiles, overlapping boundary coverage, idempotency and recovery after a failed mobile-area projection. It creates and removes its test identities, selected-area rows and test boundaries. Do not run it against development or production data.
+
+Tests live next to the modules they cover. Do not add CI workflows.
 
 ## Known limitations
 

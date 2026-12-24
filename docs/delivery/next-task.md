@@ -1,140 +1,262 @@
 # Delivery Handoff — B2 Work Arrangements
 
-**Snapshot date:** 2026-12-18  
+**Snapshot date:** 2026-12-23  
 **Repository:** `ELHouGC/barberaus`  
-**Current implementation branch:** `feat/barber-profile-creation`  
-**Capability/workspace PR:** [#22](https://github.com/ELHouGC/barberaus/pull/22), draft  
-**Initial barber onboarding PR:** [#23](https://github.com/ELHouGC/barberaus/pull/23), draft, stacked on #22  
-**Documentation PR:** [#24](https://github.com/ELHouGC/barberaus/pull/24), draft, stacked on #23
+**Implementation branch:** `feat/b2-shop-domain-foundation`  
+**B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
+**Merged prerequisites:** PR #22, #23 and #24  
+**Current milestone:** B2 — Shops, memberships, branches and local mobile service areas  
+**Latest verified code/test HEAD:** `5049c55e25bdb5559c2dc7e5a7cced967cd1f4c6` (the branch head before these documentation-only updates; the last code commit was formatting-only).  
+**Latest full `cargo test`:** **153 passed, 0 failed, 4 ignored**.  
+**Unified shop/mobile discovery PostgreSQL/PostGIS E2E:** `unified_discovery_returns_eligible_shop_and_mobile_arrangements_once` — **1 passed, 0 failed**. This test is ignored by the default suite and was run separately.  
+**Client production build:** `cd client; npm run build` — passed (`✓ built in 4.63s`).  
+**Rust checks:** `cargo fmt --check` clean; `cargo test --no-run` passed.  
+**Verified B2 geographic/discovery slices:** owner-scoped mobile-service-area GET/PUT and unified shop/mobile discovery are implemented and locally verified.  
+**Accepted notification architecture:** ADR-0009 is accepted. Use PostgreSQL inbox + transactional outbox, Redis Pub/Sub live fan-out, authenticated Axum SSE for foreground updates and FCM/APNs for background/terminated mobile delivery. Android/iOS streaming and native-push integration proofs are implementation gates, not reasons to replace the durable architecture.  
+**Current next slice:** define the notification event/recipient matrix and transaction boundaries from the existing ShopAggregate/projection flows, then implement the durable PostgreSQL inbox/outbox and commit-safe notification creation for the first lifecycle event.  
+**B2 backend finalization:** after these domain slices, finalize the selected-shop tenant-context contract, review/complete server-side cross-tenant authorization, and add stale-membership/tenant-isolation tests under [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md) before backend acceptance.  
+**Agreed delivery sequence:** finish B2 backend slices and tenant-context finalization → backend acceptance → integrate B2 frontend workflows including selected-shop switching → start B3
 
-## Current implementation and verification
+## Current state
 
-- PRs #17–#21 are merged. PR #21 split account/client views from normalized barber profiles.
-- PR #22 implements canonical barber ownership, typed `active_workspace`, protected workspace switching, and client auth changes.
-- PR #23 implements initial owned barber-profile creation, specialty catalogue, Vue onboarding, minimal Barber workspace, and workspace return.
-- The user reports **100 Rust tests passing** and has run Android E2E against the initial onboarding integration.
-- Android E2E exposed two client-side issues: the client avatar did not show after returning to Client, and the capability card showed a stale “Become a Barber” action.
-- Three targeted fixes have been pushed to PR #23:
-  - [Use current barber capability in the client home card](https://github.com/ELHouGC/barberaus/commit/6762a97c4ed83ecf42f4ace3e23d062b72ef42d8)
-  - [Refresh the client projection on workspace return](https://github.com/ELHouGC/barberaus/commit/eb0293b7becb808003062af4a1fe6736b387f9fb)
-  - [Refresh the client projection after onboarding](https://github.com/ELHouGC/barberaus/commit/cab63b70ed7733a2c52d97852147675ee5586d5b)
-- Those latest UI fixes still need the user's focused Android retest. Do not claim they are verified until the user reports the result.
-- No implementation PR has been merged without explicit approval.
+### B2.1 — Shop and first-branch foundation
 
-## Agreed roadmap — preserve this order
+Implemented on the feature branch:
 
-| Milestone | Scope |
-|---|---|
-| **B2** | Shops, memberships, branches, mobile coverage |
-| **B3** | Service catalogue and barber-owned service management |
-| **B4** | Availability and schedules |
-| **B5** | Booking workflow |
-| **Later** | Payments, cancellations, reviews and business analytics |
+- `shops`, `shop_memberships`, `shop_branches` and `shop_audit_events`.
+- A per-shop `ShopAggregate` event stream for private draft creation, initial confirmed branch, branch addition, reversible deactivation and reactivation.
+- Atomic normalized projections into shop, owner-membership, branch, audit and existing PostGIS `locations` records.
+- Authenticated list/create/add/deactivate/reactivate endpoints. Initial shop creation requires an owned barber profile.
+- Shop creation uses an owner-scoped UUID `Idempotency-Key`; stable derived IDs make a same-intent retry return the original shop and branch.
+- Event/projection head checks and ordered, idempotent replay repair incomplete projections on access. Branch commands verify projection currency before and after execution.
 
-Community sharing is also deferred for later. See [Community and Sharing](../product/specs/community-sharing.md).
+**User verification at code HEAD `8fbae02`:**
+- Regular `cargo test`: 107 passed, 0 failed, 1 ignored.
+- Dedicated PostgreSQL/PostGIS projection-recovery E2E: 1 passed, 0 failed.
+- The E2E covers the ShopApp create/add/deactivate/reactivate path, a failed projection transaction, retry-based repair, stable IDs, no duplicate event/rows, and idempotency-key payload conflict.
 
-**Do not start B5 booking now. The next milestone is B2.**
+Projection recovery is retry-on-access, not a background worker or durable retry queue. The CQRS query interface still does not propagate projection errors directly to command callers; an event can remain committed while its relational projection is unavailable until a retry succeeds. This limitation is documented in ADR-0002.
 
-## Next task — B2 source and domain audit
+### B2.2 — Membership lifecycle and shop authorization
 
-Before changing code or schema, inspect the actual implementation and map the existing relationships:
+**The B2.2 schema and first membership-request workflow are implemented and locally verified at `24ed7cd357d4b0e4f50010176ce145d9775e75ac`.**
 
-1. Read the migrations defining `barber_profiles`, `locations`, and `barber_location_assignments`.
-2. Trace every backend query/command/API that reads or writes barber locations and discovery results.
-3. Inspect `AuthContext`, `barber_profiles.user_id`, and the current authorization patterns to ground shop membership permissions.
-4. Reuse the documented self-hosted Nominatim/OSM integration for a worldwide product. Inspect the existing adapter and current development extract for the OSM object identifiers and boundary geometry needed by mobile coverage. The Algeria-only extract is a local resource-capacity choice; if it lacks the needed objects, re-import a suitable larger or different extract rather than constraining the product or adding another geocoder by default.
-5. Record the exact current schema and constraints, then propose the smallest normalized B2 model.
+- Migrations: `server/migrations/20261219100000_b2_membership_lifecycle.sql` and `server/migrations/20261220120000_b2_shop_invitation_inbox_index.sql` (user-leading partial index for pending inbox reads).
+- ADR: [ADR-0003 — Shop membership, manager authority and ownership transfer](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
+- Barber identity and profile lifecycle correction: [ADR-0004 — Barber profile ownership and event-sourced lifecycle](decisions/ADR-0004-barber-profile-event-sourced-lifecycle.md).
+- Existing `shop_memberships` now admits an explicit `cancelled` terminal state and constrains pending states to their matching join origin.
+- `shop_manager_grants` represents manager invitation/acceptance/revocation separately from barber membership and branch assignment.
+- `shop_ownership_transfers` stores a two-party transfer proposal against two existing membership records.
+- `server/build.rs` now watches the migrations directory and existing SQL files. SQLx `migrate!()` embeds migrations at compile time; without a Cargo build-script watcher, adding a migration may not cause the embedded migrator to be rebuilt.
 
-**Phase 0 constraints confirmed by the product owner:**
+The first PostgreSQL E2E run returned `VersionMissing(20261219100000)` because SQLx's compile-time embedded migrator was stale. `server/build.rs` now watches the migration directory and SQL files; after rebuilding, the user reran the full suite and E2E successfully. Do not delete migration history rows or reset the database to work around future stale-binary symptoms.
 
-- The current development database is disposable. B2 does not need to backfill or preserve its existing development rows. Design the new schema, reset the local database, and verify the complete migration sequence from an empty database. This is not authorization to discard future shared or production data.
-- Keep the existing self-hosted Nominatim service and Barberaus integration as the geographic platform. Design mobile coverage for worldwide use, not only Algeria. The current Algeria-only import is due to development storage/compute limits, not a product limitation; if it lacks required town/commune OSM objects or polygons, re-import a larger or different extract suitable for the development task. Extend the existing adapter/DTO as needed. Production deployment must provision and update Nominatim data for the intended worldwide coverage.
-- Use MapLibre GL JS in the Vue/Tauri WebView with vector tiles; Stadia Maps is the initial hosted integration target, but the provider/style URL and credentials remain configurable. Use Stadia source zoom 0–14 with a provisional branch-picker camera maximum of 18 via overzoom, and preserve provider source `maxzoom` from TileJSON/style metadata. Start with MapLibre's default dynamic cache, honor permitted local HTTP cache headers, avoid prefetch and duplicate map instances, and do not implement server-side caching/proxying or offline tile packs. Keep attribution, protect/rotate credentials, enable credit alerts, and verify WebGL2 on actual Android/iOS WebViews. The detailed contract is in [External Integrations](../architecture/external-integrations.md).
-- Support-approved branch hard deletion and Support-assisted resolution of closed-shop ownership before account deletion require a Backoffice management system. Defer that Backoffice and both support workflows beyond B2. In B2, branch hard deletion is unavailable (reversible owner-controlled deactivation remains supported), and account deletion stays blocked while the account owns a closed shop until the future support process exists.
+**Verified on 2026-12-19 at `24ed7cd357d4b0e4f50010176ce145d9775e75ac`:** the complete migration sequence, including this migration, applied successfully. The full `cargo test` suite reported **111 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E reported **1 passed, 0 failed**.
 
-The B2 design must support:
+### First workflow slice implemented and locally verified
 
-- A barber belonging to multiple shops.
-- Multiple branches per shop, each with one canonical PostGIS location.
-- Explicit assignments for the particular branches where each barber works.
-- Membership authorization and shop roles/lifecycle.
-- Mobile/home-visit coverage by stable commune/town IDs, alongside or independently of shop work.
-- A mobile-only barber with no shop affiliation.
-- Customer destination addresses remaining separate from public work arrangements.
+- Added `ShopMembershipSnapshot` state and CQRS commands/events for barber join-request submission, owner approval/rejection and applicant withdrawal.
+- Added transactional projection updates into `shop_memberships` and `shop_audit_events`.
+- Added application-level barber-profile ownership validation and projection-current checks around mutations.
+- Added owner/active-manager-filtered pending-request listing and authenticated routes:
+  - `POST /api/v1/shops/{shop_id}/join-requests`
+  - `GET /api/v1/me/shops/{shop_id}/join-requests`
+  - `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/approve`
+  - `POST /api/v1/me/shops/{shop_id}/join-requests/{membership_id}/reject`
+  - `POST /api/v1/shops/{shop_id}/join-requests/{membership_id}/withdraw`
+- Domain tests cover pending/active states, duplicate active/pending requests, owner-only review before manager grants, active-manager review, applicant-only withdrawal, terminal-history retention and rejoining with a new membership ID.
+- The PostgreSQL/PostGIS E2E now covers approval, rejection, withdrawal, pending-list owner filtering, duplicate pending rejection and non-barber account rejection. The user ran the full suite and dedicated PostgreSQL/PostGIS E2E on the branch head stated above; the join-request paths passed.
 
-### B2 source audit — current implementation facts
+**Remaining B2 backend scope:** unified shop/mobile discovery and the owner-scoped mobile-area API are implemented and locally verified. Next, complete lifecycle notification delivery and non-owner account-deletion integration; then finalize selected-shop tenant context and cross-tenant authorization/tests under ADR-0008 before backend acceptance. The product behavior and implemented query contract are recorded in ADR-0007. The first preparatory code slice exposes optional OSM object identity and feature metadata in location-search suggestions. The user locally verified the focused mapping test and full Cargo suite at `44b9a66`: **133 passed, 0 failed, 2 ignored**; `npm run build` also passed. The selected-boundary resolver is locally verified: it resolves selected OSM ways/relations through Nominatim, requires exact OSM identity and an administrative boundary Polygon/MultiPolygon, and exposes the resolved metadata/GeoJSON through the application service. The shared-area persistence slice adds migration `20261221150000_b2_geographic_areas.sql`, deterministic OSM-identity area IDs, a PostGIS-backed `geographic_areas` upsert with topology/dimension/WGS84 validation, and the separate `barber_mobile_service_areas` relation. The five focused service unit tests passed. The user then reported the complete `cargo test` suite at branch HEAD `267df8913ad1f27a42ff0e2d00976c9ecc79529e`: **143 passed, 0 failed, 3 ignored** (146 tests total), and the dedicated PostgreSQL/PostGIS catalogue/relation E2E: **1 passed, 0 failed**. This verifies the migration, geometry normalization and rejection, stable OSM identity/upsert behavior, and the barber-area FK/uniqueness relation. The earlier `ST_NDims` test decoder mismatch (`INT2` vs Rust `i32`) was corrected to `i16` in `6fe11e86e6c9613163068a8fbe727583c21d7626`. The catalogue and relation are locally verified. The BarberProfile-owned selection slice is now implemented and user-verified: `SetMobileServiceAreas` appends `MobileServiceAreasSet`, canonicalizes the selected UUID set, rejects duplicate/nil IDs, treats an unchanged set as a no-op, and uses an empty set to disable mobile service. The custom PostgreSQL projection updates the profile timestamp, replaces `barber_mobile_service_areas`, and appends the audit event transactionally. The user reported the focused `cargo test mobile_service -- --nocapture` run: **11 passed, 0 failed**; the extended ignored BarberProfile/PostgreSQL E2E: **1 passed, 0 failed**; and full `cargo test`: **147 passed, 0 failed, 3 ignored** (150 total), on code HEAD `46a8a3536b486e3238b82d1215d2fa2379ec9171`. `cargo fmt --check` initially identified three formatting-only diffs: the command enum and trailing blank line in `aggregate.rs`, plus the import layout in `barber_profile_projection_e2e.rs`. Those exact rustfmt changes are committed in `6b906fa1` and `9dc45731`; the user subsequently reran `cargo fmt --check` and confirmed it was clean on the current verification branch. The `AccessError::TenantContextRequired` and `MembershipNotFound` dead-code warning remains non-fatal. The owner-scoped mobile-area API is implemented and locally verified. It exposes authenticated `GET` and `PUT /api/v1/me/barber-profile/mobile-service-areas`; PUT accepts selected OSM way/relation identities only, resolves and validates polygons server-side through Nominatim/PostGIS, replaces the complete selection, and accepts an empty array to clear mobile service. The owner-scoped PostgreSQL query returns only the authenticated account's profile selection. DTO validation now returns a field violation when a selected OSM object has no supported administrative boundary, and unauthenticated-route tests cover GET/PUT. The ignored PostgreSQL E2E now covers list/replace/clear, shared boundaries across two barbers, overlapping polygons, point-in-polygon coverage, idempotency, profile isolation, and a failed MobileServiceAreasSet projection followed by replay-on-read recovery. The user subsequently confirmed `cargo fmt --check`, `cargo test --no-run`, the dedicated BarberProfile/PostgreSQL E2E (**1 passed**) and the full suite (**153 passed, 0 failed, 4 ignored**). Unified shop/mobile discovery is implemented and its dedicated PostgreSQL/PostGIS E2E passed (**1 passed, 0 failed**) when run separately from the default suite. The agreed delivery sequence remains: finish the B2 backend first, then perform the frontend integration pass, then begin B3.
 
-The initial source inspection confirms these boundaries:
+## Execution status
 
-- `barber_profiles` is the canonical public profile, keyed by `barber_id`; nullable unique `user_id` represents ownership. `business_name` is only an optional string, not a shop.
-- `locations` stores a PostGIS `GEOGRAPHY(POINT, 4326)` and has a GiST spatial index. Its current `name` and `address` fields are nullable.
-- `barber_location_assignments` currently relates `barber_id` directly to `location_id`, has `is_primary`, a composite primary key, and a partial unique index allowing one primary location per barber. Its current FK targets `barber_profiles(barber_id)`.
-- `PgBarberDiscoveryRepository` searches through that direct assignment, uses `ST_DWithin` and `ST_Distance`, and returns the nearest matching physical location per published barber. A B2 migration must account for this read path and preserve intended discovery behavior.
-- The inspected migration set contains no first-class shop, shop membership, shop branch, barber-to-branch assignment, or administrative-area/mobile-coverage table.
-- Nominatim is already integrated as the self-hosted reverse/text place resolver. The current development instance uses an Algeria-only OpenStreetMap extract because of local storage/compute capacity; this is not a product or schema restriction. The existing application DTO maps locality/district/region labels and coordinates but does not expose OSM object references or administrative boundary geometry. Nominatim supports OSM object references and optional polygon output; Phase 0 must verify suitable town/commune (or locally equivalent) objects in the current extract. If they are missing, re-import a suitable extract. Keep the coverage model country-neutral and account for country-specific administrative hierarchies; a separate geographic source is not the default plan.
-- `AuthContext` exposes the authenticated `user_id` and `active_workspace`. `require_auth` validates the token and blacklist, but does not itself authorize shop membership or require the BARBER workspace. Existing owned-profile operations derive ownership from `AuthContext`; B2 needs explicit resource-level authorization.
-- Generic access error variants exist, but no shop/tenant/role policy or reusable membership authorization implementation is present in the inspected source.
+**Verified implementation slice: BarberProfileAggregate and owned-profile lifecycle correction.** Implemented on `feat/b2-shop-domain-foundation`. The user reported `cargo test`: **122 passed, 0 failed, 1 ignored**, plus the BarberProfile projection E2E **1 passed** and the Shop/PostGIS E2E **1 passed**. This replaces direct SQL onboarding with an event-sourced create command, a transactional `barber_profiles` and audit projection, ordered replay-on-access recovery, and mandatory account ownership. ShopApp uses the shared BarberProfileApp to resolve barber identities. Shop memberships, invitations, manager grants, branches, ownership transfers and barber-to-branch assignments remain ShopAggregate responsibilities. See ADR-0004 and ADR-0006. This does not add a BarberProfile recovery worker; repair remains synchronous replay-on-access.
 
-### B2 design implications
+**Previous completed backend slice: membership termination, roster and two-party ownership transfer.** Implemented on `feat/b2-shop-domain-foundation` and locally verified at HEAD `ff0e8daf86dc89742a9f40d7b6bef64941072011`. The transfer lifecycle includes owner-only proposals to an existing active barber membership, recipient-only inbox/accept/reject, owner withdrawal, atomic acceptance projection updating both membership roles and both shop owner pointers, and manager-grant cleanup. A pending transfer targeting a member is cancelled atomically if that member leaves or is terminated; the E2E verifies both exit paths and that the owner can create a fresh proposal afterward.
 
-1. A branch should own/reference one canonical PostGIS location; several barbers working at the same branch should share that branch/location rather than duplicate physical points.
-2. Barber-to-branch assignment must be constrained by an active membership in the branch's owning shop and an explicit approval by the owner or an authorized manager.
-3. Shop membership authorization needs a lifecycle and permissions model; it cannot be inferred from the current `active_workspace` alone.
-4. Mobile coverage should use the existing Nominatim/OSM source to resolve selectable towns/communes or their local equivalents worldwide. A centroid or display label alone is insufficient for area containment; verify usable OSM references and boundary geometry, re-import a suitable development extract if needed, and store/query canonical coverage geometry in the application PostGIS database where appropriate. Do not assume every country uses the same administrative hierarchy or terminology.
-5. Use OpenStreetMap-derived tiles for the interactive branch-pin picker. Keep the tile endpoint configurable, preserve visible attribution, and choose a provider/deployment whose production terms and capacity are appropriate.
-6. The current discovery query must be revised to include shop-branch paths and the separately defined mobile-coverage path, while avoiding duplicate barber results.
+### Verified: shop publication, visibility and reversible closure
 
-This source audit is not an approved schema. The product-level decisions below have been confirmed. Exact table names, constraints, lifecycle implementation, and Nominatim area-resolution contract still require technical design. Existing development rows do not require a backfill because the current database is disposable.
+The user ran the full suite: **127 passed, 0 failed, 2 ignored**. The dedicated Shop/PostgreSQL/PostGIS lifecycle E2E reported **1 passed, 0 failed**. These results verify publication while private, owner visibility changes, closure, restoration of the prior lifecycle state, closed-shop join/invitation guards and the audit sequence.
 
-## B2 product decisions confirmed
+### Verified local verification — barber-to-branch assignment slice
 
-- A shop is a shared business identity independent of a barber profile. The architecture can support a non-barber business owner; initial shop creation is exposed to accounts with an owned barber profile.
-- A shop has exactly one owner. Only the owner can appoint a manager by inviting an existing active shop member; the invitee must accept before manager permissions activate. Only the owner can revoke manager permissions immediately; revocation preserves the underlying shop membership and any barber branch assignments. Managers cannot appoint/revoke other managers or transfer ownership. Management authority remains separate from barber-to-branch assignments.
-- A barber with active shop membership may request assignment to an active branch. Every request requires explicit approval/rejection by the owner or an authorized manager; pending/rejected requests do not make the barber discoverable. The barber may withdraw a pending request but cannot self-approve.
-- The owner or an authorized manager can remove an active barber-to-branch assignment immediately, without a notice/grace period. This does not end shop membership or remove assignments at other branches. The removal is auditable, and branch discoverability is recalculated immediately.
-- The owner or an authorized manager can immediately terminate a barber member's entire membership in that shop. The same workflow applies regardless of whether the owner or a manager performs the removal. All of the barber's assignments in that shop are deactivated; other shop memberships, profile, and mobile coverage are unaffected. Managers cannot remove the owner or another manager; ownership changes only through accepted transfer. Membership termination is retained as an auditable state transition; the affected barber and shop owner/authorized managers (excluding the actor from redundant notifications) are notified.
-- A barber whose shop membership was terminated may rejoin only through the normal membership workflow (barber request plus owner/manager approval, or shop invitation plus barber acceptance). Rejoining creates a new membership record; the previous membership and assignment history remain preserved and are not reactivated or overwritten.
-- A barber may voluntarily leave a shop at any time; the sole owner must transfer ownership first. Voluntary departure immediately terminates that membership and deactivates its branch assignments, preserves history, and sends a confirmation notification to the departing barber plus notifications to the owner/managers. The confirmation identifies the shop and confirms membership/assignment termination. Other shop memberships, barber profile, and mobile coverage remain unaffected.
-- Reservation/client notifications are independent from shop-membership notifications. At B5, any reservations affected by a barber's departure or branch-assignment loss must follow the reservation lifecycle and notify their clients separately. Leaving a shop must not silently cancel or mutate reservations; B2 does not implement this booking behavior.
-- Both join paths exist: barber join requests require owner/manager approval; shop invitations require barber acceptance.
-- Ownership transfer is a two-party proposal to an existing active member. The proposed owner must accept; the previous owner becomes a manager or barber member selected in the proposal. The change is atomic.
-- Shop name is required but not globally unique. Initial profile description, logo, cover image, and contact information are optional.
-- Every branch has a stable ID, a required display name unique within its shop, and one confirmed physical PostGIS location. Owner/manager must explicitly confirm the adjusted map pin; GPS and reverse-geocoding are suggestions only.
-- A branch is publicly discoverable only while it has an eligible barber: active shop membership, explicitly approved and active branch assignment, and listed public barber profile. Pending/rejected assignment requests do not count. An unstaffed branch remains stored but hidden.
-- A shop starts private and becomes discoverable with a confirmed first branch and at least one eligible barber. Shop-level owner pause and closure override branch eligibility; an eligible barber's return restores discovery automatically unless visibility is paused or the shop is closed.
-- Shop closure preserves records and disables new join requests/invitations and branch assignments. Reopening does not bypass visibility or eligibility requirements.
-- Multi-branch support is included structurally, with no fixed database branch cap. Future paid-plan limits are server-side entitlements; downgrade must not delete branches. Pricing and exact limits are deferred.
-- Branch hard deletion is unavailable to shop owners/managers. Only an explicitly accepted deletion request from authorized Barberaus Support may authorize deletion, even where history exists. The workflow must preserve an audit trail and handle historical references under the applicable retention policy; this product rule is not itself a legal-compliance guarantee.
-- Ordinary branch deactivation is reversible and does not require Support: the shop owner can deactivate a branch, which hides it from discovery and prevents new barber assignments while preserving all existing records and assignments. Reactivation restores it only when normal shop/branch eligibility rules are met.
-- An account cannot be deleted while it owns a shop. For an active shop, the owner must first complete an accepted ownership transfer. A closed shop requires a controlled Support-assisted ownership-transfer or closure/retention resolution before account deletion, so the business is not orphaned; the exact Support workflow and retained-record handling remain to be defined.
-- Account deletion for a non-owner account terminates all active memberships in shops where the account is a manager or ordinary barber member, and deactivates all branch assignments under those memberships. Preserve membership, assignment, and audit history; notify each affected shop's remaining owner and authorized managers, excluding the deleted account from redundant notifications. Apply the account-deletion/retention policy to personal-data references.
-- The same account-deletion workflow cancels every pending shop invitation, join request, manager invitation, and barber-to-branch assignment request where the deleted account is the requester, invitee, or intended assignee. Do not auto-accept or transfer pending items. Preserve cancellation/audit history and notify the other affected participants. Completed or otherwise finalised items remain unchanged.
-- Retained shop membership, branch-assignment, and audit history remains visible to that shop's owner and authorized managers. Replace the deleted account's personal identity with the neutral label “Deleted account” wherever it appears in those shop-history views.
+The user reported the full `cargo test` suite at parent commit `03c451e768e57706e8ac3dbbbfbd50c0ad8c55ad`: **132 passed, 0 failed, 2 ignored**. The dedicated Shop/PostgreSQL/PostGIS lifecycle E2E initially exposed a stale audit-count expectation: assignment membership termination adds one retained termination event. The test expectation and affected event indexes were corrected in commit `72b0251a57ce4670816737b632e1da03950106c7`; after pulling that commit, the user reran the dedicated E2E and reported **1 passed, 0 failed** (84.57 seconds). No database reset was required; the migration applied through the configured test database. The full suite was run before this test-only expectation correction; the targeted E2E was rerun on the corrected branch HEAD. The earlier BarberProfile projection E2E does not need rerunning for this shop-only change.
 
-## B2 decisions still to resolve
+### Barber-to-branch assignment lifecycle — implemented and locally verified
 
-- Finalize the country-neutral mobile-coverage identity and geometry contract using Nominatim/OSM object references and canonical application PostGIS geometry. Verify the current development extract or re-import a suitable one if needed; production Nominatim data and capacity must support the intended worldwide service footprint.
-- Determine the schema-level replacement/retirement of `barber_location_assignments` as it becomes shop-owned branch assignments. Existing development rows and manually provisioned development records do not need a data backfill because the database is disposable.
-- How discovery combines shop-branch and mobile-coverage paths without duplicating barber results.
-- **Deferred beyond B2:** Support-approved branch hard deletion and Support-assisted resolution of closed-shop ownership before account deletion. Both require the future Backoffice management system. Until it exists, branch hard deletion is unavailable and account deletion remains blocked while the account owns a closed shop.
-- Verify the Nominatim/OSM object identity and polygon geometry available for the needed administrative areas in the current development extract; re-import a suitable extract if necessary. Confirm the intended production Nominatim data/deployment and update strategy can support worldwide coverage.
-- Select the production OSM-derived tile provider/deployment and verify its terms, attribution, caching, and capacity.
+- The assignment lifecycle is recorded in [ADR-0006 — Barber-to-branch assignments](decisions/ADR-0006-barber-to-branch-assignments.md).
+- Active shop members with an account-owned BarberProfile can request assignment to an active branch. Each member may have multiple branch assignments, but only one pending/active assignment per branch.
+- The owner or an active manager can approve or reject. The member can withdraw a pending request or end their own active assignment. The owner or an active manager can end an ordinary barber's active assignment; managers cannot end the owner's or another manager's assignment.
+- Membership termination or voluntary leave cancels pending assignment requests and ends active assignments in the same ShopMembershipTerminated event/projection transaction.
+- Branch deactivation cancels pending assignment requests. Existing active assignments remain retained as active but are not eligible for discovery while their branch is deactivated; reactivation restores the branch without creating new assignment records.
+- A closed shop blocks new assignment requests and approvals. Pending assignments may still be rejected or withdrawn, and active assignments may still be ended.
+- New migration: `server/migrations/20261221130000_b2_branch_assignments.sql`. It adds retained lifecycle rows, composite shop/membership and shop/branch foreign keys, a partial unique index for current assignments and membership/branch history indexes.
+- Manager/owner assignment history and member-owned assignment history are exposed through authenticated read endpoints. The assignment remains a ShopAggregate concern and is not duplicated into BarberProfileAggregate.
 
-Keep this milestone limited to B2. Do not design B3 services, B4 schedules, or B5 booking as part of this task.
+### Shop publication and closure workflow — implemented and locally verified
 
-## Explicit exclusions from B2
+- Decision recorded in [ADR-0005 — Shop publication, visibility and reversible closure](decisions/ADR-0005-shop-publication-visibility-and-closure.md).
+- `POST /api/v1/me/shops/{shop_id}/publish` — owner publishes a draft shop.
+- `POST /api/v1/me/shops/{shop_id}/visibility` — body: `{ "enabled": true|false }`; owner changes the public visibility preference independently from publication status.
+- `POST /api/v1/me/shops/{shop_id}/close` and `POST /api/v1/me/shops/{shop_id}/reopen` — owner closes or reopens; reopening restores the previous draft/published state.
+- `GET /api/v1/me/shops` now includes `public_visibility_enabled` in each summary.
+- Lifecycle changes are persisted as ShopAggregate events and projected into `shops` plus `shop_audit_events` atomically. The existing schema already contains `status`, `public_visibility_enabled` and `closed_at`; no migration was added.
+- Actual public discovery filtering is not implemented in this slice. It will be enforced with active branch assignments and the unified discovery query.
 
-- Service catalogue or barber-owned service CRUD (B3).
-- Working schedules, exceptions, and availability slots (B4).
-- Booking/reservation endpoints, confirmation state machines, and booking UX (B5).
-- Payments, cancellations, reviews, business analytics, and community feed/sharing (Later).
+### Shop invitation workflow
+
+- Shop owner can invite an existing account-owned barber profile by its public `barber_id`. The server resolves the profile to its account and does not accept a client-supplied `user_id`.
+- Invitation creates a retained `shop_invitation` membership row in `pending_acceptance`, with the owner recorded as `created_by_user_id`.
+- Only the invited account can accept or decline. Acceptance changes the membership to `active`; decline is retained as `rejected` with terminal timestamps.
+- Added an authenticated pending-invitation inbox. It lists only pending invitations addressed to the current account, including the shop name and invitation timestamp; accepted/declined invitations disappear from the inbox.
+- A declined invitation can be reissued with a new membership ID; prior membership history remains.
+- Join requests and shop invitations share the active/pending membership uniqueness constraints.
+- Aggregate commands/events, transactional PostgreSQL/audit projections, HTTP DTOs/handlers/routes and error mappings are added.
+- Shop/barber invitations remain owner-only. The new manager appointment is a separate permission grant, not a barber membership or a shop invitation.
+
+### Membership termination and roster API — implemented and locally verified at `ff0e8da`
+
+
+
+- `GET /api/v1/me/shops/{shop_id}/members` — active roster for the owner or an active manager, including membership ID, barber identity, role and effective manager status.
+- `POST /api/v1/me/shops/{shop_id}/memberships/{membership_id}/terminate` — owner or active manager terminates a barber membership; manager cannot terminate the owner or another manager.
+- `POST /api/v1/me/shops/{shop_id}/leave` — active barber member leaves; owner must transfer ownership first.
+- Membership history is retained. Pending manager grants are cancelled, active grants revoked, and any pending ownership transfer targeting that member is cancelled in the same event/projection transaction as membership termination.
+
+### Ownership transfer API — implemented and locally verified at `ff0e8da`
+
+- `POST /api/v1/me/shops/{shop_id}/ownership-transfers` — owner proposes a transfer to an existing active member; body includes `proposed_owner_membership_id` and `previous_owner_role` (`barber` or `manager`).
+- `GET /api/v1/me/ownership-transfers` — proposed owner's pending transfer inbox.
+- `POST /api/v1/me/shops/{shop_id}/ownership-transfers/{transfer_id}/accept` or `/reject` — only the proposed owner.
+- `POST /api/v1/me/shops/{shop_id}/ownership-transfers/{transfer_id}/withdraw` — only the current owner.
+- Acceptance updates the owner pointer and both existing membership roles in the same shop projection transaction. The former owner's selected manager permission is created atomically when requested.
+
+### API added
+
+- `GET /api/v1/me/shop-invitations` — current account's pending invitations.
+- `POST /api/v1/me/shops/{shop_id}/invitations` — JSON body: `{ "barber_id": "..." }`.
+- `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/accept`.
+- `POST /api/v1/me/shops/{shop_id}/invitations/{membership_id}/decline`.
+
+
+### Previous slice — manager-grant lifecycle implemented and locally verified
+
+- The owner can appoint an existing active barber member by inviting the member's public `barber_id`. The server resolves the account through the canonical barber profile and then checks for active membership in that shop.
+- Only the invited account may accept or decline. The owner may cancel a pending manager invitation or revoke an accepted manager grant. Declined, cancelled and revoked rows are retained; re-inviting creates a new grant ID.
+- Manager permission is separate from `shop_memberships.member_role`. A manager remains a barber member, and the shop summary exposes the effective `is_manager` capability.
+- Authorization requires both an active manager grant and its linked active barber membership.
+- Active managers may list and approve/reject barber join requests. They cannot issue barber invitations, appoint/revoke managers, manage branches or transfer ownership. Those operations remain owner-only or deferred.
+- Added a manager invitation inbox, owner-scoped current grant list, aggregate commands/events, transactional PostgreSQL/audit projections, repository queries, HTTP DTOs/handlers/routes and public error mappings.
+- Added aggregate tests and extended the PostgreSQL/PostGIS E2E for manager account resolution, inbox scope, acceptance/decline/cancel/revoke, owner-only controls, manager review, effective manager flags and immediate permission loss after revocation.
+- The user verified the complete branch after the test-cleanup and formatting changes: `cargo test` reported **119 passed, 0 failed, 1 ignored**; the dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records` reported **1 passed, 0 failed**.
+
+### Manager-grant API added
+
+- `GET /api/v1/me/shop-manager-invitations`
+- `POST /api/v1/me/shops/{shop_id}/manager-invitations` — body: `{ "barber_id": "..." }`
+- `POST /api/v1/me/shops/{shop_id}/manager-invitations/{manager_grant_id}/accept`
+- `POST /api/v1/me/shops/{shop_id}/manager-invitations/{manager_grant_id}/decline`
+- `POST /api/v1/me/shops/{shop_id}/manager-invitations/{manager_grant_id}/cancel` — owner only
+- `GET /api/v1/me/shops/{shop_id}/manager-grants` — owner only
+- `POST /api/v1/me/shops/{shop_id}/manager-grants/{manager_grant_id}/revoke` — owner only
+
+### Tests locally verified at HEAD `7bee38ff1add131c0627f49f0c185d12f82b4112`
+
+- Domain tests cover pending → active acceptance, owner-only invitation, invitee-only response, decline retention, repeated-response rejection, re-invitation with a new ID, duplicate active/pending prevention and cross-path uniqueness with barber join requests.
+- The dedicated PostgreSQL/PostGIS E2E covers profile resolution, unknown barber IDs, authorization, invitation persistence, recipient-only inbox visibility, inbox removal after acceptance, decline, re-invitation, lifecycle timestamps and audit projection events.
+
+### Previous verification — barber invitations
+
+At code HEAD `7bee38ff1add131c0627f49f0c185d12f82b4112`:
+- `cargo fmt` was applied and the formatting changes were committed and pushed.
+- Full `cargo test`: **115 passed, 0 failed, 1 ignored**.
+- Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
+- The test run emitted two compiler warnings; their review is deferred as requested.
+
+### Manager-grant verification — complete
+
+At branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the user confirmed:
+- `cargo test`: **119 passed, 0 failed, 1 ignored**.
+- Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
+- A formatting-only commit, `(style): apply code formating`, was pushed after restoring the stashed formatting changes.
+
+Membership termination/leave/roster, ownership transfer, shop publication/visibility/closure, branch assignments, mobile-service areas and unified shop/mobile discovery are implemented on PR #25. The latest reported default Cargo suite is **153 passed, 0 failed, 4 ignored**; the separately invoked unified discovery PostgreSQL/PostGIS E2E is **1 passed, 0 failed**. Remaining B2 backend work is lifecycle notification delivery, non-owner account deletion, and ADR-0008 tenant-context/authorization finalization. Frontend integration starts only after B2 backend acceptance; B3 follows that pass, with B4 and B5 later.
+
+## Source and architecture facts
+
+- `BarberProfileAggregate` is the source of truth for an account-owned barber profile, keyed by its separate, deterministic `barber_id`. `barber_profiles.user_id` is NOT NULL and UNIQUE; accountless/manual directory profiles are no longer supported. `barber_profiles` is the normalized read projection. `business_name` is not a shop entity.
+- `locations` stores PostGIS `GEOGRAPHY(POINT, 4326)` with a GiST spatial index. Reuse it; do not create a duplicate geospatial store.
+- `barber_location_assignments` is the legacy direct barber-to-location relation used by existing discovery. Shop-owned branch assignments are now implemented separately in `shop_branch_assignments`; audit the legacy relation during local mobile-service-area and unified-discovery design, and decide its replacement/retirement deliberately without assuming a production backfill.
+- `AuthContext` provides `user_id` and `active_workspace`; `require_auth` authenticates but does not authorize shop membership or roles.
+- The legacy `user_shop_memberships` in the initial auth migration has a `tenant_id/role/is_active` scaffold. It is not the B2 model and should not be reused. No runtime reference was found in the B2.1 source audit; leave it untouched until a dedicated retirement migration.
+- One `BarberProfileAggregate` event stream exists per barber profile and projects the canonical profile row plus a queryable audit timeline transactionally. ShopApp uses the shared BarberProfileApp to resolve account ownership and public `barber_id` values.
+- One `ShopAggregate` event stream exists per shop. It owns shop identity and publication/visibility/closure state, branches, memberships, shop/manager invitations, manager grants, ownership transfers and barber-to-branch assignments. Do not duplicate these shop-scoped relationship events in BarberProfileAggregate. Its custom `cqrs_es::Query<ShopAggregate>` updates normalized relational rows and PostGIS atomically. `GenericQuery` remains suitable for the simple JSONB `AccountView`.
+- Nominatim is already used for reverse lookup and text search. The current Algeria-only extract is a local development data constraint, not product scope. Barberaus itself must support users and location workflows across countries; do not hardcode Algeria-only behavior. This global product reach is separate from a barber's local mobile-service area: an individual barber is only discoverable for the places they actually serve.
+- MapLibre GL JS and the initial Stadia vector-tile target, provider replaceability, source zoom, cache and credit constraints are recorded in [ADR-0001](decisions/ADR-0001-maplibre-and-credit-aware-vector-tiles.md).
+
+## Product rules confirmed for B2
+
+### Shop identity, ownership and branches
+
+- A shop is a shared business identity independent of a barber profile. The architecture can support a non-barber owner; initial shop creation is currently exposed to accounts with an owned barber profile.
+- Every shop has exactly one owner. Shop name is required but not globally unique. Description, logo, cover image and contact information are optional.
+- Branches have stable IDs, a required display name unique within their shop, and one explicitly confirmed physical PostGIS location. GPS/reverse-geocoding are suggestions; the owner/authorized manager must confirm the adjusted pin.
+- A shop starts in `draft`, which is private regardless of its visibility preference. Only the owner may publish, change public visibility, close or reopen the shop. Publication and `public_visibility_enabled` are separate states.
+- Closing preserves the shop and its history. It records whether the shop was `draft` or `published`; reopening restores that previous state rather than implicitly publishing a draft. The owner may prepare the visibility preference while the shop is closed.
+- A closed shop blocks new join requests and invitations, branch-management changes and acceptance/approval transitions. Existing pending requests/invitations may still be rejected, declined, cancelled or withdrawn; closing does not erase or silently accept them.
+- The unified shop/mobile discovery query includes a shop arrangement only when the shop is `published` and publicly visible, the branch is active and confirmed, the barber has active membership and an active branch assignment, and the listed profile is eligible. The same query independently handles selected mobile-area coverage and deduplicates barbers across both paths.
+- An eligible barber requires active shop membership, an explicitly approved active assignment to that branch, and a listed public barber profile. Pending/rejected assignment requests do not count. An unstaffed branch remains stored but hidden.
+- Shop closure preserves records and disables new join requests/invitations and branch assignments. It also blocks acceptance/approval while closed but leaves decline/rejection/withdrawal paths available to resolve pending work. Reopening restores the prior draft/published state and does not bypass eligibility/visibility.
+- Multi-branch support is structurally uncapped. Any future paid-plan limits are server-side entitlements; downgrade must not delete branches.
+- Owners/managers cannot hard-delete branches. Only a separately accepted Support deletion request may authorize deletion; this requires future Backoffice. Ordinary owner branch deactivation remains reversible, hides the branch and prevents new assignments, without deleting current records/history.
+- A shop owner cannot delete their account. An active shop requires accepted ownership transfer first. Closed-shop ownership resolution remains Support-assisted and deferred until Backoffice exists.
+
+### Membership, manager authority and transfer
+
+- Both joining paths exist: barber request requires owner/manager approval; shop invitation requires barber acceptance.
+- One active membership per user/shop. A rejected, withdrawn, cancelled or terminated membership is retained; rejoining creates a new membership ID.
+- A shop invitation is not active membership until the barber accepts. A barber request is not active membership until owner/manager approval.
+- Only the owner may appoint a manager by inviting an existing active shop member. The invitee must accept. Only the owner can revoke manager permission. Manager status is separate from barber membership and branch assignments; revoking it does not end membership or assignments.
+- The owner or an authorized manager can terminate an ordinary barber membership immediately. A manager cannot terminate the owner or another manager. Membership termination ends that member's shop assignments, but does not affect their other shop memberships, barber profile or their own local mobile-service area.
+- A barber may leave at any time. The sole owner must transfer ownership first. Leaving terminates membership and shop assignments immediately while preserving history. It does not silently cancel or mutate reservations; B5 reservation lifecycle handles client impacts separately.
+- A terminated barber may rejoin only through the normal request or invitation path, creating a new membership record.
+- Ownership transfer is a two-party proposal to an existing active member. The proposed owner must accept. The previous owner becomes either a barber member or manager as selected in the proposal. Acceptance is atomic.
+- Managers cannot appoint/revoke managers or transfer ownership. Management authority is not a branch assignment.
+- Notifications follow committed membership/manager/transfer transitions. Reservation/client notifications are independent and remain outside B2.
+
+### Account deletion and retained history
+
+- Account deletion for a non-owner terminates all active shop memberships (whether the person is a manager or ordinary barber), deactivates that member's future shop branch assignments, preserves membership/assignment/audit history, and notifies remaining owners/managers.
+- The same workflow cancels pending shop invitations, join requests, manager invitations and branch-assignment requests where the account is requester, invitee or intended assignee. Do not auto-accept or transfer pending items.
+- For historical shop records, personal references are nulled under the retention policy and shown as the neutral label “Deleted account” in owner/authorized-manager history views.
+- Account deletion for a shop owner remains blocked until the ownership/closed-shop resolution policy is satisfied.
+
+## B2 decisions still open or deferred
+
+- The product behavior is defined in the B2 roadmap: optional mobile/home visits within barber-selected towns, communes or local administrative equivalents. Do not substitute a barber travel-radius setting. The technical contract and implementation sequence are in [ADR-0007 — Barber mobile service areas](decisions/ADR-0007-barber-mobile-service-areas.md). Location-search suggestions expose optional OSM identity and feature metadata; the server resolves selected ways/relations through Nominatim and persists validated administrative polygons in the shared PostGIS catalogue. The owner-scoped list/replace API is implemented and locally verified. Verify boundary availability in representative countries; country-neutral app behavior is separate from the local area each barber serves.
+- The unified discovery query no longer reads `barber_location_assignments`; the legacy table remains in the schema pending a separate deliberate retirement decision. Development data is disposable; no production backfill may be assumed.
+- The unified query now combines shop-branch radius eligibility and mobile polygon coverage, returns one barber with all matching arrangements, and leaves mobile-only branch distance null. The legacy `barber_location_assignments` table is retained but no longer used by this discovery query.
+- Select production OSM-derived tiles and verify provider terms, attribution, caching and capacity.
+- Branch hard deletion and Support-assisted closed-shop ownership resolution require the future Backoffice and remain outside the current implementation.
+
+## Notification delivery — current audit and proposal
+
+At code/test HEAD `5049c55e25bdb5559c2dc7e5a7cced967cd1f4c6`, the audit found no persistent notification inbox, notification HTTP API, server-side WebSocket route, device-token registration or remote-push sender. The standalone `client/src/transport/websocket.ts` hardcodes `ws://127.0.0.1:8080/ws`, sends no bearer token, and has no matching `/ws` route in the Axum router. Redis currently exposes refresh-session management only; its Pub/Sub is not yet used by the application.
+
+[ADR-0009 — Durable notifications and real-time delivery](decisions/ADR-0009-notification-delivery-and-realtime.md) is a **Proposed** architecture, not an accepted implementation decision. It recommends PostgreSQL for the durable inbox and transactional outbox, Redis Pub/Sub for ephemeral multi-instance fan-out, authenticated Axum SSE for foreground real-time updates, and a separate FCM/APNs path for background/terminated mobile delivery. The Tauri HTTP streaming behavior and the exact native-push integration must be proven on Android and iOS before release.
+
+## Explicit exclusions
+
+- B3: service catalogue / barber-owned service CRUD.
+- B4: working schedules, exceptions and availability slots.
+- B5: reservation/booking lifecycle and UX.
+- Later: payments, cancellations, reviews, analytics, Backoffice, community sharing.
 
 ## Working rules
 
-- Inspect source, migrations, routes, and tests before modifying them.
+- Inspect source, migrations, routes and tests before modifying them.
 - Keep confirmed requirements distinct from proposals and unresolved choices.
-- Reuse PostGIS `locations`; do not add a duplicate geospatial system.
-- Keep `account_views` limited to account/client projection data.
 - Report implementation and verification separately.
-- No GitHub Actions workflows/minute consumption unless requested.
-- No PR merge without explicit product-owner approval.
+- Do not add GitHub Actions workflows/minute consumption; local verification is preferred.
+- Keep PR #25 draft. No PR merge without explicit product-owner approval.

@@ -93,7 +93,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = Router::new()
         .route("/health", get(health_check))
         .merge(http::router::auth::create_router(app_state.clone()))
-        .merge(http::router::barber_profile::create_router(app_state.clone()))
+        .merge(http::router::barber_profile::create_router(
+            app_state.clone(),
+        ))
+        .merge(http::router::shop::create_router(app_state.clone()))
         .merge(http::router::client_profile::create_router(
             app_state.clone(),
         ))

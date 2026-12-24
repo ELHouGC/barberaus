@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::application::ports::{
     barber_profile_repository::{
-        BarberProfileRepository, BarberSpecialtyRecord, CreateOwnedBarberProfileResult,
-        LocalizedSpecialtyName, OwnedBarberProfileRecord,
+        BarberProfileRepository, BarberSpecialtyRecord, LocalizedSpecialtyName,
+        OwnedBarberProfileRecord, OwnedMobileServiceAreaRecord,
     },
     repo_error::RepoError,
 };
@@ -63,22 +63,58 @@ impl BarberProfileRepository for PgBarberProfileRepository {
         Ok(row.map(Into::into))
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
-    async fn create_owned_profile(
+    async fn list_owned_mobile_service_areas(
         &self,
         user_id: Uuid,
-        display_name: &str,
-        specialty_keys: &[String],
-    ) -> Result<CreateOwnedBarberProfileResult, RepoError> {
-        let mut tx = self
-            .pool
-            .begin()
-            .await
-            .map_err(db_err("barber_profile.begin_create"))?;
+    ) -> Result<Vec<OwnedMobileServiceAreaRecord>, RepoError> {
+        let rows = sqlx::query_as::<_, OwnedMobileServiceAreaRow>(
+            r#"
+            SELECT
+                area.area_id,
+                area.source,
+                area.osm_type,
+                area.osm_id,
+                area.display_name,
+                area.country_code,
+                area.feature_class,
+                area.feature_type,
+                area.admin_level
+            FROM barber_profiles AS profile
+            INNER JOIN barber_mobile_service_areas AS selected
+                ON selected.barber_id = profile.barber_id
+            INNER JOIN geographic_areas AS area
+                ON area.area_id = selected.area_id
+            WHERE profile.user_id = $1
+            ORDER BY
+                area.country_code NULLS LAST,
+                lower(area.display_name),
+                area.area_id
+            "#,
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err("barber_profile.list_owned_mobile_service_areas"))?;
 
-        // Validate the catalogue against the same transaction used to insert.
-        // Unknown or inactive keys never reach the public profile record.
-        let invalid_specialties = sqlx::query_scalar::<_, String>(
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn get_owner_user_id_for_barber(
+        &self,
+        barber_id: Uuid,
+    ) -> Result<Option<Uuid>, RepoError> {
+        sqlx::query_scalar::<_, Uuid>("SELECT user_id FROM barber_profiles WHERE barber_id = $1")
+            .bind(barber_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db_err("barber_profile.get_owner_user_id"))
+    }
+
+    async fn find_inactive_or_unknown_specialties(
+        &self,
+        specialty_keys: &[String],
+    ) -> Result<Vec<String>, RepoError> {
+        sqlx::query_scalar::<_, String>(
             r#"
             SELECT requested.specialty_key
             FROM unnest($1::TEXT[]) AS requested(specialty_key)
@@ -92,48 +128,9 @@ impl BarberProfileRepository for PgBarberProfileRepository {
             "#,
         )
         .bind(specialty_keys)
-        .fetch_all(&mut *tx)
+        .fetch_all(&self.pool)
         .await
-        .map_err(db_err("barber_profile.validate_specialties"))?;
-
-        if !invalid_specialties.is_empty() {
-            tx.rollback()
-                .await
-                .map_err(db_err("barber_profile.rollback_invalid_specialties"))?;
-            return Ok(CreateOwnedBarberProfileResult::InvalidSpecialties(
-                invalid_specialties,
-            ));
-        }
-
-        // barber_id is generated independently by PostgreSQL. The unique
-        // user_id constraint is the concurrency-safe one-profile-per-account guard.
-        let row = sqlx::query_as::<_, OwnedProfileRow>(
-            r#"
-            INSERT INTO barber_profiles (user_id, display_name, specialties, is_listed)
-            VALUES ($1, $2, $3, TRUE)
-            ON CONFLICT (user_id) DO NOTHING
-            RETURNING barber_id, display_name, specialties, is_listed
-            "#,
-        )
-        .bind(user_id)
-        .bind(display_name)
-        .bind(specialty_keys)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(db_err("barber_profile.create_owned"))?;
-
-        let Some(row) = row else {
-            tx.rollback()
-                .await
-                .map_err(db_err("barber_profile.rollback_duplicate"))?;
-            return Ok(CreateOwnedBarberProfileResult::AlreadyOwned);
-        };
-
-        tx.commit()
-            .await
-            .map_err(db_err("barber_profile.commit_create"))?;
-
-        Ok(CreateOwnedBarberProfileResult::Created(row.into()))
+        .map_err(db_err("barber_profile.validate_specialties"))
     }
 }
 
@@ -149,6 +146,35 @@ struct OwnedProfileRow {
     display_name: String,
     specialties: Vec<String>,
     is_listed: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct OwnedMobileServiceAreaRow {
+    area_id: Uuid,
+    source: String,
+    osm_type: String,
+    osm_id: i64,
+    display_name: String,
+    country_code: Option<String>,
+    feature_class: String,
+    feature_type: String,
+    admin_level: Option<String>,
+}
+
+impl From<OwnedMobileServiceAreaRow> for OwnedMobileServiceAreaRecord {
+    fn from(row: OwnedMobileServiceAreaRow) -> Self {
+        Self {
+            area_id: row.area_id,
+            source: row.source,
+            osm_type: row.osm_type,
+            osm_id: row.osm_id,
+            display_name: row.display_name,
+            country_code: row.country_code,
+            feature_class: row.feature_class,
+            feature_type: row.feature_type,
+            admin_level: row.admin_level,
+        }
+    }
 }
 
 impl From<OwnedProfileRow> for OwnedBarberProfileRecord {

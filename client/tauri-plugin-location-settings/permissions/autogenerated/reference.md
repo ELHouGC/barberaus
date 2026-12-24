@@ -16,6 +16,33 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`location-settings:allow-is-location-services-enabled`
+
+</td>
+<td>
+
+Enables the is_location_services_enabled command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`location-settings:deny-is-location-services-enabled`
+
+</td>
+<td>
+
+Denies the is_location_services_enabled command without any pre-configured scope.
+
+</td>
+</tr>
+
 <tr>
 <td>
 
@@ -64,32 +91,6 @@ Enables the request_location_permission command without any pre-configured scope
 <td>
 
 Denies the request_location_permission command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`location-settings:allow-is-location-services-enabled`
-
-</td>
-<td>
-
-Enables the is_location_services_enabled command without any pre-configured scope.
-
-</td>
-</tr>
-
-<tr>
-<td>
-
-`location-settings:deny-is-location-services-enabled`
-
-</td>
-<td>
-
-Denies the is_location_services_enabled command without any pre-configured scope.
 
 </td>
 </tr>

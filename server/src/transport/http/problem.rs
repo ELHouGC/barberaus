@@ -2,7 +2,7 @@
 use crate::domain::errors::ClientDomainError;
 use crate::{
     application::error::*,
-    domain::errors::{BarberDomainError, UserDomainError},
+    domain::errors::{BarberDomainError, ShopDomainError, UserDomainError},
 };
 use axum::{
     Json,
@@ -72,11 +72,16 @@ fn classify(err: &AppError) -> Spec {
         AppError::Validation(_) => spec(S::UNPROCESSABLE_ENTITY, "INVALID_INPUT", "Invalid input"),
         AppError::ClientProfile(d) => client_profile(d),
         AppError::BarberProfile(d) => barber_profile(d),
-
+        AppError::Shop(d) => shop(d),
         AppError::User(d) => user(d),
         AppError::NotFound(Resource::Location) => {
             spec(S::NOT_FOUND, "LOCATION_NOT_FOUND", "Location not found")
         }
+        AppError::NotFound(Resource::BarberProfile) => spec(
+            S::NOT_FOUND,
+            "BARBER_PROFILE_NOT_FOUND",
+            "Barber profile not found",
+        ),
         AppError::NotFound(_) => spec(S::NOT_FOUND, "USER_NOT_FOUND", "User not found"),
         AppError::Conflict(k) => match k {
             ConflictKind::EmailExists => {
@@ -91,6 +96,11 @@ fn classify(err: &AppError) -> Spec {
                 S::CONFLICT,
                 "AVATAR_ASSET_PENDING_DELETION",
                 "Avatar asset is no longer available",
+            ),
+            ConflictKind::IdempotencyKeyReused => spec(
+                S::CONFLICT,
+                "IDEMPOTENCY_KEY_REUSED",
+                "Idempotency key was already used for a different request",
             ),
         },
         AppError::ConcurrentModification => spec(
@@ -150,6 +160,16 @@ fn client_profile(e: &ClientDomainError) -> Spec {
 fn barber_profile(e: &BarberDomainError) -> Spec {
     use BarberDomainError::*;
     match e {
+        InvalidDisplayName | InvalidSpecialties => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "INVALID_BARBER_PROFILE",
+            "Invalid barber profile details",
+        ),
+        InvalidMobileServiceAreas => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "INVALID_MOBILE_SERVICE_AREAS",
+            "Invalid mobile service area selection",
+        ),
         AlreadyInitialized => spec(
             S::CONFLICT,
             "BARBER_PROFILE_ALREADY_INITIALIZED",
@@ -177,6 +197,194 @@ fn barber_profile(e: &BarberDomainError) -> Spec {
             "Invalid avatar URL",
         ),
         InvalidState => spec(S::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Internal error"),
+    }
+}
+
+fn shop(e: &ShopDomainError) -> Spec {
+    use ShopDomainError::*;
+    match e {
+        ShopAlreadyExists => spec(S::CONFLICT, "SHOP_ALREADY_EXISTS", "Shop already exists"),
+        ShopNotFound => spec(S::NOT_FOUND, "SHOP_NOT_FOUND", "Shop not found"),
+        InvalidShopName => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "INVALID_SHOP_NAME",
+            "Shop name is required",
+        ),
+        InvalidBranchName => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "INVALID_BRANCH_NAME",
+            "Branch name is required",
+        ),
+        LocationNotConfirmed => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "LOCATION_NOT_CONFIRMED",
+            "Branch location must be confirmed",
+        ),
+        InvalidCoordinates => spec(
+            S::UNPROCESSABLE_ENTITY,
+            "INVALID_COORDINATES",
+            "Branch coordinates are invalid",
+        ),
+        Forbidden => spec(S::FORBIDDEN, "FORBIDDEN", "Action not allowed"),
+        BranchNameAlreadyExists => spec(
+            S::CONFLICT,
+            "BRANCH_NAME_ALREADY_EXISTS",
+            "A branch with this name already exists",
+        ),
+        BranchNotFound => spec(S::NOT_FOUND, "BRANCH_NOT_FOUND", "Branch not found"),
+        BranchNotActive => spec(S::CONFLICT, "BRANCH_NOT_ACTIVE", "Branch is not active"),
+        BranchAssignmentAlreadyCurrent => spec(
+            S::CONFLICT,
+            "BRANCH_ASSIGNMENT_ALREADY_CURRENT",
+            "A pending or active assignment already exists for this member and branch",
+        ),
+        BranchAssignmentAlreadyExists => spec(
+            S::CONFLICT,
+            "BRANCH_ASSIGNMENT_ALREADY_EXISTS",
+            "Branch assignment ID already exists",
+        ),
+        BranchAssignmentNotFound => spec(
+            S::NOT_FOUND,
+            "BRANCH_ASSIGNMENT_NOT_FOUND",
+            "Branch assignment not found",
+        ),
+        BranchAssignmentNotPending => spec(
+            S::CONFLICT,
+            "BRANCH_ASSIGNMENT_NOT_PENDING",
+            "Branch assignment is no longer pending",
+        ),
+        BranchAssignmentNotActive => spec(
+            S::CONFLICT,
+            "BRANCH_ASSIGNMENT_NOT_ACTIVE",
+            "Branch assignment is not active",
+        ),
+        ShopClosed => spec(
+            S::CONFLICT,
+            "SHOP_CLOSED",
+            "Shop is closed and this operation is unavailable",
+        ),
+        ShopNotClosed => spec(S::CONFLICT, "SHOP_NOT_CLOSED", "Shop is not closed"),
+        InvalidState => spec(S::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Internal error"),
+        MembershipAlreadyExists => spec(
+            S::CONFLICT,
+            "MEMBERSHIP_ALREADY_EXISTS",
+            "Membership record already exists",
+        ),
+        MembershipAlreadyActive => spec(
+            S::CONFLICT,
+            "MEMBERSHIP_ALREADY_ACTIVE",
+            "You are already a member of this shop",
+        ),
+        MembershipAlreadyPending => spec(
+            S::CONFLICT,
+            "MEMBERSHIP_ALREADY_PENDING",
+            "A membership request or invitation is already pending",
+        ),
+        MembershipRequestNotFound => spec(
+            S::NOT_FOUND,
+            "MEMBERSHIP_REQUEST_NOT_FOUND",
+            "Membership request not found",
+        ),
+        MembershipRequestNotPending => spec(
+            S::CONFLICT,
+            "MEMBERSHIP_REQUEST_NOT_PENDING",
+            "Membership request is no longer pending",
+        ),
+        MembershipInvitationNotFound => spec(
+            S::NOT_FOUND,
+            "MEMBERSHIP_INVITATION_NOT_FOUND",
+            "Membership invitation not found",
+        ),
+        MembershipInvitationNotPending => spec(
+            S::CONFLICT,
+            "MEMBERSHIP_INVITATION_NOT_PENDING",
+            "Membership invitation is no longer pending",
+        ),
+        ManagerMembershipNotEligible => spec(
+            S::CONFLICT,
+            "MANAGER_MEMBERSHIP_NOT_ELIGIBLE",
+            "Manager permission requires an active barber membership",
+        ),
+        ManagerGrantAlreadyCurrent => spec(
+            S::CONFLICT,
+            "MANAGER_GRANT_ALREADY_CURRENT",
+            "The member already has pending or active manager permission",
+        ),
+        ManagerGrantAlreadyExists => spec(
+            S::CONFLICT,
+            "MANAGER_GRANT_ALREADY_EXISTS",
+            "Manager grant ID already exists",
+        ),
+        ManagerInvitationNotFound => spec(
+            S::NOT_FOUND,
+            "MANAGER_INVITATION_NOT_FOUND",
+            "Manager invitation not found",
+        ),
+        ManagerInvitationNotPending => spec(
+            S::CONFLICT,
+            "MANAGER_INVITATION_NOT_PENDING",
+            "Manager invitation is no longer pending",
+        ),
+        ManagerGrantNotFound => spec(
+            S::NOT_FOUND,
+            "MANAGER_GRANT_NOT_FOUND",
+            "Manager grant not found",
+        ),
+        ManagerGrantNotActive => spec(
+            S::CONFLICT,
+            "MANAGER_GRANT_NOT_ACTIVE",
+            "Manager grant is not active",
+        ),
+        MembershipNotFound => spec(
+            S::NOT_FOUND,
+            "SHOP_MEMBERSHIP_NOT_FOUND",
+            "Shop membership not found",
+        ),
+        MembershipNotActive => spec(
+            S::CONFLICT,
+            "SHOP_MEMBERSHIP_NOT_ACTIVE",
+            "Shop membership is not active",
+        ),
+        CannotTerminateOwner => spec(
+            S::CONFLICT,
+            "CANNOT_TERMINATE_SHOP_OWNER",
+            "The shop owner cannot be removed as a member",
+        ),
+        CannotTerminateManager => spec(
+            S::FORBIDDEN,
+            "CANNOT_TERMINATE_MANAGER",
+            "A manager cannot terminate another manager's membership",
+        ),
+        OwnerMustTransferBeforeLeaving => spec(
+            S::CONFLICT,
+            "OWNER_MUST_TRANSFER_BEFORE_LEAVING",
+            "Transfer shop ownership before leaving the shop",
+        ),
+        OwnershipTransferAlreadyPending => spec(
+            S::CONFLICT,
+            "OWNERSHIP_TRANSFER_ALREADY_PENDING",
+            "An ownership transfer is already pending",
+        ),
+        OwnershipTransferTargetNotEligible => spec(
+            S::CONFLICT,
+            "OWNERSHIP_TRANSFER_TARGET_NOT_ELIGIBLE",
+            "The proposed owner must be an active barber member",
+        ),
+        OwnershipTransferAlreadyExists => spec(
+            S::CONFLICT,
+            "OWNERSHIP_TRANSFER_ALREADY_EXISTS",
+            "Ownership transfer ID already exists",
+        ),
+        OwnershipTransferNotFound => spec(
+            S::NOT_FOUND,
+            "OWNERSHIP_TRANSFER_NOT_FOUND",
+            "Ownership transfer was not found",
+        ),
+        OwnershipTransferNotPending => spec(
+            S::CONFLICT,
+            "OWNERSHIP_TRANSFER_NOT_PENDING",
+            "Ownership transfer is no longer pending",
+        ),
     }
 }
 
@@ -266,10 +474,131 @@ impl IntoResponse for AppError {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_mobile_service_area_selection_has_a_specific_public_problem_code() {
+        let error = AppError::BarberProfile(BarberDomainError::InvalidMobileServiceAreas);
+        let spec = classify(&error);
+
+        assert_eq!(spec.status, S::UNPROCESSABLE_ENTITY);
+        assert_eq!(spec.code, "INVALID_MOBILE_SERVICE_AREAS");
+    }
+
+    #[test]
+    fn shop_domain_errors_have_specific_public_problem_codes() {
+        let invalid_location = AppError::Shop(ShopDomainError::LocationNotConfirmed);
+        let conflict = AppError::Shop(ShopDomainError::BranchNameAlreadyExists);
+        let forbidden = AppError::Shop(ShopDomainError::Forbidden);
+
+        assert_eq!(classify(&invalid_location).status, S::UNPROCESSABLE_ENTITY);
+        assert_eq!(classify(&invalid_location).code, "LOCATION_NOT_CONFIRMED");
+        assert_eq!(classify(&conflict).status, S::CONFLICT);
+        assert_eq!(classify(&conflict).code, "BRANCH_NAME_ALREADY_EXISTS");
+        assert_eq!(classify(&forbidden).status, S::FORBIDDEN);
+        assert_eq!(classify(&forbidden).code, "FORBIDDEN");
+    }
+
+    #[test]
+    fn shop_membership_errors_have_specific_public_problem_codes() {
+        let already_active = AppError::Shop(ShopDomainError::MembershipAlreadyActive);
+        let not_pending = AppError::Shop(ShopDomainError::MembershipRequestNotPending);
+        let missing = AppError::Shop(ShopDomainError::MembershipRequestNotFound);
+        let membership_missing = AppError::Shop(ShopDomainError::MembershipNotFound);
+        let membership_inactive = AppError::Shop(ShopDomainError::MembershipNotActive);
+        let cannot_terminate_owner = AppError::Shop(ShopDomainError::CannotTerminateOwner);
+        let cannot_terminate_manager = AppError::Shop(ShopDomainError::CannotTerminateManager);
+        let owner_must_transfer = AppError::Shop(ShopDomainError::OwnerMustTransferBeforeLeaving);
+
+        assert_eq!(classify(&already_active).status, S::CONFLICT);
+        assert_eq!(classify(&already_active).code, "MEMBERSHIP_ALREADY_ACTIVE");
+        assert_eq!(classify(&not_pending).status, S::CONFLICT);
+        assert_eq!(
+            classify(&not_pending).code,
+            "MEMBERSHIP_REQUEST_NOT_PENDING"
+        );
+        assert_eq!(classify(&missing).status, S::NOT_FOUND);
+        assert_eq!(classify(&missing).code, "MEMBERSHIP_REQUEST_NOT_FOUND");
+        assert_eq!(classify(&membership_missing).status, S::NOT_FOUND);
+        assert_eq!(
+            classify(&membership_missing).code,
+            "SHOP_MEMBERSHIP_NOT_FOUND"
+        );
+        assert_eq!(classify(&membership_inactive).status, S::CONFLICT);
+        assert_eq!(
+            classify(&membership_inactive).code,
+            "SHOP_MEMBERSHIP_NOT_ACTIVE"
+        );
+        assert_eq!(classify(&cannot_terminate_owner).status, S::CONFLICT);
+        assert_eq!(
+            classify(&cannot_terminate_owner).code,
+            "CANNOT_TERMINATE_SHOP_OWNER"
+        );
+        assert_eq!(classify(&cannot_terminate_manager).status, S::FORBIDDEN);
+        assert_eq!(
+            classify(&cannot_terminate_manager).code,
+            "CANNOT_TERMINATE_MANAGER"
+        );
+        assert_eq!(classify(&owner_must_transfer).status, S::CONFLICT);
+        assert_eq!(
+            classify(&owner_must_transfer).code,
+            "OWNER_MUST_TRANSFER_BEFORE_LEAVING"
+        );
+    }
+
+    #[test]
+    fn shop_invitation_errors_have_specific_public_problem_codes() {
+        let missing = AppError::Shop(ShopDomainError::MembershipInvitationNotFound);
+        let not_pending = AppError::Shop(ShopDomainError::MembershipInvitationNotPending);
+        let missing_barber = AppError::NotFound(Resource::BarberProfile);
+
+        assert_eq!(classify(&missing).status, S::NOT_FOUND);
+        assert_eq!(classify(&missing).code, "MEMBERSHIP_INVITATION_NOT_FOUND");
+        assert_eq!(classify(&not_pending).status, S::CONFLICT);
+        assert_eq!(
+            classify(&not_pending).code,
+            "MEMBERSHIP_INVITATION_NOT_PENDING"
+        );
+        assert_eq!(classify(&missing_barber).status, S::NOT_FOUND);
+        assert_eq!(classify(&missing_barber).code, "BARBER_PROFILE_NOT_FOUND");
+    }
+
+    #[test]
+    fn manager_grant_errors_have_specific_public_problem_codes() {
+        let not_eligible = AppError::Shop(ShopDomainError::ManagerMembershipNotEligible);
+        let already_current = AppError::Shop(ShopDomainError::ManagerGrantAlreadyCurrent);
+        let invitation_missing = AppError::Shop(ShopDomainError::ManagerInvitationNotFound);
+        let grant_missing = AppError::Shop(ShopDomainError::ManagerGrantNotFound);
+        let not_pending = AppError::Shop(ShopDomainError::ManagerInvitationNotPending);
+        let not_active = AppError::Shop(ShopDomainError::ManagerGrantNotActive);
+
+        assert_eq!(classify(&not_eligible).status, S::CONFLICT);
+        assert_eq!(
+            classify(&not_eligible).code,
+            "MANAGER_MEMBERSHIP_NOT_ELIGIBLE"
+        );
+        assert_eq!(classify(&already_current).status, S::CONFLICT);
+        assert_eq!(
+            classify(&already_current).code,
+            "MANAGER_GRANT_ALREADY_CURRENT"
+        );
+        assert_eq!(classify(&invitation_missing).status, S::NOT_FOUND);
+        assert_eq!(
+            classify(&invitation_missing).code,
+            "MANAGER_INVITATION_NOT_FOUND"
+        );
+        assert_eq!(classify(&grant_missing).status, S::NOT_FOUND);
+        assert_eq!(classify(&grant_missing).code, "MANAGER_GRANT_NOT_FOUND");
+        assert_eq!(classify(&not_pending).status, S::CONFLICT);
+        assert_eq!(
+            classify(&not_pending).code,
+            "MANAGER_INVITATION_NOT_PENDING"
+        );
+        assert_eq!(classify(&not_active).status, S::CONFLICT);
+        assert_eq!(classify(&not_active).code, "MANAGER_GRANT_NOT_ACTIVE");
+    }
 
     #[test]
     fn email_provider_outage_has_a_specific_public_error_code() {
@@ -290,6 +619,15 @@ mod tests {
 
         assert_eq!(spec.status, S::CONFLICT);
         assert_eq!(spec.code, "AVATAR_ASSET_PENDING_DELETION");
+    }
+
+    #[test]
+    fn reused_shop_idempotency_key_is_a_conflict() {
+        let error = AppError::Conflict(ConflictKind::IdempotencyKeyReused);
+        let spec = classify(&error);
+
+        assert_eq!(spec.status, S::CONFLICT);
+        assert_eq!(spec.code, "IDEMPOTENCY_KEY_REUSED");
     }
 
     #[test]
