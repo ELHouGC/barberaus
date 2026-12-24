@@ -236,6 +236,34 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
         1
     );
 
+    // The ignored E2E uses a dedicated database that may be reused. Defer
+    // pending/expired jobs from previous runs so the first claim below belongs
+    // to this test's notifications, not leftover test data.
+    sqlx::query(
+        r#"
+        UPDATE notification_outbox AS outbox
+        SET
+            available_at = CASE
+                WHEN outbox.status = 'pending'
+                    THEN CURRENT_TIMESTAMP + INTERVAL '1 hour'
+                ELSE outbox.available_at
+            END,
+            locked_until = CASE
+                WHEN outbox.status = 'processing'
+                    THEN CURRENT_TIMESTAMP + INTERVAL '1 hour'
+                ELSE outbox.locked_until
+            END
+        FROM notifications AS notification
+        WHERE notification.id = outbox.notification_id
+          AND notification.source_aggregate_id <> $1
+          AND outbox.status IN ('pending', 'processing')
+        "#,
+    )
+    .bind(&source_aggregate_id)
+    .execute(&pool)
+    .await
+    .expect("isolate this run's outbox jobs");
+
     // Claim one due dispatch job, expire its lease, then reclaim it. The old
     // worker's token must no longer be able to acknowledge the job.
     let first_lease = Uuid::new_v4();
@@ -244,6 +272,20 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
         .await
         .expect("claim first outbox job")
         .expect("a due outbox job exists");
+
+    // Several channel jobs are created for this test's two inbox items. Defer
+    // the siblings so the expired lease is the only claimable row on retry.
+    sqlx::query(
+        r#"
+        UPDATE notification_outbox
+        SET available_at = CURRENT_TIMESTAMP + INTERVAL '1 hour'
+        WHERE id <> $1 AND status = 'pending'
+        "#,
+    )
+    .bind(first_job.id)
+    .execute(&pool)
+    .await
+    .expect("defer sibling outbox jobs");
 
     sqlx::query(
         "UPDATE notification_outbox SET locked_until = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id = $1",
@@ -274,6 +316,12 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
             .await
             .expect("acknowledge current lease")
     );
+
+    sqlx::query("DELETE FROM notifications WHERE source_aggregate_id = $1")
+        .bind(&source_aggregate_id)
+        .execute(&pool)
+        .await
+        .expect("clean up this run's inbox and outbox rows");
 
     pool.close().await;
 }
