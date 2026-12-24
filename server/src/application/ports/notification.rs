@@ -106,11 +106,7 @@ pub trait NotificationOutbox: Send + Sync {
         lease_seconds: i64,
     ) -> Result<Option<NotificationOutboxJob>, RepoError>;
 
-    async fn mark_completed(
-        &self,
-        job_id: Uuid,
-        lease_token: Uuid,
-    ) -> Result<bool, RepoError>;
+    async fn mark_completed(&self, job_id: Uuid, lease_token: Uuid) -> Result<bool, RepoError>;
 
     async fn schedule_retry(
         &self,

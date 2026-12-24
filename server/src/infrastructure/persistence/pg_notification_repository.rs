@@ -7,9 +7,8 @@ use uuid::Uuid;
 use crate::{
     application::ports::{
         notification::{
-            NewNotification, NotificationCursor, NotificationDeliveryChannel,
-            NotificationOutbox, NotificationOutboxJob, NotificationRecord,
-            NotificationRepository,
+            NewNotification, NotificationCursor, NotificationDeliveryChannel, NotificationOutbox,
+            NotificationOutboxJob, NotificationRecord, NotificationRepository,
         },
         repo_error::RepoError,
     },
@@ -310,11 +309,7 @@ impl NotificationOutbox for PgNotificationRepository {
         row.map(TryInto::try_into).transpose()
     }
 
-    async fn mark_completed(
-        &self,
-        job_id: Uuid,
-        lease_token: Uuid,
-    ) -> Result<bool, RepoError> {
+    async fn mark_completed(&self, job_id: Uuid, lease_token: Uuid) -> Result<bool, RepoError> {
         let result = sqlx::query(
             r#"
             UPDATE notification_outbox
