@@ -5,6 +5,7 @@ pub mod barber_profile_repository;
 pub mod email_verification_repository;
 pub mod geographic_area_repository;
 pub mod location_resolver;
+pub mod notification;
 pub mod repo_error;
 pub mod shop_repository;
 pub mod style_photo_catalog_repository;
