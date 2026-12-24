@@ -4,13 +4,21 @@ use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::domain::shop::{
-    aggregate::ShopAggregate,
-    events::{
-        ShopBranchAssignmentEndKind, ShopBranchSnapshot, ShopEvent, ShopMembershipTerminationKind,
-        ShopStatusBeforeClosure,
+use crate::{
+    application::ports::notification::NewNotification,
+    domain::{
+        shop::{
+            aggregate::ShopAggregate,
+            events::{
+                ShopBranchAssignmentEndKind, ShopBranchSnapshot, ShopEvent,
+                ShopMembershipTerminationKind, ShopStatusBeforeClosure,
+            },
+        },
+        user::active_workspace::ActiveWorkspace,
     },
 };
+
+use super::pg_notification_repository::PgNotificationRepository;
 
 pub struct PgShopProjectionQuery {
     pool: PgPool,
@@ -1545,6 +1553,17 @@ impl PgShopProjectionQuery {
             }
         };
 
+        // Notification creation shares this transaction with the domain
+        // projection and audit row. A projection retry therefore cannot
+        // expose a notification for an uncommitted shop transition.
+        project_membership_notifications(
+            &mut tx,
+            aggregate_shop_id,
+            event_sequence,
+            &envelope.payload,
+        )
+        .await?;
+
         sqlx::query(
             r#"
             INSERT INTO shop_audit_events (
@@ -1564,6 +1583,270 @@ impl PgShopProjectionQuery {
 
         tx.commit().await
     }
+}
+
+async fn shop_owner_and_active_manager_ids(
+    tx: &mut Transaction<'_, Postgres>,
+    shop_id: Uuid,
+    excluded_user_id: Uuid,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar::<_, Uuid>(
+        r#"
+        SELECT recipient_user_id
+        FROM (
+            SELECT owner_user_id AS recipient_user_id
+            FROM shops
+            WHERE shop_id = $1
+
+            UNION
+
+            SELECT membership.user_id AS recipient_user_id
+            FROM shop_manager_grants AS grant_row
+            INNER JOIN shop_memberships AS membership
+                ON membership.shop_id = grant_row.shop_id
+               AND membership.membership_id = grant_row.membership_id
+            WHERE grant_row.shop_id = $1
+              AND grant_row.grant_status = 'active'
+              AND membership.membership_status = 'active'
+              AND membership.user_id IS NOT NULL
+        ) AS recipients
+        WHERE recipient_user_id <> $2
+        ORDER BY recipient_user_id
+        "#,
+    )
+    .bind(shop_id)
+    .bind(excluded_user_id)
+    .fetch_all(&mut **tx)
+    .await
+}
+
+/// Resolve recipients from the committed relational state produced by this
+/// event. This first increment covers join requests, barber invitations and
+/// primary membership termination only; manager, ownership and branch
+/// assignment event families are integrated separately.
+async fn project_membership_notifications(
+    tx: &mut Transaction<'_, Postgres>,
+    shop_id: Uuid,
+    event_sequence: i64,
+    event: &ShopEvent,
+) -> Result<(), sqlx::Error> {
+    let mut notification_specs: Vec<(Uuid, &'static str, serde_json::Value)> = Vec::new();
+
+    match event {
+        ShopEvent::ShopJoinRequestSubmitted {
+            membership_id,
+            applicant_user_id,
+            ..
+        } => {
+            let recipients = shop_owner_and_active_manager_ids(
+                tx,
+                shop_id,
+                *applicant_user_id,
+            )
+            .await?;
+            let payload = json!({
+                "shop_id": shop_id,
+                "membership_id": membership_id,
+                "applicant_user_id": applicant_user_id
+            });
+
+            for recipient_user_id in recipients {
+                notification_specs.push((
+                    recipient_user_id,
+                    "shop_join_request_received",
+                    payload.clone(),
+                ));
+            }
+        }
+        ShopEvent::ShopJoinRequestApproved {
+            membership_id,
+            applicant_user_id,
+            actor_user_id,
+            ..
+        } => {
+            if applicant_user_id != actor_user_id {
+                notification_specs.push((
+                    *applicant_user_id,
+                    "shop_join_request_approved",
+                    json!({
+                        "shop_id": shop_id,
+                        "membership_id": membership_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopJoinRequestRejected {
+            membership_id,
+            applicant_user_id,
+            actor_user_id,
+            ..
+        } => {
+            if applicant_user_id != actor_user_id {
+                notification_specs.push((
+                    *applicant_user_id,
+                    "shop_join_request_rejected",
+                    json!({
+                        "shop_id": shop_id,
+                        "membership_id": membership_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopBarberInvited {
+            membership_id,
+            invited_user_id,
+            invited_by_user_id,
+            ..
+        } => {
+            if invited_user_id != invited_by_user_id {
+                notification_specs.push((
+                    *invited_user_id,
+                    "shop_invitation_received",
+                    json!({
+                        "shop_id": shop_id,
+                        "membership_id": membership_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopInvitationAccepted {
+            membership_id,
+            invited_user_id,
+            ..
+        } => {
+            let inviter_user_id: Option<Uuid> = sqlx::query_scalar(
+                r#"
+                SELECT created_by_user_id
+                FROM shop_memberships
+                WHERE shop_id = $1
+                  AND membership_id = $2
+                  AND user_id = $3
+                "#,
+            )
+            .bind(shop_id)
+            .bind(membership_id)
+            .bind(invited_user_id)
+            .fetch_one(&mut **tx)
+            .await?;
+
+            if let Some(recipient_user_id) =
+                inviter_user_id.filter(|user_id| user_id != invited_user_id)
+            {
+                notification_specs.push((
+                    recipient_user_id,
+                    "shop_invitation_accepted",
+                    json!({
+                        "shop_id": shop_id,
+                        "membership_id": membership_id,
+                        "invited_user_id": invited_user_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopInvitationDeclined {
+            membership_id,
+            invited_user_id,
+            ..
+        } => {
+            let inviter_user_id: Option<Uuid> = sqlx::query_scalar(
+                r#"
+                SELECT created_by_user_id
+                FROM shop_memberships
+                WHERE shop_id = $1
+                  AND membership_id = $2
+                  AND user_id = $3
+                "#,
+            )
+            .bind(shop_id)
+            .bind(membership_id)
+            .bind(invited_user_id)
+            .fetch_one(&mut **tx)
+            .await?;
+
+            if let Some(recipient_user_id) =
+                inviter_user_id.filter(|user_id| user_id != invited_user_id)
+            {
+                notification_specs.push((
+                    recipient_user_id,
+                    "shop_invitation_declined",
+                    json!({
+                        "shop_id": shop_id,
+                        "membership_id": membership_id,
+                        "invited_user_id": invited_user_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopMembershipTerminated {
+            membership_id,
+            member_user_id,
+            actor_user_id,
+            kind,
+            ..
+        } => match kind {
+            ShopMembershipTerminationKind::RemovedByShop => {
+                if member_user_id != actor_user_id {
+                    notification_specs.push((
+                        *member_user_id,
+                        "shop_membership_removed",
+                        json!({
+                            "shop_id": shop_id,
+                            "membership_id": membership_id,
+                            "member_user_id": member_user_id
+                        }),
+                    ));
+                }
+            }
+            ShopMembershipTerminationKind::VoluntaryLeave => {
+                let recipients = shop_owner_and_active_manager_ids(
+                    tx,
+                    shop_id,
+                    *member_user_id,
+                )
+                .await?;
+                let payload = json!({
+                    "shop_id": shop_id,
+                    "membership_id": membership_id,
+                    "member_user_id": member_user_id
+                });
+
+                for recipient_user_id in recipients {
+                    if recipient_user_id != *actor_user_id {
+                        notification_specs.push((
+                            recipient_user_id,
+                            "shop_member_left",
+                            payload.clone(),
+                        ));
+                    }
+                }
+            }
+        },
+        _ => {}
+    }
+
+    if notification_specs.is_empty() {
+        return Ok(());
+    }
+
+    let source_aggregate_id = shop_id.to_string();
+    let notifications = notification_specs
+        .into_iter()
+        .map(
+            |(recipient_user_id, notification_type, payload)| NewNotification {
+                id: Uuid::new_v4(),
+                recipient_user_id,
+                workspace_scope: ActiveWorkspace::Barber,
+                notification_type: notification_type.to_string(),
+                payload,
+                source_aggregate_type: "Shop".to_string(),
+                source_aggregate_id: source_aggregate_id.clone(),
+                source_event_sequence: event_sequence,
+            },
+        )
+        .collect::<Vec<_>>();
+
+    PgNotificationRepository::insert_in_transaction(tx, &notifications).await?;
+    Ok(())
 }
 
 async fn insert_branch_location(
