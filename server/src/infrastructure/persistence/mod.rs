@@ -7,6 +7,7 @@ pub mod pg_barber_discovery_repository;
 pub mod pg_barber_profile_repository;
 pub mod pg_email_verification_repository;
 pub mod pg_geographic_area_repository;
+pub mod pg_notification_repository;
 pub mod pg_style_photo_catalog_repository;
 pub mod pg_verification_recovery_outbox;
 
