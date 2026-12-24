@@ -1424,6 +1424,19 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .request_to_join(applicant_four, shop_id)
         .await
         .expect("another barber can submit a request while a manager grant is active");
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopJoinRequestSubmitted",
+            manager_review_request.membership_id,
+        )
+        .await,
+        vec![
+            (owner_id, "shop_join_request_received".to_string()),
+            (applicant_two, "shop_join_request_received".to_string())
+        ]
+    );
     let manager_pending_requests = shop_app
         .list_pending_join_requests(applicant_two, shop_id)
         .await
@@ -1447,6 +1460,19 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .request_to_join(applicant_five, shop_id)
         .await
         .expect("another barber can submit a join request for manager rejection");
+    assert_eq!(
+        event_notification_recipients(
+            &pool,
+            shop_id,
+            "ShopJoinRequestSubmitted",
+            manager_rejection_request.membership_id,
+        )
+        .await,
+        vec![
+            (owner_id, "shop_join_request_received".to_string()),
+            (applicant_two, "shop_join_request_received".to_string())
+        ]
+    );
     shop_app
         .decide_join_request(
             applicant_two,
