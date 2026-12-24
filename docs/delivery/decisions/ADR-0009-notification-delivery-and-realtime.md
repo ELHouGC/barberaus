@@ -3,7 +3,7 @@
 - **Status:** Accepted — approved by the product owner on 2026-12-23
 - **Date:** 2026-12-23
 - **Decision owners:** Product owner / engineering
-- **Scope:** B2 shop membership, manager, ownership-transfer and account-deletion notifications
+- **Scope:** B2 membership, manager, ownership-transfer, branch-assignment and account-deletion notifications, with strict CLIENT/BARBER workspace isolation
 - **Related:** ADR-0003, ADR-0008
 
 ## Context
@@ -20,10 +20,20 @@ The client API transport already reads the current access token and sends it as 
 
 Adopt separate but coordinated mechanisms for durable storage, reliable dispatch, foreground real-time delivery, multi-instance fan-out and background mobile delivery. They are complementary parts of one notification architecture.
 
+### 0. Workspace ownership and isolation
+
+- A notification belongs to one authenticated account and exactly one broad workspace: `CLIENT` or `BARBER`. The inbox is never shared between workspaces, even when the account has both client and barber capabilities.
+- All B2 shop notifications—including membership, manager, ownership-transfer, branch-assignment and account-deletion notifications—belong to `BARBER`.
+- Client-domain notifications belong to `CLIENT`.
+- Listing, unread counts, mark-read operations and SSE subscriptions are scoped using the workspace validated from the authenticated session. The client must not choose or override that scope as an authorization input.
+- Push payloads carry the workspace only to route the user into the correct application context. The payload is not an authorization credential; the app still fetches the notification through the authenticated API.
+- Do not introduce a shared/global `ACCOUNT` inbox scope without a separate product decision.
+
+
 ### 1. Durable in-app inbox — PostgreSQL
 
 - Add a user-scoped notifications table with a stable notification ID, recipient account ID, notification type, minimal structured payload, source-event identity, creation timestamp and nullable read timestamp.
-- Enforce idempotency on the originating domain event and recipient so replaying a projection cannot create duplicate notifications.
+- Enforce idempotency on the originating domain event, recipient, workspace and notification type so replaying a projection cannot create duplicate notifications or collapse two workspace inboxes.
 - Expose authenticated REST operations for listing notifications (cursor pagination), unread count and marking a notification read.
 - Resolve the recipient from the committed domain transition and authenticated account model. Never accept a recipient identity from an untrusted client request.
 - Treat PostgreSQL as the source of truth. A live event or push payload is only a signal to refresh this durable inbox.
@@ -32,7 +42,7 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
 
 - Create the notification record and its outbox row in the same relational projection transaction that successfully applies the relevant shop transition and audit update.
 - Do not emit from a command handler before the transition/projection has committed. A failed projection must not notify anyone.
-- Make notification/outbox insertion idempotent by source event and recipient. This is important because the existing CQRS projection recovery is retry-on-access.
+- Make notification/outbox insertion idempotent by source event, recipient, workspace and notification type. This is important because the existing CQRS projection recovery is retry-on-access. Realtime and push dispatch intents are independent outbox channels.
 - A worker claims pending outbox rows with leases, retries transient failures and marks successful dispatch. It publishes only the notification identity and recipient routing data, not sensitive notification content.
 
 ### 3. Foreground real-time channel — Server-Sent Events (SSE)
@@ -72,7 +82,18 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
 - Add tests for reconnect and inbox catch-up, expired credentials, disconnected subscribers and multiple API instances.
 - Before shipping SSE on the native clients, run a streaming-fetch proof on Android and iOS through the Tauri HTTP plugin, including bearer authentication, cancellation, reconnect and catch-up behavior. If the plugin cannot provide incremental streaming, keep the accepted delivery architecture and select an authenticated transport adapter for the affected platform.
 - Before shipping remote push, prove Android and iOS device-token registration, rotation/revocation, foreground handling, background delivery, notification tap routing and provider credential handling.
-- The exact notification-recipient matrix for each membership, manager, ownership-transfer and deletion event remains a product-policy input and must be specified before implementing each event.
+- B2.4 includes membership, manager, ownership-transfer, branch-assignment and non-owner account-deletion event families. The exact recipient rules for each transition remain a product-policy input and must be specified before integrating that event.
+
+## Implementation status (2026-12-24)
+
+The first persistence-foundation increment is present on `feat/b2-shop-domain-foundation`:
+
+- PostgreSQL migration for the workspace-scoped `notifications` inbox and per-channel `notification_outbox`.
+- Application ports for inbox reads, unread counts, mark-read and leased outbox processing.
+- PostgreSQL repository with caller-owned transaction insertion, source-event idempotency, independent realtime/push outbox rows, workspace-scoped reads, and lease-token-protected claims/acknowledgements/retries.
+- Ignored PostgreSQL E2E coverage for workspace separation, cross-account isolation, replay idempotency, transaction rollback and expired-lease reclamation.
+
+The repository is not yet wired into shop event projections. Recipient resolution/event integration, notification HTTP APIs, the worker, Redis Pub/Sub, SSE, device registration and remote push remain outstanding.
 
 ## Evidence and references
 
