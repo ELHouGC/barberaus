@@ -266,6 +266,7 @@ impl NotificationOutbox for PgNotificationRepository {
         lease_token: Uuid,
         lease_seconds: i64,
     ) -> Result<Option<NotificationOutboxJob>, RepoError> {
+        let bounded_lease_seconds = lease_seconds.clamp(1, 3_600);
         let row = sqlx::query_as::<_, NotificationOutboxDbRow>(
             r#"
             WITH candidate AS (
@@ -301,7 +302,7 @@ impl NotificationOutbox for PgNotificationRepository {
             "#,
         )
         .bind(lease_token)
-        .bind(lease_seconds as f64)
+        .bind(bounded_lease_seconds as f64)
         .fetch_optional(&self.pool)
         .await
         .map_err(super::db_err("notification_outbox.claim_next"))?;
