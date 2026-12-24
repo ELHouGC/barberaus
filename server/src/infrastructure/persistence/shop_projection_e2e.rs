@@ -1424,6 +1424,11 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .request_to_join(applicant_four, shop_id)
         .await
         .expect("another barber can submit a request while a manager grant is active");
+    let mut expected_manager_review_recipients = vec![
+        (owner_id, "shop_join_request_received".to_string()),
+        (applicant_two, "shop_join_request_received".to_string()),
+    ];
+    expected_manager_review_recipients.sort_by_key(|(user_id, _)| *user_id);
     assert_eq!(
         event_notification_recipients(
             &pool,
@@ -1432,10 +1437,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             manager_review_request.membership_id,
         )
         .await,
-        vec![
-            (owner_id, "shop_join_request_received".to_string()),
-            (applicant_two, "shop_join_request_received".to_string())
-        ]
+        expected_manager_review_recipients
     );
     let manager_pending_requests = shop_app
         .list_pending_join_requests(applicant_two, shop_id)
@@ -1460,6 +1462,11 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .request_to_join(applicant_five, shop_id)
         .await
         .expect("another barber can submit a join request for manager rejection");
+    let mut expected_manager_rejection_recipients = vec![
+        (owner_id, "shop_join_request_received".to_string()),
+        (applicant_two, "shop_join_request_received".to_string()),
+    ];
+    expected_manager_rejection_recipients.sort_by_key(|(user_id, _)| *user_id);
     assert_eq!(
         event_notification_recipients(
             &pool,
@@ -1468,10 +1475,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             manager_rejection_request.membership_id,
         )
         .await,
-        vec![
-            (owner_id, "shop_join_request_received".to_string()),
-            (applicant_two, "shop_join_request_received".to_string())
-        ]
+        expected_manager_rejection_recipients
     );
     shop_app
         .decide_join_request(
