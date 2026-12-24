@@ -69,6 +69,34 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
     seed_account(&pool, user_id).await;
     seed_account(&pool, other_user_id).await;
 
+    // The caller controls the transaction. Rolling it back must remove both
+    // the inbox item and its channel dispatch intents.
+    let rollback_source_id = format!("notification-rollback-{}", Uuid::new_v4());
+    let rollback_notification = notification(
+        Uuid::new_v4(),
+        user_id,
+        ActiveWorkspace::Barber,
+        &rollback_source_id,
+    );
+    let mut rollback_tx = pool.begin().await.expect("begin rollback transaction");
+    let rollback_inserted = PgNotificationRepository::insert_in_transaction(
+        &mut rollback_tx,
+        &[rollback_notification],
+    )
+    .await
+    .expect("insert within rollback transaction");
+    assert_eq!(rollback_inserted.len(), 1);
+    rollback_tx.rollback().await.expect("roll back inbox and outbox together");
+
+    let rollback_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM notifications WHERE source_aggregate_id = $1",
+    )
+    .bind(&rollback_source_id)
+    .fetch_one(&pool)
+    .await
+    .expect("check rolled-back notification");
+    assert_eq!(rollback_count, 0);
+
     let source_aggregate_id = format!("notification-e2e-{}", Uuid::new_v4());
     let client_notification_id = Uuid::new_v4();
     let barber_notification_id = Uuid::new_v4();
@@ -128,6 +156,13 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
     assert_eq!(client_items[0].id, client_notification_id);
     assert_eq!(barber_items.len(), 1);
     assert_eq!(barber_items[0].id, barber_notification_id);
+    assert!(
+        repository
+            .list_for_user(other_user_id, ActiveWorkspace::Barber, None, 20)
+            .await
+            .expect("list another account inbox")
+            .is_empty()
+    );
     assert_eq!(
         repository
             .unread_count(user_id, ActiveWorkspace::Client)
