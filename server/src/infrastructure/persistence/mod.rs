@@ -41,3 +41,6 @@ mod barber_profile_projection_e2e;
 
 #[cfg(test)]
 mod shop_projection_e2e;
+
+#[cfg(test)]
+mod pg_notification_repository_e2e;
