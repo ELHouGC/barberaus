@@ -1556,7 +1556,7 @@ impl PgShopProjectionQuery {
         // Notification creation shares this transaction with the domain
         // projection and audit row. A projection retry therefore cannot
         // expose a notification for an uncommitted shop transition.
-        project_membership_notifications(
+        project_shop_notifications(
             &mut tx,
             aggregate_shop_id,
             event_sequence,
@@ -1813,6 +1813,405 @@ async fn project_membership_notifications(
                 }
             }
         },
+        ShopEvent::ShopBranchAssignmentRequested {
+            assignment_id,
+            membership_id,
+            branch_id,
+            requested_by_user_id,
+            ..
+        } => {
+            let recipients =
+                shop_owner_and_active_manager_ids(tx, shop_id, *requested_by_user_id).await?;
+            let payload = json!({
+                "shop_id": shop_id,
+                "assignment_id": assignment_id,
+                "membership_id": membership_id,
+                "branch_id": branch_id
+            });
+            for recipient_user_id in recipients {
+                notification_specs.push((
+                    recipient_user_id,
+                    "shop_branch_assignment_requested",
+                    payload.clone(),
+                ));
+            }
+        }
+        ShopEvent::ShopBranchAssignmentApproved {
+            assignment_id,
+            membership_id,
+            branch_id,
+            member_user_id,
+            actor_user_id,
+            ..
+        } => {
+            if member_user_id != actor_user_id {
+                notification_specs.push((
+                    *member_user_id,
+                    "shop_branch_assignment_approved",
+                    json!({
+                        "shop_id": shop_id,
+                        "assignment_id": assignment_id,
+                        "membership_id": membership_id,
+                        "branch_id": branch_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopBranchAssignmentRejected {
+            assignment_id,
+            membership_id,
+            branch_id,
+            member_user_id,
+            actor_user_id,
+            ..
+        } => {
+            if member_user_id != actor_user_id {
+                notification_specs.push((
+                    *member_user_id,
+                    "shop_branch_assignment_rejected",
+                    json!({
+                        "shop_id": shop_id,
+                        "assignment_id": assignment_id,
+                        "membership_id": membership_id,
+                        "branch_id": branch_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopBranchAssignmentWithdrawn {
+            assignment_id,
+            membership_id,
+            branch_id,
+            member_user_id,
+            ..
+        } => {
+            let recipients =
+                shop_owner_and_active_manager_ids(tx, shop_id, *member_user_id).await?;
+            let payload = json!({
+                "shop_id": shop_id,
+                "assignment_id": assignment_id,
+                "membership_id": membership_id,
+                "branch_id": branch_id
+            });
+            for recipient_user_id in recipients {
+                notification_specs.push((
+                    recipient_user_id,
+                    "shop_branch_assignment_withdrawn",
+                    payload.clone(),
+                ));
+            }
+        }
+        ShopEvent::ShopBranchAssignmentEnded {
+            assignment_id,
+            membership_id,
+            branch_id,
+            member_user_id,
+            actor_user_id,
+            kind,
+            ..
+        } => match kind {
+            ShopBranchAssignmentEndKind::Voluntary => {
+                let recipients =
+                    shop_owner_and_active_manager_ids(tx, shop_id, *actor_user_id).await?;
+                let payload = json!({
+                    "shop_id": shop_id,
+                    "assignment_id": assignment_id,
+                    "membership_id": membership_id,
+                    "branch_id": branch_id,
+                    "member_user_id": member_user_id
+                });
+                for recipient_user_id in recipients {
+                    notification_specs.push((
+                        recipient_user_id,
+                        "shop_branch_assignment_ended",
+                        payload.clone(),
+                    ));
+                }
+            }
+            ShopBranchAssignmentEndKind::RemovedByShop => {
+                if member_user_id != actor_user_id {
+                    notification_specs.push((
+                        *member_user_id,
+                        "shop_branch_assignment_removed",
+                        json!({
+                            "shop_id": shop_id,
+                            "assignment_id": assignment_id,
+                            "membership_id": membership_id,
+                            "branch_id": branch_id
+                        }),
+                    ));
+                }
+            }
+        },
+        ShopEvent::ShopBranchDeactivated {
+            branch_id,
+            actor_user_id,
+            cancelled_assignment_ids,
+            ..
+        } => {
+            if !cancelled_assignment_ids.is_empty() {
+                let affected_members: Vec<(Uuid, Uuid)> = sqlx::query_as(
+                    r#"
+                    SELECT assignment.assignment_id, membership.user_id
+                    FROM shop_branch_assignments AS assignment
+                    INNER JOIN shop_memberships AS membership
+                        ON membership.shop_id = assignment.shop_id
+                       AND membership.membership_id = assignment.membership_id
+                    WHERE assignment.shop_id = $1
+                      AND assignment.branch_id = $2
+                      AND assignment.assignment_id = ANY($3)
+                      AND assignment.assignment_status = 'cancelled'
+                      AND membership.user_id IS NOT NULL
+                    ORDER BY assignment.assignment_id
+                    "#,
+                )
+                .bind(shop_id)
+                .bind(branch_id)
+                .bind(cancelled_assignment_ids)
+                .fetch_all(&mut **tx)
+                .await?;
+
+                for (assignment_id, member_user_id) in affected_members {
+                    if member_user_id != *actor_user_id {
+                        notification_specs.push((
+                            member_user_id,
+                            "shop_branch_assignment_cancelled",
+                            json!({
+                                "shop_id": shop_id,
+                                "assignment_id": assignment_id,
+                                "branch_id": branch_id
+                            }),
+                        ));
+                    }
+                }
+            }
+        }
+        ShopEvent::ShopManagerInvited {
+            manager_grant_id,
+            membership_id,
+            manager_user_id,
+            invited_by_user_id,
+            ..
+        } => {
+            if manager_user_id != invited_by_user_id {
+                notification_specs.push((
+                    *manager_user_id,
+                    "shop_manager_invitation_received",
+                    json!({
+                        "shop_id": shop_id,
+                        "manager_grant_id": manager_grant_id,
+                        "membership_id": membership_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopManagerInvitationAccepted {
+            manager_grant_id,
+            membership_id,
+            manager_user_id,
+            ..
+        } => {
+            let grantor_user_id: Option<Uuid> = sqlx::query_scalar(
+                r#"
+                SELECT granted_by_user_id
+                FROM shop_manager_grants
+                WHERE shop_id = $1
+                  AND manager_grant_id = $2
+                  AND membership_id = $3
+                "#,
+            )
+            .bind(shop_id)
+            .bind(manager_grant_id)
+            .bind(membership_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+
+            if let Some(recipient_user_id) =
+                grantor_user_id.filter(|user_id| user_id != manager_user_id)
+            {
+                notification_specs.push((
+                    recipient_user_id,
+                    "shop_manager_invitation_accepted",
+                    json!({
+                        "shop_id": shop_id,
+                        "manager_grant_id": manager_grant_id,
+                        "membership_id": membership_id,
+                        "manager_user_id": manager_user_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopManagerInvitationDeclined {
+            manager_grant_id,
+            membership_id,
+            manager_user_id,
+            ..
+        } => {
+            let grantor_user_id: Option<Uuid> = sqlx::query_scalar(
+                r#"
+                SELECT granted_by_user_id
+                FROM shop_manager_grants
+                WHERE shop_id = $1
+                  AND manager_grant_id = $2
+                  AND membership_id = $3
+                "#,
+            )
+            .bind(shop_id)
+            .bind(manager_grant_id)
+            .bind(membership_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+
+            if let Some(recipient_user_id) =
+                grantor_user_id.filter(|user_id| user_id != manager_user_id)
+            {
+                notification_specs.push((
+                    recipient_user_id,
+                    "shop_manager_invitation_declined",
+                    json!({
+                        "shop_id": shop_id,
+                        "manager_grant_id": manager_grant_id,
+                        "membership_id": membership_id,
+                        "manager_user_id": manager_user_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopManagerInvitationCancelled {
+            manager_grant_id,
+            membership_id,
+            manager_user_id,
+            cancelled_by_user_id,
+            ..
+        } => {
+            if manager_user_id != cancelled_by_user_id {
+                notification_specs.push((
+                    *manager_user_id,
+                    "shop_manager_invitation_cancelled",
+                    json!({
+                        "shop_id": shop_id,
+                        "manager_grant_id": manager_grant_id,
+                        "membership_id": membership_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopManagerGrantRevoked {
+            manager_grant_id,
+            membership_id,
+            manager_user_id,
+            revoked_by_user_id,
+            ..
+        } => {
+            if manager_user_id != revoked_by_user_id {
+                notification_specs.push((
+                    *manager_user_id,
+                    "shop_manager_grant_revoked",
+                    json!({
+                        "shop_id": shop_id,
+                        "manager_grant_id": manager_grant_id,
+                        "membership_id": membership_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopOwnershipTransferProposed {
+            transfer_id,
+            proposed_owner_membership_id,
+            previous_owner_user_id,
+            proposed_owner_user_id,
+            ..
+        } => {
+            if previous_owner_user_id != proposed_owner_user_id {
+                notification_specs.push((
+                    *proposed_owner_user_id,
+                    "shop_ownership_transfer_proposed",
+                    json!({
+                        "shop_id": shop_id,
+                        "transfer_id": transfer_id,
+                        "membership_id": proposed_owner_membership_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopOwnershipTransferAccepted {
+            transfer_id,
+            previous_owner_user_id,
+            proposed_owner_user_id,
+            ..
+        } => {
+            if previous_owner_user_id != proposed_owner_user_id {
+                notification_specs.push((
+                    *previous_owner_user_id,
+                    "shop_ownership_transfer_accepted",
+                    json!({
+                        "shop_id": shop_id,
+                        "transfer_id": transfer_id,
+                        "new_owner_user_id": proposed_owner_user_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopOwnershipTransferRejected {
+            transfer_id,
+            proposed_owner_user_id,
+            ..
+        } => {
+            let previous_owner_user_id: Option<Uuid> = sqlx::query_scalar(
+                r#"
+                SELECT previous_owner_user_id
+                FROM shop_ownership_transfers
+                WHERE shop_id = $1 AND transfer_id = $2
+                "#,
+            )
+            .bind(shop_id)
+            .bind(transfer_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+
+            if let Some(recipient_user_id) =
+                previous_owner_user_id.filter(|user_id| user_id != proposed_owner_user_id)
+            {
+                notification_specs.push((
+                    recipient_user_id,
+                    "shop_ownership_transfer_rejected",
+                    json!({
+                        "shop_id": shop_id,
+                        "transfer_id": transfer_id
+                    }),
+                ));
+            }
+        }
+        ShopEvent::ShopOwnershipTransferWithdrawn {
+            transfer_id,
+            previous_owner_user_id,
+            ..
+        } => {
+            let proposed_owner_user_id: Option<Uuid> = sqlx::query_scalar(
+                r#"
+                SELECT proposed_owner_user_id
+                FROM shop_ownership_transfers
+                WHERE shop_id = $1 AND transfer_id = $2
+                "#,
+            )
+            .bind(shop_id)
+            .bind(transfer_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+
+            if let Some(recipient_user_id) =
+                proposed_owner_user_id.filter(|user_id| user_id != previous_owner_user_id)
+            {
+                notification_specs.push((
+                    recipient_user_id,
+                    "shop_ownership_transfer_withdrawn",
+                    json!({
+                        "shop_id": shop_id,
+                        "transfer_id": transfer_id
+                    }),
+                ));
+            }
+        }
         _ => {}
     }
 
