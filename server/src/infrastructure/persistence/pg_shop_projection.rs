@@ -1623,7 +1623,7 @@ async fn shop_owner_and_active_manager_ids(
 /// Resolve recipients from the relational state produced by this event.
 /// All recipient identities are derived from the shop projection or the
 /// retained source rows; client-supplied identities never participate.
-async fn project_membership_notifications(
+async fn project_shop_notifications(
     tx: &mut Transaction<'_, Postgres>,
     shop_id: Uuid,
     event_sequence: i64,
