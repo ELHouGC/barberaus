@@ -1638,12 +1638,8 @@ async fn project_membership_notifications(
             applicant_user_id,
             ..
         } => {
-            let recipients = shop_owner_and_active_manager_ids(
-                tx,
-                shop_id,
-                *applicant_user_id,
-            )
-            .await?;
+            let recipients =
+                shop_owner_and_active_manager_ids(tx, shop_id, *applicant_user_id).await?;
             let payload = json!({
                 "shop_id": shop_id,
                 "membership_id": membership_id,
@@ -1798,12 +1794,8 @@ async fn project_membership_notifications(
                 }
             }
             ShopMembershipTerminationKind::VoluntaryLeave => {
-                let recipients = shop_owner_and_active_manager_ids(
-                    tx,
-                    shop_id,
-                    *member_user_id,
-                )
-                .await?;
+                let recipients =
+                    shop_owner_and_active_manager_ids(tx, shop_id, *member_user_id).await?;
                 let payload = json!({
                     "shop_id": shop_id,
                     "membership_id": membership_id,

@@ -557,10 +557,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             assignment_membership.membership_id,
         )
         .await,
-        vec![(
-            lifecycle_barber_user,
-            "shop_membership_removed".to_string()
-        )]
+        vec![(lifecycle_barber_user, "shop_membership_removed".to_string())]
     );
     let assignments_after_termination = shop_app
         .list_branch_assignments_for_manager(owner_id, shop_id)
@@ -672,10 +669,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             approved_request.membership_id,
         )
         .await,
-        vec![(
-            applicant_one,
-            "shop_join_request_approved".to_string()
-        )]
+        vec![(applicant_one, "shop_join_request_approved".to_string())]
     );
 
     let rejected_request = shop_app
@@ -695,10 +689,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             rejected_request.membership_id,
         )
         .await,
-        vec![(
-            applicant_two,
-            "shop_join_request_rejected".to_string()
-        )]
+        vec![(applicant_two, "shop_join_request_rejected".to_string())]
     );
 
     let withdrawn_request = shop_app
@@ -815,10 +806,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             accepted_invitation.membership_id,
         )
         .await,
-        vec![(
-            applicant_two,
-            "shop_invitation_received".to_string()
-        )]
+        vec![(applicant_two, "shop_invitation_received".to_string())]
     );
 
     let invited_account_inbox = shop_app
@@ -1472,10 +1460,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             accepted_invitation.membership_id,
         )
         .await,
-        vec![(
-            applicant_two,
-            "shop_membership_removed".to_string()
-        )]
+        vec![(applicant_two, "shop_membership_removed".to_string())]
     );
 
     let terminated_manager_projection: (String, String, bool) = sqlx::query_as(

@@ -79,14 +79,15 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
         &rollback_source_id,
     );
     let mut rollback_tx = pool.begin().await.expect("begin rollback transaction");
-    let rollback_inserted = PgNotificationRepository::insert_in_transaction(
-        &mut rollback_tx,
-        &[rollback_notification],
-    )
-    .await
-    .expect("insert within rollback transaction");
+    let rollback_inserted =
+        PgNotificationRepository::insert_in_transaction(&mut rollback_tx, &[rollback_notification])
+            .await
+            .expect("insert within rollback transaction");
     assert_eq!(rollback_inserted.len(), 1);
-    rollback_tx.rollback().await.expect("roll back inbox and outbox together");
+    rollback_tx
+        .rollback()
+        .await
+        .expect("roll back inbox and outbox together");
 
     let rollback_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*)::BIGINT FROM notifications WHERE source_aggregate_id = $1",
@@ -133,12 +134,10 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
         &source_aggregate_id,
     );
     let mut retry_tx = pool.begin().await.expect("begin replay transaction");
-    let replayed = PgNotificationRepository::insert_in_transaction(
-        &mut retry_tx,
-        &[duplicate_client],
-    )
-    .await
-    .expect("idempotent source-event replay");
+    let replayed =
+        PgNotificationRepository::insert_in_transaction(&mut retry_tx, &[duplicate_client])
+            .await
+            .expect("idempotent source-event replay");
     assert!(replayed.is_empty());
     retry_tx.commit().await.expect("commit replay transaction");
 
@@ -193,7 +192,10 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
     .fetch_one(&pool)
     .await
     .expect("count dispatch intents");
-    assert_eq!(outbox_count, 4, "two channels for each workspace inbox item");
+    assert_eq!(
+        outbox_count, 4,
+        "two channels for each workspace inbox item"
+    );
 
     // A notification cannot be marked read through the other workspace or
     // by another account, even when its UUID is known.
@@ -205,7 +207,11 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
     );
     assert!(
         !repository
-            .mark_read(other_user_id, ActiveWorkspace::Client, client_notification_id)
+            .mark_read(
+                other_user_id,
+                ActiveWorkspace::Client,
+                client_notification_id
+            )
             .await
             .expect("attempt cross-account read")
     );
