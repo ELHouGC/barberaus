@@ -113,6 +113,37 @@ async fn event_notification_recipients(
     .expect("read notifications produced by the selected shop event")
 }
 
+async fn event_notification_recipients_by_payload_id(
+    pool: &PgPool,
+    shop_id: Uuid,
+    event_type: &str,
+    payload_id_field: &str,
+    payload_id: Uuid,
+) -> Vec<(Uuid, String)> {
+    sqlx::query_as(
+        r#"
+        SELECT notification.recipient_user_id, notification.notification_type
+        FROM notifications AS notification
+        INNER JOIN shop_audit_events AS audit
+            ON audit.shop_id = $2
+           AND audit.event_sequence = notification.source_event_sequence
+           AND audit.event_type = $3
+           AND audit.event_payload ->> $4 = $5
+        WHERE notification.source_aggregate_type = 'Shop'
+          AND notification.source_aggregate_id = $1
+        ORDER BY notification.recipient_user_id, notification.notification_type
+        "#,
+    )
+    .bind(shop_id.to_string())
+    .bind(shop_id)
+    .bind(event_type)
+    .bind(payload_id_field)
+    .bind(payload_id.to_string())
+    .fetch_all(pool)
+    .await
+    .expect("read notifications produced by the selected Shop event")
+}
+
 /// Exercises the real PostgreSQL event store, CQRS dispatch, relational
 /// projection and PostGIS location writes. It also injects a failure at the
 /// final audit insert to prove the preceding projection writes roll back as
@@ -465,10 +496,35 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .request_branch_assignment(lifecycle_barber_user, shop_id, created_shop.branch_id)
         .await
         .expect("active barber can request assignment to a confirmed branch");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopBranchAssignmentRequested",
+            "assignment_id",
+            central_assignment.assignment_id,
+        )
+        .await,
+        vec![(owner_id, "shop_branch_assignment_requested".to_string())]
+    );
     shop_app
         .decide_branch_assignment(owner_id, shop_id, central_assignment.assignment_id, true)
         .await
         .expect("owner can approve the branch assignment");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopBranchAssignmentApproved",
+            "assignment_id",
+            central_assignment.assignment_id,
+        )
+        .await,
+        vec![(
+            lifecycle_barber_user,
+            "shop_branch_assignment_approved".to_string()
+        )]
+    );
 
     let duplicate_assignment = shop_app
         .request_branch_assignment(lifecycle_barber_user, shop_id, created_shop.branch_id)
@@ -484,10 +540,35 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .request_branch_assignment(lifecycle_barber_user, shop_id, second_branch_id)
         .await
         .expect("same barber can request a second branch assignment");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopBranchAssignmentRequested",
+            "assignment_id",
+            west_assignment.assignment_id,
+        )
+        .await,
+        vec![(owner_id, "shop_branch_assignment_requested".to_string())]
+    );
     shop_app
         .decide_branch_assignment(owner_id, shop_id, west_assignment.assignment_id, true)
         .await
         .expect("owner can approve a second branch assignment");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopBranchAssignmentApproved",
+            "assignment_id",
+            west_assignment.assignment_id,
+        )
+        .await,
+        vec![(
+            lifecycle_barber_user,
+            "shop_branch_assignment_approved".to_string()
+        )]
+    );
     shop_app
         .end_branch_assignment(
             lifecycle_barber_user,
@@ -496,6 +577,17 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         )
         .await
         .expect("barber can voluntarily end an active branch assignment");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopBranchAssignmentEnded",
+            "assignment_id",
+            west_assignment.assignment_id,
+        )
+        .await,
+        vec![(owner_id, "shop_branch_assignment_ended".to_string())]
+    );
 
     let pending_west_assignment = shop_app
         .request_branch_assignment(lifecycle_barber_user, shop_id, second_branch_id)
@@ -505,6 +597,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .deactivate_branch(owner_id, shop_id, second_branch_id)
         .await
         .expect("branch deactivation cancels its pending assignment requests");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopBranchDeactivated",
+            "branch_id",
+            second_branch_id,
+        )
+        .await,
+        vec![(
+            lifecycle_barber_user,
+            "shop_branch_assignment_cancelled".to_string()
+        )]
+    );
 
     let assignments_after_deactivation = shop_app
         .list_branch_assignments_for_manager(owner_id, shop_id)
@@ -544,6 +650,80 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("branch can be reactivated after the pending request was cancelled");
 
+    let rejected_west_assignment = shop_app
+        .request_branch_assignment(lifecycle_barber_user, shop_id, second_branch_id)
+        .await
+        .expect("barber can make a fresh request after branch reactivation");
+    shop_app
+        .decide_branch_assignment(owner_id, shop_id, rejected_west_assignment.assignment_id, false)
+        .await
+        .expect("owner can reject a branch assignment");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopBranchAssignmentRejected",
+            "assignment_id",
+            rejected_west_assignment.assignment_id,
+        )
+        .await,
+        vec![(
+            lifecycle_barber_user,
+            "shop_branch_assignment_rejected".to_string()
+        )]
+    );
+
+    let withdrawn_west_assignment = shop_app
+        .request_branch_assignment(lifecycle_barber_user, shop_id, second_branch_id)
+        .await
+        .expect("barber can request another assignment after rejection");
+    shop_app
+        .withdraw_branch_assignment(
+            lifecycle_barber_user,
+            shop_id,
+            withdrawn_west_assignment.assignment_id,
+        )
+        .await
+        .expect("barber can withdraw a pending branch assignment");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopBranchAssignmentWithdrawn",
+            "assignment_id",
+            withdrawn_west_assignment.assignment_id,
+        )
+        .await,
+        vec![(owner_id, "shop_branch_assignment_withdrawn".to_string())]
+    );
+
+    let removed_west_assignment = shop_app
+        .request_branch_assignment(lifecycle_barber_user, shop_id, second_branch_id)
+        .await
+        .expect("barber can request assignment after withdrawing the previous request");
+    shop_app
+        .decide_branch_assignment(owner_id, shop_id, removed_west_assignment.assignment_id, true)
+        .await
+        .expect("owner can approve the replacement branch assignment");
+    shop_app
+        .end_branch_assignment(owner_id, shop_id, removed_west_assignment.assignment_id)
+        .await
+        .expect("owner can remove an active branch assignment");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopBranchAssignmentEnded",
+            "assignment_id",
+            removed_west_assignment.assignment_id,
+        )
+        .await,
+        vec![(
+            lifecycle_barber_user,
+            "shop_branch_assignment_removed".to_string()
+        )]
+    );
+
     shop_app
         .terminate_membership(owner_id, shop_id, assignment_membership.membership_id)
         .await
@@ -582,7 +762,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .list_my_branch_assignments(lifecycle_barber_user, shop_id)
         .await
         .expect("member can still read their retained assignment history");
-    assert_eq!(member_assignment_history.len(), 3);
+    assert_eq!(member_assignment_history.len(), 6);
 
     // Exercise the new retained membership-request lifecycle through
     // ShopApp and the real PostgreSQL event projection.
