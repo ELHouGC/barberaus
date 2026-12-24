@@ -1620,10 +1620,9 @@ async fn shop_owner_and_active_manager_ids(
     .await
 }
 
-/// Resolve recipients from the committed relational state produced by this
-/// event. This first increment covers join requests, barber invitations and
-/// primary membership termination only; manager, ownership and branch
-/// assignment event families are integrated separately.
+/// Resolve recipients from the relational state produced by this event.
+/// All recipient identities are derived from the shop projection or the
+/// retained source rows; client-supplied identities never participate.
 async fn project_membership_notifications(
     tx: &mut Transaction<'_, Postgres>,
     shop_id: Uuid,
