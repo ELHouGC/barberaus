@@ -1242,6 +1242,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("owner can invite an existing active barber member as manager");
     assert_eq!(manager_invitation.status, "pending_acceptance");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopManagerInvited",
+            "manager_grant_id",
+            manager_invitation.manager_grant_id,
+        )
+        .await,
+        vec![(
+            applicant_two,
+            "shop_manager_invitation_received".to_string()
+        )]
+    );
 
     let manager_inbox = shop_app
         .list_pending_manager_invitations(applicant_two)
@@ -1286,6 +1300,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         )
         .await
         .expect("the invited active member can accept manager permission");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopManagerInvitationAccepted",
+            "manager_grant_id",
+            manager_invitation.manager_grant_id,
+        )
+        .await,
+        vec![(
+            owner_id,
+            "shop_manager_invitation_accepted".to_string()
+        )]
+    );
 
     assert!(
         shop_app
@@ -1443,6 +1471,17 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .revoke_manager_grant(owner_id, shop_id, manager_invitation.manager_grant_id)
         .await
         .expect("owner can revoke an accepted manager grant");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopManagerGrantRevoked",
+            "manager_grant_id",
+            manager_invitation.manager_grant_id,
+        )
+        .await,
+        vec![(applicant_two, "shop_manager_grant_revoked".to_string())]
+    );
 
     let revoked_manager_action_after_revoke = shop_app
         .request_to_join(applicant_five, shop_id)
@@ -1509,6 +1548,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         )
         .await
         .expect("invited member can decline manager permission");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopManagerInvitationDeclined",
+            "manager_grant_id",
+            declined_manager_invitation.manager_grant_id,
+        )
+        .await,
+        vec![(
+            owner_id,
+            "shop_manager_invitation_declined".to_string()
+        )]
+    );
 
     let cancelled_manager_invitation = shop_app
         .invite_manager(owner_id, shop_id, applicant_three_barber_id)
@@ -1522,6 +1575,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         )
         .await
         .expect("owner can cancel a pending manager invitation");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopManagerInvitationCancelled",
+            "manager_grant_id",
+            cancelled_manager_invitation.manager_grant_id,
+        )
+        .await,
+        vec![(
+            applicant_three,
+            "shop_manager_invitation_cancelled".to_string()
+        )]
+    );
 
     let manager_grant_rows: Vec<(Uuid, String, bool, bool)> = sqlx::query_as(
         r#"
@@ -1603,6 +1670,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         )
         .await
         .expect("reappointed manager can accept");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopManagerInvitationAccepted",
+            "manager_grant_id",
+            reappointed_manager.manager_grant_id,
+        )
+        .await,
+        vec![(
+            owner_id,
+            "shop_manager_invitation_accepted".to_string()
+        )]
+    );
     let second_manager = shop_app
         .invite_manager(owner_id, shop_id, applicant_three_barber_id)
         .await
@@ -1616,6 +1697,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         )
         .await
         .expect("second manager can accept");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopManagerInvitationAccepted",
+            "manager_grant_id",
+            second_manager.manager_grant_id,
+        )
+        .await,
+        vec![(
+            owner_id,
+            "shop_manager_invitation_accepted".to_string()
+        )]
+    );
 
     let manager_cannot_terminate_another_manager = shop_app
         .terminate_membership(applicant_three, shop_id, accepted_invitation.membership_id)
@@ -1904,10 +1999,38 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         )
         .await
         .expect("owner can propose an ownership transfer");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopOwnershipTransferProposed",
+            "transfer_id",
+            withdrawn_transfer,
+        )
+        .await,
+        vec![(
+            applicant_one,
+            "shop_ownership_transfer_proposed".to_string()
+        )]
+    );
     shop_app
         .withdraw_ownership_transfer(owner_id, shop_id, withdrawn_transfer)
         .await
         .expect("current owner can withdraw a pending transfer");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopOwnershipTransferWithdrawn",
+            "transfer_id",
+            withdrawn_transfer,
+        )
+        .await,
+        vec![(
+            applicant_one,
+            "shop_ownership_transfer_withdrawn".to_string()
+        )]
+    );
     let withdrawn_status: String = sqlx::query_scalar(
         "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2",
     )
@@ -1937,6 +2060,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .decide_ownership_transfer(applicant_one, shop_id, first_transfer, false)
         .await
         .expect("proposed owner can reject transfer");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopOwnershipTransferRejected",
+            "transfer_id",
+            first_transfer,
+        )
+        .await,
+        vec![(
+            owner_id,
+            "shop_ownership_transfer_rejected".to_string()
+        )]
+    );
     let rejected_transfer_status: String = sqlx::query_scalar(
         "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2",
     )
@@ -1960,6 +2097,20 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .decide_ownership_transfer(applicant_one, shop_id, accepted_transfer, true)
         .await
         .expect("proposed owner can accept transfer");
+    assert_eq!(
+        event_notification_recipients_by_payload_id(
+            &pool,
+            shop_id,
+            "ShopOwnershipTransferAccepted",
+            "transfer_id",
+            accepted_transfer,
+        )
+        .await,
+        vec![(
+            owner_id,
+            "shop_ownership_transfer_accepted".to_string()
+        )]
+    );
     let owner_projection: (Uuid, String, String) = sqlx::query_as(
         r#"SELECT shop.owner_user_id, former.member_role, transfer.transfer_status
            FROM shops AS shop
