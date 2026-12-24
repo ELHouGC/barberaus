@@ -128,7 +128,7 @@ async fn event_notification_recipients_by_payload_id(
             ON audit.shop_id = $2
            AND audit.event_sequence = notification.source_event_sequence
            AND audit.event_type = $3
-           AND audit.event_payload ->> $4 = $5
+           AND audit.event_payload ->> $4::text = $5::text
         WHERE notification.source_aggregate_type = 'Shop'
           AND notification.source_aggregate_id = $1
         ORDER BY notification.recipient_user_id, notification.notification_type
