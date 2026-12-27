@@ -75,8 +75,12 @@ async function switchToClient() {
 
 function displaySpecialty(key: string): string {
   const localized = specialtyNames.value[key]
+  const translationKey = `client.barber.specialtyNames.${key}`
+  const fallback = t(translationKey)
   return localized?.[locale.value] ?? localized?.en ??
-    key.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+    (fallback === translationKey
+      ? key.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+      : fallback)
 }
 
 onMounted(loadProfile)
