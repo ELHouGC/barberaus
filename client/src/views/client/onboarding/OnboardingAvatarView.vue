@@ -2,7 +2,7 @@
   <!-- Keep this parent route mounted while its nested camera route is active. -->
   <template v-if="!isCameraRoute">
     <OnboardingStepHeader
-      step-label="Step 1 of 3"
+      :step-label="translate('onboarding.steps.avatar')"
       show-skip
       @skip="handleSkip"
     />
@@ -10,14 +10,14 @@
     <div class="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
       <div class="mx-auto mb-8 max-w-xs">
         <h1 class="text-2xl font-bold tracking-tight text-tx-primary">
-          {{ displayPreviewUrl ? 'Looking Sharp!' : 'Add a Profile Photo' }}
+          {{ displayPreviewUrl ? translate('onboarding.avatar.titleWithPhoto') : translate('onboarding.avatar.titleWithoutPhoto') }}
         </h1>
 
         <p class="mt-2 text-sm leading-6 text-tx-secondary">
           {{
             displayPreviewUrl
-              ? 'Tap your photo anytime to replace or adjust it.'
-              : 'Barbers use this to recognize you when you arrive for your cut.'
+              ? translate('onboarding.avatar.descriptionWithPhoto')
+              : translate('onboarding.avatar.descriptionWithoutPhoto')
           }}
         </p>
       </div>
@@ -30,8 +30,8 @@
       <p class="mt-6 text-xs text-tx-muted">
         {{
           displayPreviewUrl
-            ? 'Tap to fine-tune your crop'
-            : 'Tap the avatar or choose a source below'
+            ? translate('onboarding.avatar.tapToAdjust')
+            : translate('onboarding.avatar.chooseSource')
         }}
       </p>
 
@@ -45,7 +45,7 @@
           :disabled="isLoading"
           @click="triggerGallery"
         >
-          Upload Photo from Gallery
+          {{ translate('onboarding.avatar.uploadFromGallery') }}
         </button>
 
         <button
@@ -54,7 +54,7 @@
           :disabled="cameraLaunchPending || isLoading"
           @click="selectCamera"
         >
-          {{ cameraLaunchPending ? 'Opening camera…' : 'Take Picture' }}
+          {{ cameraLaunchPending ? translate('onboarding.avatar.openingCamera') : translate('onboarding.avatar.takePicture') }}
         </button>
       </div>
 
@@ -65,7 +65,7 @@
           role="status"
           aria-live="polite"
         >
-          Checking camera permission…
+          {{ translate('onboarding.avatar.checkingCameraPermission') }}
         </div>
         <div
           v-if="cameraErrorMessage"
@@ -87,7 +87,7 @@
           class="mx-auto rounded-lg border border-border-subtle px-4 py-2 text-sm font-semibold text-tx-primary disabled:opacity-60"
           @click="handleRetry"
         >
-          Retry
+          {{ translate('onboarding.avatar.retry') }}
         </button>
       </div>
 
@@ -97,7 +97,7 @@
         role="status"
         aria-live="polite"
       >
-        {{ stage === 'removing' ? 'Removing profile photo…' : `Uploading & saving profile... (${stage})` }}
+        {{ stage === 'removing' ? translate('onboarding.avatar.checkingRemove') : translate('onboarding.avatar.savingPhoto') }}
       </div>
     </div>
 
@@ -108,10 +108,10 @@
       >
         {{
           isLoading
-            ? 'Processing...'
+            ? translate('onboarding.avatar.processing')
             : pendingRemoval
-              ? 'Remove Photo & Continue'
-              : 'Continue to Style DNA'
+              ? translate('onboarding.avatar.removeContinue')
+              : translate('onboarding.avatar.continueStyles')
         }}
       </BottomAction>
     </template>
@@ -239,7 +239,7 @@ async function selectCamera() {
 
     if (permission !== 'granted') {
       cameraErrorMessage.value =
-        'Camera access was not granted. Enable camera permission in your device settings and try again.'
+        translate('onboarding.avatar.cameraPermissionDenied')
       return
     }
 
@@ -247,7 +247,7 @@ async function selectCamera() {
   } catch (error) {
     console.error('[avatar] Failed to authorize or open camera route:', error)
     cameraErrorMessage.value =
-      'Unable to open the camera. Check camera permission and try again.'
+      translate('onboarding.avatar.cameraOpenFailed')
   } finally {
     cameraLaunchPending.value = false
   }
@@ -259,7 +259,7 @@ async function handleCameraCaptured(file: File) {
   } catch (error) {
     console.error('[avatar] Failed to open captured photo in cropper:', error)
     cameraErrorMessage.value =
-      'The photo was captured, but could not be opened. Please try again.'
+      translate('onboarding.avatar.capturedPhotoOpenFailed')
   } finally {
     await returnToAvatarRoute()
   }
