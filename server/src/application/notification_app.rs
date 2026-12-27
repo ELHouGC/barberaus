@@ -34,6 +34,7 @@ impl NotificationApp {
         cursor: Option<NotificationCursor>,
         page_size: i64,
     ) -> Result<NotificationPage, AppError> {
+        let page_size = page_size.clamp(1, 100);
         let fetch_size = page_size.saturating_add(1);
         let mut records = self
             .repository
@@ -224,6 +225,24 @@ mod tests {
                 .unwrap(),
             7
         );
+        assert_eq!(
+            *repository.last_workspace.lock().unwrap(),
+            Some(ActiveWorkspace::Client)
+        );
+    }
+
+    #[tokio::test]
+    async fn mark_read_succeeds_for_a_notification_owned_by_the_active_workspace() {
+        let (app, repository) = app(true);
+
+        app.mark_read(
+            Uuid::new_v4(),
+            ActiveWorkspace::Client,
+            Uuid::new_v4(),
+        )
+        .await
+        .unwrap();
+
         assert_eq!(
             *repository.last_workspace.lock().unwrap(),
             Some(ActiveWorkspace::Client)
