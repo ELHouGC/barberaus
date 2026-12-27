@@ -102,7 +102,28 @@
     "followUpdateFailed": "Could not update your followed barbers. Please try again.",
     "searchServiceFailed": "The barber search service could not complete your request.",
     "connectionFailed": "Please check your connection and try again.",
-    "settingsOpenFailed": "Could not open Settings. Please open your device settings manually."
+    "settingsOpenFailed": "Could not open Settings. Please open your device settings manually.",
+    "card": {
+      "distanceAway": "{distance} km away",
+      "noRating": "No rating yet",
+      "ratingNotAvailable": "Rating not yet available",
+      "ratingSuffix": "rating",
+      "followers": "{count} followers",
+      "availabilityUnknown": "Availability unknown",
+      "availabilityNotProvided": "Availability not provided",
+      "available": "Available",
+      "unavailable": "Unavailable",
+      "availableNow": "Available now",
+      "notCurrentlyAvailable": "Not currently available",
+      "specialtiesNotProvided": "Specialties not provided",
+      "servicesAndSpecialties": "Services and specialties",
+      "saving": "Saving…",
+      "followingUnfollow": "Following · Unfollow",
+      "follow": "Follow",
+      "followBarber": "Follow barber",
+      "viewProfile": "View {name}'s profile",
+      "closeBarberProfile": "Close barber profile"
+    }
   },
   "location": {
     "selectionAria": "Location selection",
