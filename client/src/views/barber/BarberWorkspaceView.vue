@@ -10,13 +10,14 @@ import { barberProfileApi } from '@/transport/barber-profile.api'
 import LocaleSwitcher from '@/components/LocaleSwitcher.vue'
 import type { BarberProfile } from '@/transport/barber-profile.contracts'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 const clientProfileStore = useClientProfileStore()
 const apiError = useApiError()
 
 const profile = ref<BarberProfile | null>(null)
+const specialtyNames = ref<Record<string, Record<string, string>>>({})
 const isLoading = ref(true)
 const isSwitching = ref(false)
 const errorMessage = ref('')
@@ -35,6 +36,19 @@ async function loadProfile() {
       return
     }
     profile.value = response.data
+
+    // The catalogue stores localized labels separately from the stable keys
+    // persisted on the profile.
+    try {
+      const catalog = await barberProfileApi.listSpecialties()
+      if (catalog.success) {
+        specialtyNames.value = Object.fromEntries(
+          catalog.data.map((specialty) => [specialty.specialty_key, specialty.display_name]),
+        )
+      }
+    } catch (error) {
+      console.warn('[barber-workspace] Specialty labels could not be loaded:', error)
+    }
   } finally {
     isLoading.value = false
   }
@@ -60,7 +74,9 @@ async function switchToClient() {
 }
 
 function displaySpecialty(key: string): string {
-  return key.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+  const localized = specialtyNames.value[key]
+  return localized?.[locale.value] ?? localized?.en ??
+    key.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
 }
 
 onMounted(loadProfile)
