@@ -82,11 +82,10 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-
-const { t } = useI18n()
 import type { CropCoordinates } from '@/transport/profile.contracts'
 import { cloudinaryAvatarDisplayUrl } from '@/utils/cloudinaryAvatarUrl'
 
+const { t } = useI18n()
 const props = defineProps<{
   imageSrc: string
   hasExistingAvatar: boolean
