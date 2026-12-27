@@ -135,12 +135,14 @@ const handleVerify = async () => {
         <label class="block text-xs font-medium text-tx-secondary mb-3">
           {{ t('auth.verify.codeLabel') }}
         </label>
-        <div class="flex justify-between gap-1.5 sm:gap-2" @paste="handlePaste">
+        <div dir="ltr" class="flex justify-between gap-1.5 sm:gap-2" @paste="handlePaste">
           <input
             v-for="(_, index) in digits"
             :key="index"
             :ref="el => { if (el) inputRefs[index] = el as HTMLInputElement }"
             type="text"
+            inputmode="numeric"
+            dir="ltr"
             maxlength="1"
             v-model="digits[index]"
             @input="handleInput(index, $event)"
