@@ -34,7 +34,7 @@ const tabs = computed(() => [
         <RouterLink
           :to="{ name: 'clientfeed' }"
           class="flex min-h-11 items-center gap-2.5 rounded-xl font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-          aria-label="Barberaus home"
+          :aria-label="t('client.navigation.home')"
         >
           <span class="grid size-9 place-items-center rounded-xl bg-brand text-app-bg">
             <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
