@@ -174,7 +174,7 @@ impl NotificationRepository for PgNotificationRepository {
         cursor: Option<NotificationCursor>,
         page_size: i64,
     ) -> Result<Vec<NotificationRecord>, RepoError> {
-        let limit = page_size.clamp(1, 100);
+        let limit = page_size.clamp(1, 101);
         let rows = sqlx::query_as::<_, NotificationDbRow>(
             r#"
             SELECT id, notification_type, payload, created_at, read_at
