@@ -10,7 +10,7 @@ const props = defineProps<{
   hasBarberProfile: boolean
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 const apiError = useApiError()
@@ -72,7 +72,7 @@ async function handleAction() {
       @click="handleAction"
     >
       {{ isBusy ? t('client.barber.switching') : (hasBarberProfile ? t('client.barber.switchAction') : t('client.barber.becomeAction')) }}
-      <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" :class="['size-4', { 'rotate-180': locale === 'ar' }]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="m9 18 6-6-6-6" />
       </svg>
     </button>
