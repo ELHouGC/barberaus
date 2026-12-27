@@ -165,6 +165,7 @@
         :draft-radius="draftFilters.draftRadius.value"
         :draft-services="draftFilters.draftServices.value"
         :services="availableServices"
+          :specialty-names="specialtyNames"
         @close="handleCloseFilter"
         @apply="applyFilters"
         @reset="resetFilters"
