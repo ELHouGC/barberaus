@@ -82,6 +82,11 @@ fn classify(err: &AppError) -> Spec {
             "BARBER_PROFILE_NOT_FOUND",
             "Barber profile not found",
         ),
+        AppError::NotFound(Resource::Notification) => spec(
+            S::NOT_FOUND,
+            "NOTIFICATION_NOT_FOUND",
+            "Notification not found",
+        ),
         AppError::NotFound(_) => spec(S::NOT_FOUND, "USER_NOT_FOUND", "User not found"),
         AppError::Conflict(k) => match k {
             ConflictKind::EmailExists => {
