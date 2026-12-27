@@ -3,98 +3,22 @@
 --
 -- This is a forward-only migration. Historical migrations and catalog keys
 -- are deliberately left unchanged.
+--
+-- Remove the previous validation constraints first. Existing catalog rows do
+-- not have Arabic labels yet, so the data backfill must happen before the new
+-- three-locale constraints are validated.
 
 ALTER TABLE haircut_style_photos
-    DROP CONSTRAINT IF EXISTS haircut_style_photos_alt_text_check,
-    ADD CONSTRAINT haircut_style_photos_alt_text_localized_check
-        CHECK (
-            jsonb_typeof(alt_text) = 'object'
-            AND COALESCE(
-                jsonb_typeof(alt_text->'en') = 'string'
-                AND length(trim(alt_text->>'en')) > 0,
-                FALSE
-            )
-            AND COALESCE(
-                jsonb_typeof(alt_text->'fr') = 'string'
-                AND length(trim(alt_text->>'fr')) > 0,
-                FALSE
-            )
-            AND COALESCE(
-                jsonb_typeof(alt_text->'ar') = 'string'
-                AND length(trim(alt_text->>'ar')) > 0,
-                FALSE
-            )
-        );
+    DROP CONSTRAINT IF EXISTS haircut_style_photos_alt_text_check;
 
 ALTER TABLE haircut_style_collections
-    DROP CONSTRAINT IF EXISTS haircut_style_collections_display_name_check,
-    ADD CONSTRAINT haircut_style_collections_display_name_localized_check
-        CHECK (
-            jsonb_typeof(display_name) = 'object'
-            AND COALESCE(
-                jsonb_typeof(display_name->'en') = 'string'
-                AND length(trim(display_name->>'en')) > 0,
-                FALSE
-            )
-            AND COALESCE(
-                jsonb_typeof(display_name->'fr') = 'string'
-                AND length(trim(display_name->>'fr')) > 0,
-                FALSE
-            )
-            AND COALESCE(
-                jsonb_typeof(display_name->'ar') = 'string'
-                AND length(trim(display_name->>'ar')) > 0,
-                FALSE
-            )
-        );
+    DROP CONSTRAINT IF EXISTS haircut_style_collections_display_name_check;
 
 ALTER TABLE haircut_style_tags
-    DROP CONSTRAINT IF EXISTS haircut_style_tags_display_name_check,
-    ADD CONSTRAINT haircut_style_tags_display_name_localized_check
-        CHECK (
-            display_name IS NULL
-            OR COALESCE(
-                jsonb_typeof(display_name) = 'object'
-                AND COALESCE(
-                    jsonb_typeof(display_name->'en') = 'string'
-                    AND length(trim(display_name->>'en')) > 0,
-                    FALSE
-                )
-                AND COALESCE(
-                    jsonb_typeof(display_name->'fr') = 'string'
-                    AND length(trim(display_name->>'fr')) > 0,
-                    FALSE
-                )
-                AND COALESCE(
-                    jsonb_typeof(display_name->'ar') = 'string'
-                    AND length(trim(display_name->>'ar')) > 0,
-                    FALSE
-                ),
-                FALSE
-            )
-        );
+    DROP CONSTRAINT IF EXISTS haircut_style_tags_display_name_check;
 
 ALTER TABLE barber_specialties
-    DROP CONSTRAINT IF EXISTS barber_specialties_display_name_check,
-    ADD CONSTRAINT barber_specialties_display_name_localized_check
-        CHECK (
-            jsonb_typeof(display_name) = 'object'
-            AND COALESCE(
-                jsonb_typeof(display_name->'en') = 'string'
-                AND length(trim(display_name->>'en')) > 0,
-                FALSE
-            )
-            AND COALESCE(
-                jsonb_typeof(display_name->'fr') = 'string'
-                AND length(trim(display_name->>'fr')) > 0,
-                FALSE
-            )
-            AND COALESCE(
-                jsonb_typeof(display_name->'ar') = 'string'
-                AND length(trim(display_name->>'ar')) > 0,
-                FALSE
-            )
-        );
+    DROP CONSTRAINT IF EXISTS barber_specialties_display_name_check;
 
 UPDATE haircut_style_collections
 SET display_name = jsonb_set(
@@ -213,3 +137,92 @@ WHERE specialty_key IN (
     'hair_coloring',
     'hair_design'
 );
+
+-- Validate all supported locale values after the existing catalog is backfilled.
+ALTER TABLE haircut_style_photos
+    ADD CONSTRAINT haircut_style_photos_alt_text_localized_check
+        CHECK (
+            jsonb_typeof(alt_text) = 'object'
+            AND COALESCE(
+                jsonb_typeof(alt_text->'en') = 'string'
+                AND length(trim(alt_text->>'en')) > 0,
+                FALSE
+            )
+            AND COALESCE(
+                jsonb_typeof(alt_text->'fr') = 'string'
+                AND length(trim(alt_text->>'fr')) > 0,
+                FALSE
+            )
+            AND COALESCE(
+                jsonb_typeof(alt_text->'ar') = 'string'
+                AND length(trim(alt_text->>'ar')) > 0,
+                FALSE
+            )
+        );
+
+ALTER TABLE haircut_style_collections
+    ADD CONSTRAINT haircut_style_collections_display_name_localized_check
+        CHECK (
+            jsonb_typeof(display_name) = 'object'
+            AND COALESCE(
+                jsonb_typeof(display_name->'en') = 'string'
+                AND length(trim(display_name->>'en')) > 0,
+                FALSE
+            )
+            AND COALESCE(
+                jsonb_typeof(display_name->'fr') = 'string'
+                AND length(trim(display_name->>'fr')) > 0,
+                FALSE
+            )
+            AND COALESCE(
+                jsonb_typeof(display_name->'ar') = 'string'
+                AND length(trim(display_name->>'ar')) > 0,
+                FALSE
+            )
+        );
+
+ALTER TABLE haircut_style_tags
+    ADD CONSTRAINT haircut_style_tags_display_name_localized_check
+        CHECK (
+            display_name IS NULL
+            OR COALESCE(
+                jsonb_typeof(display_name) = 'object'
+                AND COALESCE(
+                    jsonb_typeof(display_name->'en') = 'string'
+                    AND length(trim(display_name->>'en')) > 0,
+                    FALSE
+                )
+                AND COALESCE(
+                    jsonb_typeof(display_name->'fr') = 'string'
+                    AND length(trim(display_name->>'fr')) > 0,
+                    FALSE
+                )
+                AND COALESCE(
+                    jsonb_typeof(display_name->'ar') = 'string'
+                    AND length(trim(display_name->>'ar')) > 0,
+                    FALSE
+                ),
+                FALSE
+            )
+        );
+
+ALTER TABLE barber_specialties
+    ADD CONSTRAINT barber_specialties_display_name_localized_check
+        CHECK (
+            jsonb_typeof(display_name) = 'object'
+            AND COALESCE(
+                jsonb_typeof(display_name->'en') = 'string'
+                AND length(trim(display_name->>'en')) > 0,
+                FALSE
+            )
+            AND COALESCE(
+                jsonb_typeof(display_name->'fr') = 'string'
+                AND length(trim(display_name->>'fr')) > 0,
+                FALSE
+            )
+            AND COALESCE(
+                jsonb_typeof(display_name->'ar') = 'string'
+                AND length(trim(display_name->>'ar')) > 0,
+                FALSE
+            )
+        );
