@@ -35,18 +35,18 @@
       </div>
 
       <div class="p-5">
-        <h2 id="barber-profile-title" class="text-xl font-bold text-tx-primary">
+        <h2 id="barber-profile-title" dir="auto" class="text-xl font-bold text-tx-primary">
           {{ barber.display_name }}
         </h2>
-        <p v-if="barber.business_name" class="mt-1 text-sm text-tx-secondary">
+        <p v-if="barber.business_name" dir="auto" class="mt-1 text-sm text-tx-secondary">
           {{ barber.business_name }}
         </p>
 
         <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <span class="text-tx-secondary">{{ t('client.discovery.card.distanceAway', { distance: barber.distance_km.toFixed(1) }) }}</span>
-          <span v-if="barber.location_name" class="text-tx-muted">· {{ barber.location_name }}</span>
+          <span v-if="barber.location_name" dir="auto" class="text-tx-muted">· {{ barber.location_name }}</span>
         </div>
-        <p v-if="barber.location_address" class="mt-2 text-xs leading-5 text-tx-muted">
+        <p v-if="barber.location_address" dir="auto" class="mt-2 text-xs leading-5 text-tx-muted">
           {{ barber.location_address }}
         </p>
 
