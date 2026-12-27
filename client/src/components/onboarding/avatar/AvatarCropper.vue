@@ -2,27 +2,27 @@
   <div class="absolute inset-0 z-50 flex flex-col bg-app-bg text-tx-primary">
     <div class="flex h-16 items-center justify-between px-4 border-b border-border-subtle">
       <button
-        aria-label="Close photo editor"
+        :aria-label="t('onboarding.avatar.closeEditor')"
         class="grid size-10 place-items-center rounded-full bg-app-surface border border-border-subtle"
         @click="$emit('cancel')"
         type="button"
       >
         ✕
       </button>
-      <h2 class="font-bold text-tx-primary">Adjust Profile Photo</h2>
+      <h2 class="font-bold text-tx-primary">{{ t('onboarding.avatar.adjustPhoto') }}</h2>
       <button
         v-if="hasExistingAvatar"
         class="px-1 text-sm font-bold text-error-text"
         @click="$emit('remove')"
         type="button"
       >
-        Remove
+        {{ t('onboarding.avatar.remove') }}
       </button>
       <span v-else class="w-10" />
     </div>
 
     <div class="flex flex-1 flex-col items-center justify-center overflow-hidden px-4">
-      <p class="mb-6 text-sm text-tx-secondary">Drag to reposition and slide to zoom</p>
+      <p class="mb-6 text-sm text-tx-secondary">{{ t('onboarding.avatar.dragZoom') }}</p>
       
       <div
         class="relative size-[260px] touch-none overflow-hidden rounded-full border-2 border-brand bg-app-surface shadow-2xl"
@@ -34,7 +34,7 @@
         <img
           ref="imageRef"
           :src="imageSrc"
-          alt="Crop Preview"
+          :alt="t('onboarding.avatar.cropPreview')"
           @load="onImageLoad"
           class="pointer-events-none absolute left-1/2 top-1/2 max-w-none select-none"
           :style="{
@@ -48,7 +48,7 @@
       <div class="mt-10 flex w-full max-w-sm items-center gap-4">
         <span class="text-xl text-tx-secondary">−</span>
         <input
-          aria-label="Photo zoom"
+          :aria-label="t('onboarding.avatar.zoom')"
           class="w-full accent-brand"
           max="3"
           min="1"
@@ -66,14 +66,14 @@
         @click="$emit('reselect')"
         type="button"
       >
-        Retake / Reselect
+        {{ t('onboarding.avatar.reselect') }}
       </button>
       <button
         class="h-12 rounded-xl bg-brand text-sm font-bold text-app-bg hover:bg-brand-hover transition"
         @click="handleSaveLocally"
         type="button"
       >
-        Save &amp; Apply
+        {{ t('onboarding.avatar.saveApply') }}
       </button>
     </div>
   </div>
@@ -81,6 +81,9 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 import type { CropCoordinates } from '@/transport/profile.contracts'
 import { cloudinaryAvatarDisplayUrl } from '@/utils/cloudinaryAvatarUrl'
 
