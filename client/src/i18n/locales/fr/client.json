@@ -30,7 +30,27 @@
     "styleDescription": "Vos préférences de coupe enregistrées pendant l'inscription.",
     "noStyles": "Aucune préférence de coupe n'a encore été enregistrée.",
     "followingTitle": "Barbiers suivis",
-    "followingCount": "{count} suivi(s)"
+    "followingCount": "{count} suivi(s)",
+    "styleTags": {
+      "fade": "Dégradé",
+      "textured": "Texturé",
+      "short": "Court",
+      "crop": "Crop",
+      "taper": "Dégradé progressif",
+      "classic": "Classique",
+      "beard": "Barbe",
+      "modern": "Moderne",
+      "curly": "Bouclé",
+      "volume": "Volume",
+      "braids": "Tresses",
+      "bob": "Carré",
+      "color_blonde": "Blond",
+      "pixie": "Pixie",
+      "buzz": "Coupe très courte",
+      "layers": "Dégradé en couches",
+      "color_red": "Roux",
+      "long": "Long"
+    }
   },
   "barber": {
     "eyebrow": "POUR LES BARBIERS",
