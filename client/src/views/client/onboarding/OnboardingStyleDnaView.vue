@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-1 flex-col px-4 pb-8 pt-5">
     <OnboardingStepHeader
-      step-label="Step 2 of 3"
+      :step-label="t('onboarding.steps.styles')"
       layout="compact"
     />
 
