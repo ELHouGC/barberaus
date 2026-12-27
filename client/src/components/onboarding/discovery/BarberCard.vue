@@ -24,13 +24,14 @@
         v-if="barber.business_name"
         class="absolute bottom-2 start-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-app-bg/85 px-2 py-1 text-[9px] font-semibold text-tx-primary"
       >
-        {{ barber.business_name }}
+        <span dir="auto">{{ barber.business_name }}</span>
       </span>
     </button>
 
     <div class="p-3">
       <button
         type="button"
+        dir="auto"
         class="block max-w-full truncate text-start text-sm font-bold hover:text-brand"
         @click="emit('open-profile', barber)"
       >
