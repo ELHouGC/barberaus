@@ -59,5 +59,27 @@
     "cameraDenied": "L’accès à l’appareil photo a été refusé. Importez une photo depuis la galerie ou activez l’appareil photo dans les réglages.",
     "galleryNeeded": "L’accès à la photothèque est nécessaire pour choisir une photo de profil. Autorisez l’accès dans les réglages de l’appareil ou prenez une nouvelle photo.",
     "openSettings": "Ouvrir les réglages"
+  },
+  "camera": {
+    "dialogLabel": "Prendre une photo de profil",
+    "capturedAlt": "Aperçu de la photo de profil prise",
+    "cancel": "Annuler",
+    "reviewTitle": "Vérifier votre photo",
+    "takeTitle": "Prendre une photo de profil",
+    "starting": "Démarrage de l'appareil photo…",
+    "wait": "Veuillez patienter.",
+    "unavailable": "Appareil photo indisponible",
+    "tryAgain": "Réessayer",
+    "reviewInstruction": "Vérifiez votre photo avant de continuer.",
+    "centerFace": "Centrez votre visage dans le cadre et regardez l'appareil photo.",
+    "wellLit": "Assurez-vous que votre visage est bien éclairé.",
+    "retake": "Reprendre",
+    "usePhoto": "Utiliser la photo",
+    "captureBusy": "Capture de la photo en cours",
+    "takePhoto": "Prendre une photo",
+    "capturing": "Capture de la photo…",
+    "tapToCapture": "Touchez le bouton pour prendre votre photo",
+    "startFailed": "Impossible de démarrer l'appareil photo. Vérifiez l'autorisation et réessayez.",
+    "captureFailed": "Impossible de prendre cette photo. Veuillez réessayer."
   }
 }
