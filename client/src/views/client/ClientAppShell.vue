@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useClientProfileStore } from '@/stores/client-profile.store'
 import { cloudinaryAvatarDisplayUrl } from '@/utils/cloudinaryAvatarUrl'
+import LocaleSwitcher from '@/components/LocaleSwitcher.vue'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -45,8 +46,10 @@ const tabs = computed(() => [
           <span class="text-lg">Barberaus</span>
         </RouterLink>
 
-        <RouterLink
-          :to="{ name: 'client-profile' }"
+        <div class="flex items-center gap-2">
+          <LocaleSwitcher />
+          <RouterLink
+          :to="{ name: 'client-profile' }
           class="grid size-11 place-items-center rounded-full border border-border-subtle bg-app-surface transition hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           :aria-label="t('client.navigation.openProfile')"
         >
@@ -70,7 +73,8 @@ const tabs = computed(() => [
             <circle cx="12" cy="8" r="4" />
             <path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2" />
           </svg>
-        </RouterLink>
+          </RouterLink>
+        </div>
       </header>
 
       <div class="min-h-0 flex-1">

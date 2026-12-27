@@ -7,6 +7,7 @@ import { useApiError } from '@/composables/useApiError'
 import { useAuthStore } from '@/stores/auth'
 import { useClientProfileStore } from '@/stores/client-profile.store'
 import { barberProfileApi } from '@/transport/barber-profile.api'
+import LocaleSwitcher from '@/components/LocaleSwitcher.vue'
 import type { BarberProfile } from '@/transport/barber-profile.contracts'
 
 const { t } = useI18n()
@@ -68,13 +69,16 @@ onMounted(loadProfile)
 <template>
   <main class="min-h-[100dvh] bg-app-bg px-5 pb-10 pt-8 text-tx-primary">
     <div class="mx-auto w-full max-w-[480px] space-y-6">
-      <header>
-        <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-brand">
-          {{ t('client.barberWorkspace.eyebrow') }}
-        </p>
-        <h1 class="mt-2 text-3xl font-extrabold tracking-tight">
-          {{ t('client.barberWorkspace.title') }}
-        </h1>
+      <header class="flex items-start justify-between gap-3">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-brand">
+            {{ t('client.barberWorkspace.eyebrow') }}
+          </p>
+          <h1 class="mt-2 text-3xl font-extrabold tracking-tight">
+            {{ t('client.barberWorkspace.title') }}
+          </h1>
+        </div>
+        <LocaleSwitcher />
       </header>
 
       <div v-if="isLoading" class="rounded-2xl border border-border-subtle bg-app-surface p-5 text-sm text-tx-secondary">
