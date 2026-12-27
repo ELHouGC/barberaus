@@ -30,7 +30,27 @@
     "styleDescription": "تفضيلات قصّات الشعر التي حفظتها أثناء الإعداد.",
     "noStyles": "لم تُحفظ أي تفضيلات لقصّات الشعر بعد.",
     "followingTitle": "الحلاقون الذين تتابعهم",
-    "followingCount": "تتابع {count}"
+    "followingCount": "تتابع {count}",
+    "styleTags": {
+      "fade": "تدرّج",
+      "textured": "ملمس كثيف",
+      "short": "قصير",
+      "crop": "كروب",
+      "taper": "تدرّج تدريجي",
+      "classic": "كلاسيكي",
+      "beard": "لحية",
+      "modern": "عصري",
+      "curly": "مجعّد",
+      "volume": "كثافة",
+      "braids": "ضفائر",
+      "bob": "كاريه",
+      "color_blonde": "أشقر",
+      "pixie": "بيكسي",
+      "buzz": "قصير جداً",
+      "layers": "طبقات",
+      "color_red": "أحمر",
+      "long": "طويل"
+    }
   },
   "barber": {
     "eyebrow": "للحلاقين",
