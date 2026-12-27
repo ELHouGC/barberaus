@@ -3,13 +3,13 @@
     class="fixed inset-0 z-50 flex h-dvh min-h-screen flex-col overflow-hidden bg-transparent text-white"
     role="dialog"
     aria-modal="true"
-    aria-label="Take a profile photo"
+    :aria-label="t('onboarding.camera.dialogLabel')"
   >
     <!-- Once captured, show the still image in place of the native live preview. -->
     <img
       v-if="capturedPreviewUrl"
       :src="capturedPreviewUrl"
-      alt="Captured profile photo preview"
+      :alt="t('onboarding.camera.capturedAlt')"
       class="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover"
     />
 
@@ -28,11 +28,11 @@
         :disabled="isCapturing"
         @click="handleClose"
       >
-        Cancel
+        {{ t('onboarding.camera.cancel') }}
       </button>
 
       <h1 class="text-sm font-semibold drop-shadow">
-        {{ capturedPreviewUrl ? 'Review your photo' : 'Take profile photo' }}
+        {{ capturedPreviewUrl ? t('onboarding.camera.reviewTitle') : t('onboarding.camera.takeTitle') }}
       </h1>
 
       <!-- Balance the title against the Cancel button. -->
@@ -46,8 +46,8 @@
         role="status"
         aria-live="polite"
       >
-        <span class="block text-sm font-semibold">Starting camera…</span>
-        <span class="mt-1 block text-xs text-white/75">Please wait a moment.</span>
+        <span class="block text-sm font-semibold">{{ t('onboarding.camera.starting') }}</span>
+        <span class="mt-1 block text-xs text-white/75">{{ t('onboarding.camera.wait') }}</span>
       </div>
 
       <div
@@ -56,7 +56,7 @@
         role="alert"
         aria-live="assertive"
       >
-        <h2 class="text-base font-semibold">Camera unavailable</h2>
+        <h2 class="text-base font-semibold">{{ t('onboarding.camera.unavailable') }}</h2>
         <p class="mt-2 text-sm leading-6 text-white/80">{{ errorMessage }}</p>
         <button
           type="button"
@@ -64,7 +64,7 @@
           :disabled="isStarting || isCapturing"
           @click="startCamera"
         >
-          Try again
+          {{ t('onboarding.camera.tryAgain') }}
         </button>
       </div>
 
@@ -74,7 +74,7 @@
         role="status"
         aria-live="polite"
       >
-        Review your photo before continuing.
+        {{ t('onboarding.camera.reviewInstruction') }}
       </div>
 
       <div v-else-if="previewReady" class="flex w-full flex-col items-center">
@@ -88,10 +88,10 @@
         </div>
 
         <p class="mt-7 max-w-xs text-center text-sm font-medium drop-shadow">
-          Center your face in the frame and look toward the camera.
+          {{ t('onboarding.camera.centerFace') }}
         </p>
         <p class="mt-2 text-center text-xs text-white/70">
-          Make sure your face is well lit.
+          {{ t('onboarding.camera.wellLit') }}
         </p>
       </div>
     </section>
@@ -106,7 +106,7 @@
           :disabled="isStarting || isCapturing"
           @click="retakePhoto"
         >
-          Retake
+          {{ t('onboarding.camera.retake') }}
         </button>
         <button
           type="button"
@@ -114,7 +114,7 @@
           :disabled="isStarting || isCapturing"
           @click="usePhoto"
         >
-          Use photo
+          {{ t('onboarding.camera.usePhoto') }}
         </button>
       </div>
 
@@ -123,7 +123,7 @@
         type="button"
         class="group flex size-[76px] items-center justify-center rounded-full border-4 border-white/90 bg-white/20 shadow-lg transition hover:bg-white/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="!previewReady || isCapturing"
-        :aria-label="isCapturing ? 'Capturing photo' : 'Take photo'"
+        :aria-label="isCapturing ? t('onboarding.camera.captureBusy') : t('onboarding.camera.takePhoto')"
         @click="capturePhoto"
       >
         <span class="size-[58px] rounded-full bg-white transition group-hover:bg-white/95" />
@@ -135,7 +135,7 @@
         role="status"
         aria-live="polite"
       >
-        Capturing photo…
+        {{ t('onboarding.camera.capturing') }}
       </p>
       <p
         v-else-if="captureErrorMessage"
@@ -146,7 +146,7 @@
         {{ captureErrorMessage }}
       </p>
       <p v-else-if="previewReady" class="mt-3 text-xs text-white/75 drop-shadow">
-        Tap the button to take your photo
+        {{ t('onboarding.camera.tapToCapture') }}
       </p>
     </footer>
   </div>
@@ -154,12 +154,15 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   capture,
   startPreview,
   stopPreview,
 } from 'tauri-plugin-camera-kessdev'
 import { readFile } from '@tauri-apps/plugin-fs';
+
+const { t } = useI18n()
 
 const emit = defineEmits<{
   (event: 'captured', file: File): void
@@ -219,7 +222,7 @@ async function startCamera(): Promise<void> {
 
     if (!disposed) {
       errorMessage.value =
-        'The camera could not be started. Check camera access and try again.'
+        t('onboarding.camera.startFailed')
     }
   } finally {
     if (!disposed) isStarting.value = false
@@ -309,7 +312,7 @@ async function capturePhoto(): Promise<void> {
     console.error('[avatar-camera] Failed to capture photo:', error)
     if (!disposed) {
       captureErrorMessage.value =
-        'Could not capture that photo. Please try again.'
+        t('onboarding.camera.captureFailed')
     }
   } finally {
     if (!disposed) isCapturing.value = false
