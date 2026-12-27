@@ -100,6 +100,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .merge(http::router::client_profile::create_router(
             app_state.clone(),
         ))
+        .merge(http::router::notifications::create_router(app_state.clone()))
         .merge(http::router::style_photos::create_router(Arc::clone(
             &app_state.style_photo_catalog,
         )))
