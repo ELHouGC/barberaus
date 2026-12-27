@@ -102,7 +102,28 @@
     "followUpdateFailed": "Impossible de mettre à jour vos abonnements. Veuillez réessayer.",
     "searchServiceFailed": "Le service de recherche de barbiers n'a pas pu traiter votre demande.",
     "connectionFailed": "Vérifiez votre connexion et réessayez.",
-    "settingsOpenFailed": "Impossible d'ouvrir les réglages. Ouvrez les réglages de votre appareil manuellement."
+    "settingsOpenFailed": "Impossible d'ouvrir les réglages. Ouvrez les réglages de votre appareil manuellement.",
+    "card": {
+      "distanceAway": "À {distance} km",
+      "noRating": "Aucune note pour le moment",
+      "ratingNotAvailable": "Note non disponible pour le moment",
+      "ratingSuffix": "note",
+      "followers": "{count} abonnés",
+      "availabilityUnknown": "Disponibilité inconnue",
+      "availabilityNotProvided": "Disponibilité non renseignée",
+      "available": "Disponible",
+      "unavailable": "Indisponible",
+      "availableNow": "Disponible maintenant",
+      "notCurrentlyAvailable": "Actuellement indisponible",
+      "specialtiesNotProvided": "Spécialités non renseignées",
+      "servicesAndSpecialties": "Services et spécialités",
+      "saving": "Enregistrement…",
+      "followingUnfollow": "Abonné · Se désabonner",
+      "follow": "Suivre",
+      "followBarber": "Suivre le barbier",
+      "viewProfile": "Voir le profil de {name}",
+      "closeBarberProfile": "Fermer le profil du barbier"
+    }
   },
   "location": {
     "selectionAria": "Sélection de la localisation",
