@@ -102,7 +102,28 @@
     "followUpdateFailed": "تعذّر تحديث قائمة الحلاقين الذين تتابعهم. يرجى المحاولة مجدداً.",
     "searchServiceFailed": "تعذّر على خدمة البحث عن الحلاقين إكمال طلبك.",
     "connectionFailed": "تحقّق من اتصالك بالإنترنت ثم حاول مجدداً.",
-    "settingsOpenFailed": "تعذّر فتح الإعدادات. يرجى فتح إعدادات جهازك يدوياً."
+    "settingsOpenFailed": "تعذّر فتح الإعدادات. يرجى فتح إعدادات جهازك يدوياً.",
+    "card": {
+      "distanceAway": "يبعد {distance} كم",
+      "noRating": "لا يوجد تقييم بعد",
+      "ratingNotAvailable": "التقييم غير متاح بعد",
+      "ratingSuffix": "تقييم",
+      "followers": "عدد المتابعين: {count}",
+      "availabilityUnknown": "التوفر غير معروف",
+      "availabilityNotProvided": "لم يتم تحديد التوفر",
+      "available": "متاح",
+      "unavailable": "غير متاح",
+      "availableNow": "متاح الآن",
+      "notCurrentlyAvailable": "غير متاح حالياً",
+      "specialtiesNotProvided": "لم تُذكر التخصصات",
+      "servicesAndSpecialties": "الخدمات والتخصصات",
+      "saving": "جارٍ الحفظ…",
+      "followingUnfollow": "تتابعه · إلغاء المتابعة",
+      "follow": "متابعة",
+      "followBarber": "تابع الحلاق",
+      "viewProfile": "عرض الملف الشخصي لـ {name}",
+      "closeBarberProfile": "إغلاق ملف الحلاق"
+    }
   },
   "location": {
     "selectionAria": "اختيار الموقع",
