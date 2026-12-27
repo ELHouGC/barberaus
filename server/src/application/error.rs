@@ -64,6 +64,7 @@ pub enum Resource {
     User,
     BarberProfile,
     Location,
+    Notification,
 }
 #[derive(Debug)]
 pub enum ConflictKind {
