@@ -49,7 +49,7 @@ const tabs = computed(() => [
         <div class="flex items-center gap-2">
           <LocaleSwitcher />
           <RouterLink
-          :to="{ name: 'client-profile' }
+            :to="{ name: 'client-profile' }"
           class="grid size-11 place-items-center rounded-full border border-border-subtle bg-app-surface transition hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           :aria-label="t('client.navigation.openProfile')"
         >
