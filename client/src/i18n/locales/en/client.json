@@ -30,7 +30,27 @@
     "styleDescription": "Your saved haircut preferences from onboarding.",
     "noStyles": "No haircut preferences have been saved yet.",
     "followingTitle": "Barbers you follow",
-    "followingCount": "{count} followed"
+    "followingCount": "{count} followed",
+    "styleTags": {
+      "fade": "Fade",
+      "textured": "Textured",
+      "short": "Short",
+      "crop": "Crop",
+      "taper": "Taper",
+      "classic": "Classic",
+      "beard": "Beard",
+      "modern": "Modern",
+      "curly": "Curly",
+      "volume": "Volume",
+      "braids": "Braids",
+      "bob": "Bob",
+      "color_blonde": "Blonde",
+      "pixie": "Pixie",
+      "buzz": "Buzz cut",
+      "layers": "Layers",
+      "color_red": "Red",
+      "long": "Long"
+    }
   },
   "barber": {
     "eyebrow": "FOR BARBERS",
