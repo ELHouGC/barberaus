@@ -86,7 +86,7 @@ const { t, locale } = useI18n()
 function localizedSpecialtyName(key: string): string {
   const names = props.specialtyNames[key]
   return names?.[locale.value] ?? names?.en ??
-    key.replace(/[_-]+/g, ' ').replace(/\\b[a-z]/g, (letter) => letter.toUpperCase())
+    key.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
 }
 
 const emit = defineEmits<{
