@@ -169,6 +169,11 @@
     "selectedManual": "Saisie manuelle · non vérifiée géographiquement",
     "change": "Modifier",
     "manualDistanceInfo": "Choisissez l'un des lieux suggérés pour effectuer une recherche par distance. Un texte saisi seul ne permet pas de calculer un rayon.",
-    "manualRadiusInfo": "Choisissez un lieu suggéré pour trouver des barbiers dans un rayon donné. Cette zone textuelle ne peut pas être mesurée."
+    "manualRadiusInfo": "Choisissez un lieu suggéré pour trouver des barbiers dans un rayon donné. Cette zone textuelle ne peut pas être mesurée.",
+    "servicesTitle": "Activer les services de localisation",
+    "servicesDescription": "Barberaus a besoin des services de localisation de l'appareil pour obtenir votre position. Activez-les dans les réglages, puis revenez ici. Sur iPhone ou iPad, l'interrupteur système se trouve dans Confidentialité et sécurité → Service de localisation ; le bouton Ouvrir les réglages ouvre les réglages propres à Barberaus.",
+    "openingSettings": "Ouverture des réglages…",
+    "openSettings": "Ouvrir les réglages",
+    "notNow": "Pas maintenant"
   }
 }
