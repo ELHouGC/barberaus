@@ -62,7 +62,15 @@
     "switchAction": "Passer au profil barbier",
     "newNotice": "L'intégration des barbiers est la prochaine fonctionnalité à développer. Votre compte client et votre profil enregistré restent inchangés.",
     "existingNotice": "La capacité de profil barbier est active sur ce compte. L'espace de gestion barbier sera développé dans une prochaine étape.",
-    "switching": "Changement en cours…"
+    "switching": "Changement en cours…",
+    "specialtyNames": {
+      "haircutting": "Coupe de cheveux",
+      "fades_and_tapers": "Dégradés et dégradés progressifs",
+      "beard_grooming": "Entretien de la barbe",
+      "hair_styling": "Coiffage",
+      "hair_coloring": "Coloration capillaire",
+      "hair_design": "Motifs capillaires"
+    }
   },
   "barberOnboarding": {
     "eyebrow": "DEVENIR BARBIER",
