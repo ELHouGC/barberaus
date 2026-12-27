@@ -105,7 +105,15 @@ The persistence foundation is now wired into the Shop event projection for the a
 - Recipient resolution and notification/outbox insertion run inside the same PostgreSQL transaction as the Shop projection and audit row.
 - The Shop projection E2E asserts recipients across these event families and checks the related cascade/self-notification rules. User-reported local verification on 2026-12-27: `cargo fmt --check`, `cargo test --no-run`, full `cargo test` (**153 passed, 0 failed, 5 ignored**), the dedicated Shop projection PostgreSQL/PostGIS E2E (**1 passed**) and the dedicated notification repository PostgreSQL E2E (**1 passed**).
 
-Still outstanding are non-owner account-deletion notifications, notification HTTP APIs, the outbox worker, Redis Pub/Sub, authenticated SSE, device registration and remote push.
+The authenticated inbox HTTP API has now been added (local verification pending):
+
+- `GET /api/v1/me/notifications` lists the active workspace inbox using stable cursor pagination (default 20, maximum 100 per page).
+- `GET /api/v1/me/notifications/unread-count` returns the active workspace unread count.
+- `POST /api/v1/me/notifications/{notification_id}/read` marks only an item belonging to the authenticated account and active workspace as read. A cross-account/workspace ID is returned as the same 404 as a missing item.
+- All routes use the existing bearer-token middleware and derive both account ID and CLIENT/BARBER workspace from `AuthContext`; no recipient or workspace selector is accepted from the request.
+- DTO validation, page-boundary tests, application-service pagination/scope tests and an unauthenticated-route test have been added.
+
+Still outstanding are non-owner account-deletion notifications, the leased outbox worker, Redis Pub/Sub, authenticated SSE, device registration and remote push.
 
 ## Evidence and references
 
