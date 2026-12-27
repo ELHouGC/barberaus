@@ -115,6 +115,7 @@
               v-for="barber in filteredBarbers"
               :key="barber.barber_id"
               :barber="barber"
+              :specialty-names="specialtyNames"
               :is-following="onboardingStore.followedBarberIds.includes(barber.barber_id)"
               :follow-pending="followPendingBarberId === barber.barber_id"
               :follow-error="followErrorBarberId === barber.barber_id ? followActionError : null"
@@ -149,6 +150,7 @@
       <BarberProfileSheet
         v-if="selectedBarber"
         :barber="selectedBarber"
+        :specialty-names="specialtyNames"
         :is-following="onboardingStore.followedBarberIds.includes(selectedBarber.barber_id)"
         :follow-pending="followPendingBarberId === selectedBarber.barber_id"
         :follow-error="followErrorBarberId === selectedBarber.barber_id ? followActionError : null"
@@ -196,6 +198,7 @@ import { useBarberFilters } from '@/composables/discovery/useBarberFilters'
 import { getCurrentDeviceLocation } from '@/composables/useLocation'
 import { barberDiscoveryApi } from '@/transport/barber-discovery.api'
 import { profileApi } from '@/transport/profile.api'
+import { barberProfileApi } from '@/transport/barber-profile.api'
 import type {
   BarberSearchStatus,
   NearbyBarber,
@@ -245,6 +248,7 @@ const locationSearchStatus = ref<LocationSearchStatus>('idle')
 const selectedLocationSuggestion = ref<LocationSearchSuggestion | null>(null)
 
 const nearbyBarbers = ref<NearbyBarber[]>([])
+const specialtyNames = ref<Record<string, Record<string, string>>>({})
 const barberSearchStatus = ref<BarberSearchStatus>('idle')
 const barberSearchError = ref<string | null>(null)
 let barberSearchRequestId = 0
@@ -295,6 +299,7 @@ watch(
 onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
   void clientProfileStore.restoreForCurrentSession()
+  void loadSpecialtyNames()
 })
 
 onBeforeUnmount(() => {
@@ -304,6 +309,20 @@ onBeforeUnmount(() => {
   locationRequestId += 1
   barberSearchRequestId += 1
 })
+
+async function loadSpecialtyNames(): Promise<void> {
+  try {
+    const response = await barberProfileApi.listSpecialties()
+    if (!response.success) return
+
+    specialtyNames.value = Object.fromEntries(
+      response.data.map((specialty) => [specialty.specialty_key, specialty.display_name]),
+    )
+  } catch (error) {
+    // Discovery remains usable with stable keys if the optional label catalog is unavailable.
+    console.warn('[discovery] Specialty labels could not be loaded:', error)
+  }
+}
 
 async function detectLocation() {
   if (locationStatus.value === 'requesting') return
