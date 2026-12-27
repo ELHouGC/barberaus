@@ -84,7 +84,7 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
 - Before shipping remote push, prove Android and iOS device-token registration, rotation/revocation, foreground handling, background delivery, notification tap routing and provider credential handling.
 - B2.4 includes membership, manager, ownership-transfer, branch-assignment and non-owner account-deletion event families. Recipient rules for membership, manager, ownership-transfer and branch-assignment transitions are now specified and integrated in the Shop projection. Non-owner account-deletion recipients remain part of the account-deletion implementation gate.
 
-## Implementation status (2026-12-24)
+## Implementation status (2026-12-27)
 
 The first persistence-foundation increment is present on `feat/b2-shop-domain-foundation`:
 
@@ -103,7 +103,7 @@ The persistence foundation is now wired into the Shop event projection for the a
 - Branch-assignment request/withdrawal notifies the owner and active managers; approval/rejection notifies the affected barber; voluntary end notifies the owner and active managers; shop removal and branch-deactivation cancellation notify the affected barber.
 - Actor self-notifications are suppressed. Cascade cleanup during membership termination emits only the primary membership notification, not secondary assignment/grant/transfer notices.
 - Recipient resolution and notification/outbox insertion run inside the same PostgreSQL transaction as the Shop projection and audit row.
-- The Shop projection E2E asserts recipients across these event families and checks the related cascade/self-notification rules. Local verification of this increment is pending.
+- The Shop projection E2E asserts recipients across these event families and checks the related cascade/self-notification rules. User-reported local verification on 2026-12-27: `cargo fmt --check`, `cargo test --no-run`, full `cargo test` (**153 passed, 0 failed, 5 ignored**), the dedicated Shop projection PostgreSQL/PostGIS E2E (**1 passed**) and the dedicated notification repository PostgreSQL E2E (**1 passed**).
 
 Still outstanding are non-owner account-deletion notifications, notification HTTP APIs, the outbox worker, Redis Pub/Sub, authenticated SSE, device registration and remote push.
 
