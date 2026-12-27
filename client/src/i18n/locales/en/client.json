@@ -123,7 +123,19 @@
       "followBarber": "Follow barber",
       "viewProfile": "View {name}'s profile",
       "closeBarberProfile": "Close barber profile"
-    }
+    },
+    "filterDistanceTitle": "Search distance",
+    "filterServicesTitle": "Services",
+    "filterAllTitle": "All filters",
+    "filterClose": "Close sheet",
+    "searchDistance": "Search distance",
+    "searchDistanceDescription": "Results are searched from your selected place within this distance.",
+    "noServices": "No service information is available for the current results.",
+    "resetFilters": "Reset",
+    "applyFilters": "Apply filters",
+    "services": "Services",
+    "allFilters": "All filters",
+    "filtersAria": "Barber filters"
   },
   "location": {
     "selectionAria": "Location selection",
