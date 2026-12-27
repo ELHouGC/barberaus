@@ -21,6 +21,7 @@
           ref="inputElement"
           :value="query"
           type="search"
+          dir="auto"
           maxlength="100"
           autocomplete="off"
           :placeholder="t('client.location.placeholder')"
@@ -70,6 +71,7 @@
               :key="`${suggestion.latitude}:${suggestion.longitude}`"
               type="button"
               class="suggestion"
+              dir="auto"
               :class="{ focused: focusedSuggestionIndex === index }"
               role="option"
               :aria-selected="focusedSuggestionIndex === index"
@@ -84,6 +86,7 @@
               v-if="query.trim()"
               type="button"
               class="suggestion manual-row"
+              dir="auto"
               role="option"
               aria-selected="false"
               @pointerdown.prevent
@@ -148,8 +151,8 @@
         aria-live="polite"
       >
         <span class="gps-suggestion-label">{{ t('client.location.suggestedArea') }}</span>
-        <strong>{{ reverseLocationTitle }}</strong>
-        <span class="gps-suggestion-detail">{{ suggestedLocation.display_name }}</span>
+        <strong dir="auto">{{ reverseLocationTitle }}</strong>
+        <span class="gps-suggestion-detail" dir="auto">{{ suggestedLocation.display_name }}</span>
         <button type="button" class="location-action confirm" @click="confirmGpsLocation">
           {{ t('client.location.useThisArea') }}
         </button>
@@ -216,7 +219,7 @@
         </span>
 
         <span class="selected-copy">
-          <strong>{{ city }}</strong>
+          <strong dir="auto">{{ city }}</strong>
           <span>
             {{ hasVerifiedCoordinates
               ? t('client.location.selectedVerified')
@@ -533,8 +536,7 @@ input {
 .location-card input {
   width: 100%;
   height: 46px;
-  padding-inline-start: 42px;
-  padding-inline-end: 68px;
+  padding: 0;
   border: 1px solid #3f3f46;
   border-radius: 12px;
   outline: none;
@@ -549,6 +551,16 @@ input {
 .location-card input::placeholder {
   color: #71717a;
   font-weight: 500;
+}
+
+.input-wrap:dir(ltr) input {
+  padding-left: 42px;
+  padding-right: 68px;
+}
+
+.input-wrap:dir(rtl) input {
+  padding-right: 42px;
+  padding-left: 68px;
 }
 
 .location-card input::-webkit-search-cancel-button {
