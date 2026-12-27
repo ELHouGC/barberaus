@@ -27,7 +27,7 @@
         <button
           type="button"
           class="absolute end-3 top-3 grid size-10 place-items-center rounded-full bg-app-bg/85 text-lg text-tx-primary"
-          aria-label="Close barber profile"
+          :aria-label="t('client.discovery.card.closeBarberProfile')"
           @click="emit('close')"
         >
           ×
@@ -43,7 +43,7 @@
         </p>
 
         <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span class="text-tx-secondary">{{ barber.distance_km.toFixed(1) }} km away</span>
+          <span class="text-tx-secondary">{{ t('client.discovery.card.distanceAway', { distance: barber.distance_km.toFixed(1) }) }}</span>
           <span v-if="barber.location_name" class="text-tx-muted">· {{ barber.location_name }}</span>
         </div>
         <p v-if="barber.location_address" class="mt-2 text-xs leading-5 text-tx-muted">
@@ -51,14 +51,14 @@
         </p>
 
         <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-tx-secondary">
-          <span>{{ barber.rating === null ? 'Rating not yet available' : '★ ' + barber.rating.toFixed(1) + ' rating' }}</span>
-          <span>{{ barber.follower_count }} followers</span>
+          <span>{{ barber.rating === null ? t('client.discovery.card.ratingNotAvailable') : '★ ' + barber.rating.toFixed(1) + ' ' + t('client.discovery.card.ratingSuffix') }}</span>
+          <span>{{ t('client.discovery.card.followers', { count: barber.follower_count }) }}</span>
           <span>
             {{ barber.available === null
-              ? 'Availability not provided'
+              ? t('client.discovery.card.availabilityNotProvided')
               : barber.available
-                ? 'Available now'
-                : 'Not currently available' }}
+                ? t('client.discovery.card.availableNow')
+                : t('client.discovery.card.notCurrentlyAvailable') }}
           </span>
         </div>
 
@@ -68,14 +68,14 @@
           :disabled="followPending"
           @click="emit('toggle-follow')"
         >
-          {{ followPending ? 'Saving…' : isFollowing ? 'Following · Unfollow' : 'Follow barber' }}
+          {{ followPending ? t('client.discovery.card.saving') : isFollowing ? t('client.discovery.card.followingUnfollow') : t('client.discovery.card.followBarber') }}
         </button>
         <p v-if="followError" class="mt-2 text-xs text-red-400" role="alert">
           {{ followError }}
         </p>
 
         <div v-if="barber.specialties.length" class="mt-5">
-          <h3 class="text-sm font-bold text-tx-primary">Services and specialties</h3>
+          <h3 class="text-sm font-bold text-tx-primary">{{ t('client.discovery.card.servicesAndSpecialties') }}</h3>
           <div class="mt-3 flex flex-wrap gap-2">
             <span
               v-for="service in barber.specialties"
@@ -86,13 +86,14 @@
             </span>
           </div>
         </div>
-        <p v-else class="mt-5 text-xs text-tx-muted">Specialties not provided.</p>
+        <p v-else class="mt-5 text-xs text-tx-muted">{{ t('client.discovery.card.specialtiesNotProvided') }}.</p>
       </div>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import type { NearbyBarber } from '@/transport/barber-discovery.contracts'
 
 defineProps<{
@@ -101,6 +102,8 @@ defineProps<{
   followPending: boolean
   followError: string | null
 }>()
+
+const { t } = useI18n()
 
 const emit = defineEmits<{
   (event: 'close'): void
