@@ -19,12 +19,11 @@ defineEmits<{
     <label :for="id" class="mb-1.5 block text-[0.875rem] font-medium text-[#FAFAFA]">
       {{ label }}
     </label>
-    <div class="relative">
+    <div class="relative" :dir="type === 'email' || type === 'password' ? 'ltr' : undefined">
       <input
         :id="id"
         :type="type || 'text'"
         :value="modelValue"
-        :dir="type === 'email' || type === 'password' ? 'ltr' : 'auto'"
         @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)"
         :placeholder="placeholder"
         class="h-11 w-full rounded-lg border bg-[#09090B] px-3 text-[0.875rem] text-[#FAFAFA] outline-none transition placeholder:text-[#52525B] focus:border-[#F59E0B] focus:ring-0"
