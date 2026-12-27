@@ -123,7 +123,19 @@
       "followBarber": "Suivre le barbier",
       "viewProfile": "Voir le profil de {name}",
       "closeBarberProfile": "Fermer le profil du barbier"
-    }
+    },
+    "filterDistanceTitle": "Distance de recherche",
+    "filterServicesTitle": "Services",
+    "filterAllTitle": "Tous les filtres",
+    "filterClose": "Fermer le panneau",
+    "searchDistance": "Distance de recherche",
+    "searchDistanceDescription": "Les résultats sont recherchés depuis le lieu sélectionné dans ce rayon.",
+    "noServices": "Aucune information sur les services n'est disponible pour ces résultats.",
+    "resetFilters": "Réinitialiser",
+    "applyFilters": "Appliquer les filtres",
+    "services": "Services",
+    "allFilters": "Tous les filtres",
+    "filtersAria": "Filtres des barbiers"
   },
   "location": {
     "selectionAria": "Sélection de la localisation",
