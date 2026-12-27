@@ -606,6 +606,15 @@ mod tests {
     }
 
     #[test]
+    fn missing_notification_has_a_non_disclosing_not_found_problem() {
+        let error = AppError::NotFound(Resource::Notification);
+        let spec = classify(&error);
+
+        assert_eq!(spec.status, S::NOT_FOUND);
+        assert_eq!(spec.code, "NOTIFICATION_NOT_FOUND");
+    }
+
+    #[test]
     fn email_provider_outage_has_a_specific_public_error_code() {
         let error = AppError::unavailable(
             "email_provider",
