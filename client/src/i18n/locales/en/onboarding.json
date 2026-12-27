@@ -59,5 +59,27 @@
     "cameraDenied": "Camera access was denied. Upload a photo from your gallery or enable the camera in Settings.",
     "galleryNeeded": "Photo library access is needed to choose a profile photo. Grant access in Device Settings or take a new picture.",
     "openSettings": "Open Settings"
+  },
+  "camera": {
+    "dialogLabel": "Take a profile photo",
+    "capturedAlt": "Captured profile photo preview",
+    "cancel": "Cancel",
+    "reviewTitle": "Review your photo",
+    "takeTitle": "Take profile photo",
+    "starting": "Starting camera…",
+    "wait": "Please wait a moment.",
+    "unavailable": "Camera unavailable",
+    "tryAgain": "Try again",
+    "reviewInstruction": "Review your photo before continuing.",
+    "centerFace": "Center your face in the frame and look toward the camera.",
+    "wellLit": "Make sure your face is well lit.",
+    "retake": "Retake",
+    "usePhoto": "Use photo",
+    "captureBusy": "Capturing photo",
+    "takePhoto": "Take photo",
+    "capturing": "Capturing photo…",
+    "tapToCapture": "Tap the button to take your photo",
+    "startFailed": "The camera could not be started. Check camera access and try again.",
+    "captureFailed": "Could not capture that photo. Please try again."
   }
 }
