@@ -169,6 +169,11 @@
     "selectedManual": "Manual entry · not geographically verified",
     "change": "Change",
     "manualDistanceInfo": "Choose one of the suggested places to search by distance. Typed text alone cannot be used for a radius search.",
-    "manualRadiusInfo": "Choose a suggested place to find barbers within a radius. This text-only area cannot be measured."
+    "manualRadiusInfo": "Choose a suggested place to find barbers within a radius. This text-only area cannot be measured.",
+    "servicesTitle": "Turn on Location Services",
+    "servicesDescription": "Barberaus needs device-wide Location Services to retrieve your position. Enable them in Settings, then return here. On iPhone or iPad, the system switch is under Privacy & Security → Location Services; the Open Settings button opens Barberaus's app-specific settings.",
+    "openingSettings": "Opening Settings…",
+    "openSettings": "Open Settings",
+    "notNow": "Not now"
   }
 }
