@@ -14,7 +14,7 @@
         <button
           type="button"
           class="grid size-9 place-items-center rounded-full bg-[#27272A] text-tx-secondary"
-          aria-label="Close sheet"
+          :aria-label="t('client.discovery.filterClose')"
           @click="emit('close')"
         >
           ✕
@@ -23,9 +23,9 @@
 
       <div class="space-y-6">
         <div v-if="includes('distance')">
-          <h3 class="mb-3 text-sm font-semibold text-tx-primary">Search distance</h3>
+          <h3 class="mb-3 text-sm font-semibold text-tx-primary">{{ t('client.discovery.searchDistance') }}</h3>
           <p class="mb-3 text-xs leading-5 text-tx-muted">
-            Results are searched from your selected place within this distance.
+            {{ t('client.discovery.searchDistanceDescription') }}
           </p>
           <div class="grid grid-cols-4 gap-2">
             <button
@@ -43,9 +43,9 @@
         </div>
 
         <div v-if="includes('services')">
-          <h3 class="mb-3 text-sm font-semibold text-tx-primary">Services and specialties</h3>
+          <h3 class="mb-3 text-sm font-semibold text-tx-primary">{{ t('client.discovery.card.servicesAndSpecialties') }}</h3>
           <p v-if="services.length === 0" class="text-xs leading-5 text-tx-muted">
-            No service information is available for the current results.
+            {{ t('client.discovery.noServices') }}
           </p>
           <div v-else class="flex flex-wrap gap-2">
             <button
@@ -69,10 +69,10 @@
             class="h-12 flex-1 rounded-xl border border-border-subtle text-sm font-semibold text-tx-secondary"
             @click="emit('reset')"
           >
-            Reset
+            {{ t('client.discovery.resetFilters') }}
           </button>
           <button type="button" class="h-12 flex-1 rounded-xl bg-brand text-sm font-bold text-app-bg" @click="emit('apply')">
-            Apply filters
+            {{ t('client.discovery.applyFilters') }}
           </button>
         </div>
       </div>
@@ -81,7 +81,10 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import type { FilterSheet, SearchRadiusKm } from '@/types/discovery'
+
+const { t } = useI18n()
 
 const searchRadii: SearchRadiusKm[] = [3, 5, 10, 25]
 
