@@ -1,7 +1,7 @@
 <template>
-  <section ref="rootElement" class="location-card" aria-label="Location selection">
+  <section ref="rootElement" class="location-card" :aria-label="t('client.location.selectionAria')">
     <div v-if="isEditing" class="search-view">
-      <label class="location-label" for="search-area-input">Search area</label>
+      <label class="location-label" for="search-area-input">{{ t('client.location.searchArea') }}</label>
 
       <div class="input-wrap">
         <svg
@@ -21,9 +21,10 @@
           ref="inputElement"
           :value="query"
           type="search"
+          dir="auto"
           maxlength="100"
           autocomplete="off"
-          placeholder="City, neighborhood, or place"
+          :placeholder="t('client.location.placeholder')"
           role="combobox"
           aria-autocomplete="list"
           aria-controls="location-suggestions"
@@ -38,10 +39,10 @@
           v-if="query.trim()"
           class="clear"
           type="button"
-          aria-label="Clear search area"
+          :aria-label="t('client.location.clearAria')"
           @click="clearQuery"
         >
-          Clear
+          {{ t('client.location.clear') }}
         </button>
 
         <div
@@ -49,11 +50,11 @@
           id="location-suggestions"
           class="dropdown"
           role="listbox"
-          aria-label="Location suggestions"
+          :aria-label="t('client.location.suggestionsAria')"
         >
           <div v-if="locationSearchStatus === 'searching'" class="dropdown-message loading-row" role="status">
             <span class="spinner" aria-hidden="true"></span>
-            <span>Finding matching places…</span>
+            <span>{{ t('client.location.findingMatches') }}</span>
           </div>
 
           <template v-else-if="locationSearchStatus === 'results'">
@@ -61,7 +62,7 @@
               v-if="!locationSearchSuggestions.length"
               class="dropdown-message"
             >
-              No verified places found. Check the spelling or keep your entry manually.
+              {{ t('client.location.noVerifiedPlaces') }}
             </div>
 
             <button
@@ -89,14 +90,14 @@
               @pointerdown.prevent
               @click="chooseManualEntry"
             >
-              <strong>Use “{{ query.trim() }}”</strong>
-              <small>Manual entry · not geographically verified</small>
+              <strong>{{ t('client.location.useQuery', { query: query.trim() }) }}</strong>
+              <small>{{ t('client.location.manualUnverified') }}</small>
             </button>
           </template>
 
           <template v-else-if="locationSearchStatus === 'unavailable'">
             <div class="dropdown-message">
-              Suggestions couldn't load. You can still use your text manually.
+              {{ t('client.location.suggestionsFailed') }}
             </div>
             <button
               v-if="query.trim()"
@@ -107,8 +108,8 @@
               @pointerdown.prevent
               @click="chooseManualEntry"
             >
-              <strong>Use “{{ query.trim() }}”</strong>
-              <small>Manual entry · not geographically verified</small>
+              <strong>{{ t('client.location.useQuery', { query: query.trim() }) }}</strong>
+              <small>{{ t('client.location.manualUnverified') }}</small>
             </button>
           </template>
         </div>
@@ -129,7 +130,7 @@
             <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
             <circle cx="12" cy="12" r="5" />
           </svg>
-          <span>{{ locationStatus === 'requesting' ? 'Detecting location…' : 'Use my current location' }}</span>
+          <span>{{ locationStatus === 'requesting' ? t('client.location.detecting') : t('client.location.currentLocation') }}</span>
         </button>
 
         <button
@@ -138,7 +139,7 @@
           class="location-action confirm"
           @click="confirmManualLocation"
         >
-          {{ selectedLocationSuggestion ? 'Confirm selected area' : 'Confirm area' }}
+          {{ selectedLocationSuggestion ? t('client.location.confirmSelected') : t('client.location.confirmArea') }}
         </button>
       </div>
 
@@ -147,11 +148,11 @@
         class="gps-suggestion"
         aria-live="polite"
       >
-        <span class="gps-suggestion-label">Suggested area</span>
+        <span class="gps-suggestion-label">{{ t('client.location.suggestedArea') }}</span>
         <strong>{{ reverseLocationTitle }}</strong>
         <span class="gps-suggestion-detail">{{ suggestedLocation.display_name }}</span>
         <button type="button" class="location-action confirm" @click="confirmGpsLocation">
-          Use this area
+          {{ t('client.location.useThisArea') }}
         </button>
       </div>
 
@@ -161,7 +162,7 @@
         role="status"
       >
         <span class="spinner" aria-hidden="true"></span>
-        <span>Detecting your approximate location…</span>
+        <span>{{ t('client.location.detectingApprox') }}</span>
       </div>
 
       <div
@@ -170,8 +171,8 @@
         role="alert"
       >
         <span>
-          Location access wasn’t allowed.
-          <button type="button" class="inline-link" @click="focusSearch">Search manually</button>
+          {{ t('client.location.denied') }}
+          <button type="button" class="inline-link" @click="focusSearch">{{ t('client.location.searchManually') }}</button>
         </span>
       </div>
 
@@ -181,8 +182,8 @@
         role="alert"
       >
         <span>
-          We couldn't get your location. Check your device settings or search manually.
-          <button type="button" class="inline-link" @click="focusSearch">Search manually</button>
+          {{ t('client.location.unavailable') }}
+          <button type="button" class="inline-link" @click="focusSearch">{{ t('client.location.searchManually') }}</button>
         </span>
       </div>
 
@@ -192,8 +193,8 @@
         role="alert"
       >
         <span>
-          We couldn't identify an area from those coordinates. Try again or search manually.
-          <button type="button" class="inline-link" @click="focusSearch">Search manually</button>
+          {{ t('client.location.unresolved') }}
+          <button type="button" class="inline-link" @click="focusSearch">{{ t('client.location.searchManually') }}</button>
         </span>
       </div>
 
@@ -206,7 +207,7 @@
     </div>
 
     <div v-else class="selected-view">
-      <span class="location-label">Search area</span>
+      <span class="location-label">{{ t('client.location.searchArea') }}</span>
       <div class="selected-row">
         <span class="pin" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -219,12 +220,12 @@
           <strong>{{ city }}</strong>
           <span>
             {{ hasVerifiedCoordinates
-              ? 'Location selected · approximate coordinates available'
-              : 'Manual entry · not geographically verified' }}
+              ? t('client.location.selectedVerified')
+              : t('client.location.selectedManual') }}
           </span>
         </span>
 
-        <button type="button" class="change" @click="changeArea">Change</button>
+        <button type="button" class="change" @click="changeArea">{{ t('client.location.change') }}</button>
       </div>
     </div>
   </section>
@@ -232,12 +233,15 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type {
   LocationSearchStatus,
   LocationSearchSuggestion,
   ReverseLocationResponse,
 } from '@/transport/location.contracts'
 import type { LocationStatus } from '@/types/discovery'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   city: string
@@ -284,22 +288,22 @@ const activeSuggestionId = computed(() => (
 
 const helperMessage = computed(() => {
   if (props.selectedLocationSuggestion) {
-    return 'Place selected · confirm to use its returned map coordinates.'
+    return t('client.location.helperSelected')
   }
 
   if (props.locationSearchStatus === 'unavailable') {
-    return 'Suggestions are unavailable. You can still confirm this text manually.'
+    return t('client.location.helperUnavailable')
   }
 
   if (props.query.trim().length > 0 && props.query.trim().length < 3) {
-    return 'Type at least 3 characters to search for places.'
+    return t('client.location.helperMinChars')
   }
 
   if (props.query.trim()) {
-    return 'Select a match or confirm this text as a manual area.'
+    return t('client.location.helperMatchOrManual')
   }
 
-  return 'Choose an area or use your device location.'
+  return t('client.location.helperChoose')
 })
 
 const helperTone = computed(() => {
@@ -515,7 +519,7 @@ onBeforeUnmount(() => {
 .search-icon {
   position: absolute;
   top: 50%;
-  left: 14px;
+  inset-inline-start: 14px;
   width: 17px;
   height: 17px;
   transform: translateY(-50%);
@@ -530,7 +534,8 @@ input {
 .location-card input {
   width: 100%;
   height: 46px;
-  padding: 0 68px 0 42px;
+  padding-inline-start: 42px;
+  padding-inline-end: 68px;
   border: 1px solid #3f3f46;
   border-radius: 12px;
   outline: none;
@@ -538,6 +543,7 @@ input {
   color: #fafafa;
   font-size: 13px;
   font-weight: 600;
+  text-align: start;
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
@@ -558,7 +564,7 @@ input {
 .clear {
   position: absolute;
   top: 50%;
-  right: 10px;
+  inset-inline-end: 10px;
   min-height: 28px;
   padding: 0 7px;
   border: 0;
@@ -579,7 +585,7 @@ input {
   position: absolute;
   z-index: 40;
   top: calc(100% + 6px);
-  left: 0;
+  inset-inline-start: 0;
   width: 100%;
   max-height: 260px;
   overflow-y: auto;
@@ -598,7 +604,7 @@ input {
   border-bottom: 1px solid rgb(63 63 70 / 65%);
   background: transparent;
   color: #e4e4e7;
-  text-align: left;
+  text-align: start;
   font-size: 12px;
   line-height: 1.25;
 }
