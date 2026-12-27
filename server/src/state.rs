@@ -7,8 +7,10 @@ use crate::{
         auth_app::AuthApp,
         barber_profile_app::BarberProfileApp,
         client_profile_app::ClientProfileApp,
+        notification_app::NotificationApp,
         ports::{
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+            notification::NotificationRepository,
             barber_profile_repository::BarberProfileRepository,
             geographic_area_repository::GeographicAreaRepository,
             location_resolver::LocationResolver, shop_repository::ShopRepository,
@@ -40,6 +42,7 @@ use crate::{
             pg_barber_profile_repository::PgBarberProfileRepository,
             pg_email_verification_repository::PostgresEmailVerificationRepo,
             pg_geographic_area_repository::PgGeographicAreaRepository,
+            pg_notification_repository::PgNotificationRepository,
             pg_shop_repository::PgShopRepository,
             pg_style_photo_catalog_repository::PostgresStylePhotoCatalogRepository,
             pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
@@ -53,6 +56,7 @@ pub struct AppState {
     pub barber_profile_app: Arc<BarberProfileApp>,
     pub shop_app: Arc<ShopApp>,
     pub client_profile_app: Arc<ClientProfileApp>,
+    pub notification_app: Arc<NotificationApp>,
     pub style_photo_catalog: Arc<StylePhotoCatalogService>,
     pub verification_recovery: Arc<VerificationRecoveryService>,
     pub avatar_asset_cleanup: Arc<AvatarAssetCleanupService>,
@@ -171,11 +175,16 @@ impl AppState {
             Arc::clone(&barber_discovery),
         ));
 
+        let notification_repository: Arc<dyn NotificationRepository> =
+            Arc::new(PgNotificationRepository::new(db_pool.clone()));
+        let notification_app = Arc::new(NotificationApp::new(notification_repository));
+
         Self {
             auth_app,
             barber_profile_app,
             shop_app,
             client_profile_app,
+            notification_app,
             style_photo_catalog,
             verification_recovery,
             avatar_asset_cleanup,
