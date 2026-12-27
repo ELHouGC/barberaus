@@ -108,7 +108,7 @@ onMounted(loadProfile)
               <p class="text-xs font-bold uppercase tracking-wide text-tx-muted">
                 {{ t('client.barberWorkspace.published') }}
               </p>
-              <h2 class="mt-2 text-2xl font-extrabold">{{ profile.display_name }}</h2>
+              <h2 dir="auto" class="mt-2 text-2xl font-extrabold">{{ profile.display_name }}</h2>
             </div>
             <span class="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">
               {{ t('client.barberWorkspace.published') }}
