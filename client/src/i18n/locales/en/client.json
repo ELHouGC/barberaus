@@ -62,7 +62,15 @@
     "switchAction": "Switch to Barber Profile",
     "newNotice": "Barber onboarding is the next workflow to implement. Your client account and saved profile remain unchanged.",
     "existingNotice": "The barber profile capability is active on this account. The barber workspace is the next workflow to implement.",
-    "switching": "Switching…"
+    "switching": "Switching…",
+    "specialtyNames": {
+      "haircutting": "Haircutting",
+      "fades_and_tapers": "Fades and tapers",
+      "beard_grooming": "Beard grooming",
+      "hair_styling": "Hair styling",
+      "hair_coloring": "Hair coloring",
+      "hair_design": "Hair designs"
+    }
   },
   "barberOnboarding": {
     "eyebrow": "BECOME A BARBER",
