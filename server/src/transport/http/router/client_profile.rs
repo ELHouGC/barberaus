@@ -93,6 +93,7 @@ mod tests {
                 pg_barber_profile_repository::PgBarberProfileRepository,
                 pg_email_verification_repository::PostgresEmailVerificationRepo,
                 pg_geographic_area_repository::PgGeographicAreaRepository,
+                pg_notification_repository::PgNotificationRepository,
                 pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
             },
         },
@@ -228,6 +229,9 @@ mod tests {
             barber_profile_app,
             shop_app,
             client_profile_app,
+            notification_app: Arc::new(crate::application::notification_app::NotificationApp::new(
+                Arc::new(PgNotificationRepository::new(db_pool.clone())),
+            )),
             style_photo_catalog,
             verification_recovery,
             avatar_asset_cleanup,
@@ -245,6 +249,26 @@ mod tests {
                 trust_cloudflare_ip_country: false,
             },
         }
+    }
+
+    #[tokio::test]
+    async fn notification_inbox_route_rejects_unauthenticated_requests() {
+        let response = crate::transport::http::router::notifications::create_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v1/me/notifications")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/problem+json"
+        );
     }
 
     #[tokio::test]
