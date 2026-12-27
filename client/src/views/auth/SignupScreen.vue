@@ -140,7 +140,7 @@ const onSubmit = handleSubmit(async (values) => {
           :label="t('auth.fields.fullName.label')"
           :modelValue="fullName"
           @update:modelValue="handleFullNameChange"
-          placeholder="John Doe"
+          :placeholder="t('auth.fields.fullName.placeholder')"
         />
         <p v-if="errors.full_name" class="mt-1 text-xs text-red-500">
           {{ translate(errors.full_name) }}
