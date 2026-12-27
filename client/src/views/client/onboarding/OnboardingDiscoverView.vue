@@ -3,16 +3,16 @@
     <div class="flex-1 px-4 pt-5" :class="props.mode === 'onboarding' ? 'pb-28' : 'pb-8'">
       <OnboardingStepHeader
         v-if="props.mode === 'onboarding'"
-        step-label="Step 3 of 3"
+        :step-label="t('onboarding.steps.discovery')"
         layout="compact"
       />
 
       <header :class="props.mode === 'onboarding' ? 'mt-6' : ''">
         <h1 class="text-2xl font-bold tracking-[-0.025em]">
-          {{ props.mode === 'onboarding' ? 'Find Barbers in Your Area' : 'Discover Barbers' }}
+          {{ props.mode === 'onboarding' ? t('client.discovery.onboardingTitle') : t('client.discovery.clientTitle') }}
         </h1>
         <p class="mt-2 text-sm leading-6 text-tx-secondary">
-          Choose where you want to search. We'll show barber profiles within your selected distance.
+          {{ t('client.discovery.intro') }}
         </p>
       </header>
 
@@ -37,16 +37,16 @@
       <section class="mt-7">
         <div class="flex items-end justify-between gap-4">
           <div>
-            <h2 class="text-lg font-bold tracking-[-0.02em]">Nearby barbers</h2>
+            <h2 class="text-lg font-bold tracking-[-0.02em]">{{ t('client.discovery.nearbyTitle') }}</h2>
             <p class="mt-1 text-xs text-tx-muted">
-              {{ confirmedLocation ? `Within ${searchRadiusKm} km of ${confirmedLocation.city}` : 'Select a place to start discovering' }}
+              {{ confirmedLocation ? t('client.discovery.withinDistance', { distance: searchRadiusKm, city: confirmedLocation.city }) : t('client.discovery.selectPlaceFirst') }}
             </p>
           </div>
           <span
             v-if="barberSearchStatus === 'loaded' && nearbyBarbers.length > 0"
             class="text-xs text-tx-muted"
           >
-            {{ nearbyBarbers.length }} {{ nearbyBarbers.length === 1 ? 'barber' : 'barbers' }}
+            {{ t('client.discovery.barberCount', { count: nearbyBarbers.length }) }}
           </span>
         </div>
 
@@ -62,9 +62,9 @@
           v-if="!confirmedLocation"
           class="mt-4 rounded-2xl border border-border-subtle bg-app-surface px-5 py-8 text-center"
         >
-          <h3 class="text-sm font-bold text-tx-primary">Choose a place to find barbers</h3>
+          <h3 class="text-sm font-bold text-tx-primary">{{ t('client.discovery.choosePlaceTitle') }}</h3>
           <p class="mt-2 text-xs leading-5 text-tx-secondary">
-            Use your current location or select a suggested place. Your position is used for this search only and isn't saved to your profile.
+            {{ t('client.discovery.choosePlaceDescription') }}
           </p>
           <p v-if="locationMessage" class="mt-3 text-xs leading-5 text-amber-300">
             {{ locationMessage }}
@@ -77,8 +77,8 @@
           role="status"
         >
           <div class="mx-auto size-6 animate-spin rounded-full border-2 border-border-subtle border-t-brand" />
-          <p class="mt-3 text-sm font-semibold text-tx-primary">Finding nearby barbers…</p>
-          <p class="mt-1 text-xs text-tx-muted">Searching within {{ searchRadiusKm }} km.</p>
+          <p class="mt-3 text-sm font-semibold text-tx-primary">{{ t('client.discovery.findingNearby') }}</p>
+          <p class="mt-1 text-xs text-tx-muted">{{ t('client.discovery.searchingWithin', { distance: searchRadiusKm }) }}</p>
         </div>
 
         <div
@@ -86,16 +86,16 @@
           class="mt-4 rounded-2xl border border-border-subtle bg-app-surface px-5 py-8 text-center"
           role="alert"
         >
-          <h3 class="text-sm font-bold text-tx-primary">Couldn't load nearby barbers</h3>
+          <h3 class="text-sm font-bold text-tx-primary">{{ t('client.discovery.loadFailedTitle') }}</h3>
           <p class="mt-2 text-xs leading-5 text-tx-secondary">
-            {{ barberSearchError || 'Something went wrong while searching.' }}
+            {{ barberSearchError || t('client.discovery.searchFailed') }}
           </p>
           <button
             type="button"
             class="mt-4 rounded-xl bg-brand px-4 py-2.5 text-xs font-bold text-app-bg"
             @click="loadNearbyBarbers"
           >
-            Try again
+            {{ t('client.discovery.tryAgain') }}
           </button>
         </div>
 
@@ -103,9 +103,9 @@
           v-else-if="barberSearchStatus === 'empty'"
           class="mt-4 rounded-2xl border border-border-subtle bg-app-surface px-5 py-8 text-center"
         >
-          <h3 class="text-sm font-bold text-tx-primary">No barbers found nearby yet</h3>
+          <h3 class="text-sm font-bold text-tx-primary">{{ t('client.discovery.noBarbersTitle') }}</h3>
           <p class="mt-2 text-xs leading-5 text-tx-secondary">
-            There are no listed barber profiles within {{ searchRadiusKm }} km of this place. Try a wider search distance or choose another area.
+            {{ t('client.discovery.noBarbersDescription', { distance: searchRadiusKm }) }}
           </p>
         </div>
 
@@ -127,23 +127,23 @@
             v-else
             class="mt-4 rounded-2xl border border-border-subtle bg-app-surface px-5 py-8 text-center"
           >
-            <h3 class="text-sm font-bold text-tx-primary">No barbers match these services</h3>
+            <h3 class="text-sm font-bold text-tx-primary">{{ t('client.discovery.noServiceMatchTitle') }}</h3>
             <p class="mt-2 text-xs leading-5 text-tx-secondary">
-              Try removing one or more service filters.
+              {{ t('client.discovery.noServiceMatchDescription') }}
             </p>
             <button
               type="button"
               class="mt-4 rounded-xl bg-brand px-4 py-2.5 text-xs font-bold text-app-bg"
               @click="resetFilters"
             >
-              Clear service filters
+              {{ t('client.discovery.clearServiceFilters') }}
             </button>
           </div>
         </template>
       </section>
     </div>
 
-    <BottomAction v-if="props.mode === 'onboarding'" @click="emit('next')">Continue</BottomAction>
+    <BottomAction v-if="props.mode === 'onboarding'" @click="emit('next')">{{ t('client.discovery.continue') }}</BottomAction>
 
     <Teleport to="body">
       <BarberProfileSheet
@@ -159,7 +159,7 @@
       <DiscoveryFiltersSheet
         v-if="activeSheet"
         :active-sheet="activeSheet"
-        :title="activeSheetTitle"
+        :title="localizedFilterTitle"
         :draft-radius="draftFilters.draftRadius.value"
         :draft-services="draftFilters.draftServices.value"
         :services="availableServices"
@@ -182,7 +182,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import BottomAction from '@/components/onboarding/BottomAction.vue'
 import OnboardingStepHeader from '@/components/onboarding/OnboardingStepHeader.vue'
 import BarberCard from '@/components/onboarding/discovery/BarberCard.vue'
@@ -209,6 +210,8 @@ import { openLocationSettings } from 'tauri-plugin-location-settings-api'
 import { useOnboardingStore } from '@/stores/onboarding.store'
 import { useClientProfileStore } from '@/stores/client-profile.store'
 import type { LocationStatus } from '@/types/discovery'
+
+const { t } = useI18n()
 
 const props = withDefaults(defineProps<{ mode?: 'onboarding' | 'client' }>(), {
   mode: 'onboarding',
@@ -260,7 +263,6 @@ let waitingForSettingsReturn = false
 const {
   searchRadiusKm,
   activeSheet,
-  activeSheetTitle,
   activeFilterCount,
   activeFilters,
   draftFilters,
@@ -272,6 +274,15 @@ const {
   applyFilters,
   resetFilters,
 } = useBarberFilters(nearbyBarbers)
+
+const localizedFilterTitle = computed(() => {
+  switch (activeSheet.value) {
+    case 'distance': return t('client.discovery.filterDistanceTitle')
+    case 'services': return t('client.discovery.filterServicesTitle')
+    case 'all': return t('client.discovery.filterAllTitle')
+    default: return ''
+  }
+})
 
 watch(
   searchRadiusKm,
@@ -369,7 +380,7 @@ async function handleOpenLocationSettings() {
   } catch (error) {
     console.error('[onboarding] Unable to open device settings:', error)
     locationSettingsError.value =
-      'Could not open Settings. Please open your device settings manually.'
+      t('client.discovery.settingsOpenFailed')
   } finally {
     isOpeningLocationSettings.value = false
   }
@@ -464,7 +475,7 @@ function useManualLocationText() {
   clearLocationSearchState()
   selectedLocationSuggestion.value = null
   locationMessage.value =
-    'Choose one of the suggested places to search by distance. Typed text alone cannot be used for a radius search.'
+    t('client.location.manualDistanceInfo')
 }
 
 function beginLocationChange() {
@@ -535,7 +546,7 @@ function handleManualLocationApply() {
   pendingCoordinates.value = null
   locationStatus.value = 'idle'
   locationMessage.value =
-    'Choose a suggested place to find barbers within a radius. This text-only area cannot be measured.'
+    t('client.location.manualRadiusInfo')
 }
 
 function confirmSuggestedLocation() {
@@ -588,7 +599,7 @@ async function loadNearbyBarbers() {
 
     if (!response.success) {
       barberSearchStatus.value = 'error'
-      barberSearchError.value = 'The barber search service could not complete your request.'
+      barberSearchError.value = t('client.discovery.searchServiceFailed')
       return
     }
 
@@ -598,7 +609,7 @@ async function loadNearbyBarbers() {
     if (requestId !== barberSearchRequestId) return
     console.error('[onboarding] Nearby barber search failed:', error)
     barberSearchStatus.value = 'error'
-    barberSearchError.value = 'Please check your connection and try again.'
+    barberSearchError.value = t('client.discovery.connectionFailed')
   }
 }
 
@@ -626,7 +637,7 @@ async function toggleBarberFollow(barber: NearbyBarber) {
       : await profileApi.followBarber(barber.barber_id)
 
     if (!response.success) {
-      followActionError.value = 'Could not update your followed barbers. Please try again.'
+      followActionError.value = t('client.discovery.followUpdateFailed')
       return
     }
 
@@ -651,7 +662,7 @@ async function toggleBarberFollow(barber: NearbyBarber) {
   } catch (error) {
     console.error('[onboarding] Follow action failed:', error)
     followErrorBarberId.value = barber.barber_id
-    followActionError.value = 'Could not update your followed barbers. Please try again.'
+    followActionError.value = t('client.discovery.followUpdateFailed')
   } finally {
     followPendingBarberId.value = null
   }
