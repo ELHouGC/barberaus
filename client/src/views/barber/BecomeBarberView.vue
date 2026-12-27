@@ -223,6 +223,7 @@ onMounted(loadSpecialties)
             <input
               v-model="displayName"
               type="text"
+              dir="auto"
               autocomplete="nickname"
               class="min-h-12 w-full rounded-xl border border-border-subtle bg-app-surface px-4 text-base outline-none focus:border-brand"
               :placeholder="t('client.barberOnboarding.displayNameLabel')"
