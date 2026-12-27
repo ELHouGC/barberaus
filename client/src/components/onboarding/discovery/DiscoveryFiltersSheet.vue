@@ -57,7 +57,7 @@
               :aria-pressed="draftServices.includes(service)"
               @click="emit('toggle-service', service)"
             >
-              {{ service }}
+              {{ localizedSpecialtyName(service) }}
             </button>
           </div>
         </div>
@@ -84,7 +84,7 @@
 import { useI18n } from 'vue-i18n'
 import type { FilterSheet, SearchRadiusKm } from '@/types/discovery'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const searchRadii: SearchRadiusKm[] = [3, 5, 10, 25]
 
@@ -94,6 +94,7 @@ const props = defineProps<{
   draftRadius: SearchRadiusKm
   draftServices: string[]
   services: readonly string[]
+  specialtyNames: Record<string, Record<string, string>>
 }>()
 
 const emit = defineEmits<{
@@ -103,6 +104,12 @@ const emit = defineEmits<{
   (event: 'toggle-service', service: string): void
   (event: 'update:draft-radius', value: SearchRadiusKm): void
 }>()
+
+function localizedSpecialtyName(key: string): string {
+  const names = props.specialtyNames[key]
+  return names?.[locale.value] ?? names?.en ??
+    key.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+}
 
 function includes(section: 'distance' | 'services') {
   return props.activeSheet === 'all' || props.activeSheet === section
