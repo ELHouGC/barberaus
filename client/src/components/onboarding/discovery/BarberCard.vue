@@ -2,7 +2,7 @@
   <article class="overflow-hidden rounded-2xl border border-border-subtle bg-app-surface">
     <button
       type="button"
-      class="relative block w-full text-left"
+      class="relative block w-full text-start"
       :aria-label="`View ${barber.display_name}'s profile`"
       @click="emit('open-profile', barber)"
     >
@@ -22,7 +22,7 @@
       </div>
       <span
         v-if="barber.business_name"
-        class="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-app-bg/85 px-2 py-1 text-[9px] font-semibold text-tx-primary"
+        class="absolute bottom-2 start-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-app-bg/85 px-2 py-1 text-[9px] font-semibold text-tx-primary"
       >
         {{ barber.business_name }}
       </span>
@@ -31,7 +31,7 @@
     <div class="p-3">
       <button
         type="button"
-        class="block max-w-full truncate text-left text-sm font-bold hover:text-brand"
+        class="block max-w-full truncate text-start text-sm font-bold hover:text-brand"
         @click="emit('open-profile', barber)"
       >
         {{ barber.display_name }}

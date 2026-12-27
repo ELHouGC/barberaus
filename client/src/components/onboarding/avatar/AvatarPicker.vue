@@ -15,7 +15,7 @@
         <path d="M4 21a8 8 0 0 1 16 0" />
       </svg>
     </span>
-    <span class="absolute -bottom-1 -right-1 grid size-9 place-items-center rounded-full border-4 border-app-bg bg-brand text-app-bg">
+    <span class="absolute -bottom-1 -end-1 grid size-9 place-items-center rounded-full border-4 border-app-bg bg-brand text-app-bg">
       <svg aria-hidden="true" class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
         <path v-if="imageUrl" d="m14.5 5.5 4 4M4 20l4.5-1 10-10a2.8 2.8 0 0 0-4-4l-10 10L4 20Z" />
         <template v-else>

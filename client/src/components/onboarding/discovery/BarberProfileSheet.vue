@@ -26,7 +26,7 @@
 
         <button
           type="button"
-          class="absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-app-bg/85 text-lg text-tx-primary"
+          class="absolute end-3 top-3 grid size-10 place-items-center rounded-full bg-app-bg/85 text-lg text-tx-primary"
           aria-label="Close barber profile"
           @click="emit('close')"
         >
