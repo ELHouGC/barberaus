@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
+import LocaleSwitcher from '@/components/LocaleSwitcher.vue'
 import { useClientProfileStore } from '@/stores/client-profile.store'
 
 const route = useRoute()
@@ -57,6 +58,9 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="mx-auto flex min-h-[80vh] w-full max-w-md flex-col justify-center px-6">
+    <div class="mb-4 flex justify-end">
+      <LocaleSwitcher />
+    </div>
     <div class="rounded-2xl border border-border-subtle bg-app-surface p-6 text-center shadow-sm">
       <div class="mx-auto mb-5 flex size-12 items-center justify-center rounded-full bg-brand/10 text-brand">
         <svg
