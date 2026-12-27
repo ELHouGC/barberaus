@@ -22,11 +22,13 @@ The existing client already uses Vue I18n and has English and French locale name
 - `client/src/i18n/locales/en/` and `fr/` contain `auth`, `client`, `errors`, `onboarding`, and `validation` dictionaries.
 - The French schema is typed against the English message schema.
 - Locale initialization reads a saved `locale` value from local storage and otherwise detects the browser language.
-- No complete Arabic locale, verified runtime language switcher, or global RTL direction management has been established yet. A working switcher and write-back of the selected preference are part of this branch.
+At the start of this branch, Arabic, a user-facing runtime switcher, and global RTL direction management were missing. Those foundations are now implemented; the remaining sections below record the work still awaiting verification.
 
 Arabic is now registered in the client locale registry. Locale selection is available in authentication screens, the client application header, barber onboarding and the barber workspace. Explicit selections are persisted, browser locale tags such as `ar-DZ` are normalized, and the document `lang`/`dir` attributes stay synchronized with the active locale. The initial Arabic dictionaries are typed against the English message schema.
 
-The current database-backed catalogs still expose localized JSONB fields with English/French values and constraints:
+A new forward-only migration, server/migrations/20261228090000_arabic_localization.sql, now adds Arabic values and requires non-empty en, fr and ar values for the required JSONB catalogs. It preserves nullable optional tag labels. The migration has been committed but has not yet been applied to a local database.
+
+The database-backed catalogs expose localized JSONB fields:
 
 - `haircut_style_photos.alt_text`
 - `haircut_style_collections.display_name`
@@ -41,11 +43,13 @@ The catalog/API contract should remain locale-neutral: the client selects the di
 - [x] Register Arabic and normalize saved/browser locale tags.
 - [x] Add runtime language selection to the current authentication, client and barber surfaces.
 - [x] Persist explicit selection and synchronize document `lang` and `dir`.
-- [ ] Add Arabic database-backed catalog values and a forward-only migration.
-- [ ] Complete the screen/component RTL audit and mixed-script handling.
+- [x] Add Arabic values for haircut collections, photo alt text, style tags and barber specialties, with a forward-only migration and updated JSONB constraints.
+- [x] Complete a first-pass RTL audit across the in-scope auth, onboarding, client discovery/profile and barber screens, including logical CSS positioning and mixed-script inputs/content.
 - [ ] Run the client production build and focused device/screen verification.
 
-**Verification so far:** the five Arabic JSON files parse and have the same nested keys and interpolation placeholders as their English counterparts. The client build and device flows have not yet been run.
+**Verification so far:** all five locale namespaces (auth, client, errors, onboarding and validation) parse and have matching nested keys and interpolation placeholders across English, French and Arabic. The active discovery screen now resolves barber specialty names from the localized catalogue, and profile/workspace labels use the active locale.
+
+**Not yet verified:** migration execution against PostgreSQL, npm run build, runtime language switching/persistence, visual layout checks, and Android/iOS device behavior. No build or device test is being reported as passed.
 
 ## Scope
 
@@ -105,7 +109,7 @@ Implementation rules:
 - Correct alignment and ordering where the reading direction changes, without blindly reversing every flex row.
 - Mirror only directional icons whose meaning changes with direction; do not mirror brand, media, location or other non-directional icons.
 - Check labels, validation messages, progress indicators, dialogs, focus order and long Arabic text.
-- Keep email addresses, phone numbers, URLs, order-like identifiers, coordinates and other Latin/numeric tokens legible using local LTR isolation where appropriate.
+- Keep email addresses, verification codes, dates, URLs, user-entered names, location suggestions and other Latin/numeric tokens legible using local LTR or automatic direction where appropriate.
 - Preserve existing responsive behavior and English/French layouts.
 
 ### 5. Verification and portfolio evidence
