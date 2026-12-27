@@ -1,0 +1,166 @@
+# Arabic Localization and RTL — Branch Roadmap
+
+**Status:** Planned; implementation has not started.  
+**Branch:** `feat/arabic-rtl-localization`  
+**Base:** `main` at `36293f3816f6978f50876e3d90fe53a7d0905443`  
+**Product:** Barberaus existing client application and current barber-profile/onboarding screens.  
+**Planning target:** Six focused engineering hours for a demonstrable first implementation. This is a timebox, not a guarantee of exhaustive RTL hardening.
+
+## Objective
+
+Add Arabic as a first-class application locale and implement right-to-left behavior across the existing application without disturbing English or French behavior.
+
+The goal is a real, testable Arabic user journey—not translated labels placed on an otherwise left-to-right interface.
+
+This branch is independent of the active B2 shop-domain branch and must not change or merge B2 work.
+
+## Current source baseline
+
+The existing client already uses Vue I18n and has English and French locale namespaces:
+
+- `client/src/i18n/index.ts` registers `en` and `fr`.
+- `client/src/i18n/locales/en/` and `fr/` contain `auth`, `client`, `errors`, `onboarding`, and `validation` dictionaries.
+- The French schema is typed against the English message schema.
+- Locale initialization reads a saved `locale` value from local storage and otherwise detects the browser language.
+- No complete Arabic locale, verified runtime language switcher, or global RTL direction management has been established yet. A working switcher and write-back of the selected preference are part of this branch.
+
+The current database-backed catalogs also expose localized JSONB fields with English/French values and constraints:
+
+- `haircut_style_photos.alt_text`
+- `haircut_style_collections.display_name`
+- `haircut_style_tags.display_name`
+- `barber_specialties.display_name`
+
+The catalog/API contract should remain locale-neutral: the client selects the display value for the active locale. Stable keys and persisted user preferences must not be translated or changed.
+
+## Scope
+
+### 1. Locale infrastructure and language selection
+
+- Register `ar` alongside `en` and `fr` in the single locale registry.
+- Add the Arabic message schema, typed against the English schema so missing keys are caught by TypeScript.
+- Implement a visible language selector in an appropriate existing application surface; do not create a separate settings subsystem.
+- Apply locale changes immediately without restarting the application.
+- Persist an explicitly selected locale and restore it on startup.
+- Retain browser-language detection as the initial default when no saved preference exists.
+- Synchronize the document's `lang` and `dir` attributes whenever the locale changes:
+  - `en` and `fr`: `ltr`
+  - `ar`: `rtl`
+- Keep English as the existing fallback locale.
+
+### 2. Arabic message dictionaries
+
+Add Arabic translations for all existing namespaces:
+
+- `auth.json`
+- `client.json`
+- `errors.json`
+- `onboarding.json`
+- `validation.json`
+
+Cover the current authentication and recovery screens, client onboarding, haircut preferences, discovery, client profile/feed, barber onboarding, and the current Barber workspace.
+
+Use natural Arabic terminology. The product owner is a native Arabic speaker and will review wording and terminology. Do not silently leave user-facing English strings outside the dictionaries where they are part of the current application experience.
+
+### 3. Dynamic catalog localization
+
+- Audit all current database-backed localized catalog rows and relevant JSONB constraints before writing a migration.
+- Add Arabic values for existing active haircut collections, photo descriptions/alt text, translatable tags, and barber specialties.
+- Add a new forward-only migration. Do not edit historical migrations.
+- Update the relevant constraints so supported localized values are valid while preserving existing English/French data and the nullable behavior of optional tag display names.
+- Keep catalog keys, specialty keys, semantic preference tags, API identity and persisted user data language-independent.
+- Update client display selection to use the active locale with the existing English fallback.
+
+Do not translate arbitrary user-generated names, addresses, or profile content as part of this task.
+
+### 4. RTL layout and interaction audit
+
+Set direction centrally from the active locale, then audit and correct the existing screens and shared components.
+
+Priority coverage:
+
+- Authentication: login, signup, verification, profile recovery.
+- Client onboarding: avatar, style preferences, location/discovery.
+- Client experience: navigation, feed, discovery filters/cards, profile.
+- Barber experience: become-a-barber flow and current Barber workspace.
+- Shared auth/onboarding layouts, form controls, dialogs, cards, avatar tools and action/navigation components.
+
+Implementation rules:
+
+- Prefer CSS logical properties (`margin-inline-start`, `padding-inline-end`, `inset-inline-start`, etc.) over physical left/right assumptions.
+- Correct alignment and ordering where the reading direction changes, without blindly reversing every flex row.
+- Mirror only directional icons whose meaning changes with direction; do not mirror brand, media, location or other non-directional icons.
+- Check labels, validation messages, progress indicators, dialogs, focus order and long Arabic text.
+- Keep email addresses, phone numbers, URLs, order-like identifiers, coordinates and other Latin/numeric tokens legible using local LTR isolation where appropriate.
+- Preserve existing responsive behavior and English/French layouts.
+
+### 5. Verification and portfolio evidence
+
+Developer-side verification is separate from the product owner's acceptance review.
+
+Required checks:
+
+- Run `npm run build` from `client/` (includes the existing TypeScript/Vue type-check and production build).
+- Verify locale switching in both directions: English/French to Arabic and back.
+- Verify the selected locale survives an application restart.
+- Verify `document.documentElement.lang` and `dir` for all three locales.
+- Walk the core auth, onboarding, discovery, profile and barber screens in Arabic.
+- Verify dynamic haircut catalog and barber-specialty labels in Arabic.
+- Check mixed Arabic/Latin content and narrow mobile layouts for clipping, overflow or incorrect ordering.
+- Run a focused Android emulator/device smoke test if the local environment is available.
+- Do not claim iOS device verification unless it is actually performed.
+- Record exact commands and outcomes. Do not mark checks as passed without evidence.
+
+After implementation and verification, prepare portfolio evidence from the real running application:
+- A short screen recording (target 45–60 seconds) showing language switching and a real Arabic user journey.
+- Three or four genuine screenshots showing English/Arabic comparison and RTL details.
+- A concise case-study description linking the public repository.
+
+The video and case-study packaging are follow-up presentation work, not part of the six-hour engineering timebox.
+
+## Six-hour implementation timebox
+
+| Phase | Work | Target |
+|---|---|---:|
+| 1 | Source inventory, locale registry, switcher, persistence and document direction | 45 min |
+| 2 | Arabic translations for the existing five namespaces | 90 min |
+| 3 | Add Arabic values and constraints for dynamic database catalogs | 45 min |
+| 4 | RTL layout and component corrections across existing screens | 120 min |
+| 5 | Build, focused smoke/regression checks and corrections | 60 min |
+| **Total** | | **360 min / 6 hours** |
+
+The timebox prioritizes a complete, demonstrable core Arabic journey. If the six-hour limit is reached before every edge case is resolved, document the remaining issues and continue with a hardening pass. Do not reduce verification or claim full RTL support merely to meet the timebox.
+
+## Acceptance criteria
+
+The branch is ready for review when:
+
+1. Arabic is registered as a supported locale alongside English and French.
+2. The user can switch languages at runtime through an existing application surface.
+3. The chosen language persists across application restart.
+4. The document's language and direction are correct for each locale.
+5. All current user-facing static message namespaces have Arabic translations with no unintended fallback for in-scope screens.
+6. Dynamic haircut catalog and barber-specialty content has Arabic display values.
+7. The principal auth, onboarding, client and barber journeys are navigable in RTL.
+8. English and French behavior remains intact.
+9. The client production build succeeds.
+10. Verification results and any untested device/platform cases are recorded accurately.
+
+## Explicit non-goals
+
+- No B2 shop, membership, branch, notification, or tenant-context changes.
+- No B3 service catalogue, B4 scheduling, or B5 booking work.
+- No redesign of Barberaus or unrelated component refactoring.
+- No new backend business workflows or changes to identity, event, or preference models.
+- No translation of user-generated content.
+- No claim of exhaustive production RTL coverage across every device and screen size within six hours.
+- No new dependency unless the existing stack cannot satisfy a demonstrated requirement.
+
+## Delivery rules
+
+- Work only on `feat/arabic-rtl-localization`; do not change `main` directly.
+- Keep the scope limited to this localization feature.
+- Preserve the existing B2 branch and its unmerged PR independently.
+- Do not add GitHub Actions by default; local verification is preferred.
+- Update this roadmap with actual implementation status, verification evidence, and remaining limitations before handoff.
+- Do not merge without the product owner's explicit approval.
