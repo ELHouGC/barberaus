@@ -50,29 +50,29 @@ const tabs = computed(() => [
           <LocaleSwitcher />
           <RouterLink
             :to="{ name: 'client-profile' }"
-          class="grid size-11 place-items-center rounded-full border border-border-subtle bg-app-surface transition hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-          :aria-label="t('client.navigation.openProfile')"
-        >
-          <img
-            v-if="avatarUrl"
-            :src="avatarUrl"
-            alt=""
-            class="size-9 rounded-full object-cover"
-          />
-          <svg
-            v-else
-            viewBox="0 0 24 24"
-            class="size-5 text-tx-secondary"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+            class="grid size-11 place-items-center rounded-full border border-border-subtle bg-app-surface transition hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            :aria-label="t('client.navigation.openProfile')"
           >
-            <circle cx="12" cy="8" r="4" />
-            <path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2" />
-          </svg>
+            <img
+              v-if="avatarUrl"
+              :src="avatarUrl"
+              alt=""
+              class="size-9 rounded-full object-cover"
+            />
+            <svg
+              v-else
+              viewBox="0 0 24 24"
+              class="size-5 text-tx-secondary"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2" />
+            </svg>
           </RouterLink>
         </div>
       </header>

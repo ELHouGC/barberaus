@@ -1,6 +1,6 @@
 # Arabic Localization and RTL — Branch Roadmap
 
-**Status:** Planned; implementation has not started.  
+**Status:** In progress; locale foundation and initial Arabic dictionaries are committed.  
 **Branch:** `feat/arabic-rtl-localization`  
 **Base:** `main` at `36293f3816f6978f50876e3d90fe53a7d0905443`  
 **Product:** Barberaus existing client application and current barber-profile/onboarding screens.  
@@ -24,7 +24,9 @@ The existing client already uses Vue I18n and has English and French locale name
 - Locale initialization reads a saved `locale` value from local storage and otherwise detects the browser language.
 - No complete Arabic locale, verified runtime language switcher, or global RTL direction management has been established yet. A working switcher and write-back of the selected preference are part of this branch.
 
-The current database-backed catalogs also expose localized JSONB fields with English/French values and constraints:
+Arabic is now registered in the client locale registry. Locale selection is available in authentication screens, the client application header, barber onboarding and the barber workspace. Explicit selections are persisted, browser locale tags such as `ar-DZ` are normalized, and the document `lang`/`dir` attributes stay synchronized with the active locale. The initial Arabic dictionaries are typed against the English message schema.
+
+The current database-backed catalogs still expose localized JSONB fields with English/French values and constraints:
 
 - `haircut_style_photos.alt_text`
 - `haircut_style_collections.display_name`
@@ -32,6 +34,18 @@ The current database-backed catalogs also expose localized JSONB fields with Eng
 - `barber_specialties.display_name`
 
 The catalog/API contract should remain locale-neutral: the client selects the display value for the active locale. Stable keys and persisted user preferences must not be translated or changed.
+
+## Implementation progress
+
+- [x] Add Arabic dictionaries for the existing five message namespaces, with matching keys and interpolation placeholders.
+- [x] Register Arabic and normalize saved/browser locale tags.
+- [x] Add runtime language selection to the current authentication, client and barber surfaces.
+- [x] Persist explicit selection and synchronize document `lang` and `dir`.
+- [ ] Add Arabic database-backed catalog values and a forward-only migration.
+- [ ] Complete the screen/component RTL audit and mixed-script handling.
+- [ ] Run the client production build and focused device/screen verification.
+
+**Verification so far:** the five Arabic JSON files parse and have the same nested keys and interpolation placeholders as their English counterparts. The client build and device flows have not yet been run.
 
 ## Scope
 
