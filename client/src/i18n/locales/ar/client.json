@@ -123,7 +123,19 @@
       "followBarber": "تابع الحلاق",
       "viewProfile": "عرض الملف الشخصي لـ {name}",
       "closeBarberProfile": "إغلاق ملف الحلاق"
-    }
+    },
+    "filterDistanceTitle": "مسافة البحث",
+    "filterServicesTitle": "الخدمات",
+    "filterAllTitle": "جميع المرشحات",
+    "filterClose": "إغلاق النافذة",
+    "searchDistance": "مسافة البحث",
+    "searchDistanceDescription": "يتم البحث عن النتائج انطلاقاً من المكان الذي حددته وضمن هذه المسافة.",
+    "noServices": "لا تتوفر معلومات عن الخدمات للنتائج الحالية.",
+    "resetFilters": "إعادة ضبط",
+    "applyFilters": "تطبيق المرشحات",
+    "services": "الخدمات",
+    "allFilters": "جميع المرشحات",
+    "filtersAria": "مرشحات الحلاقين"
   },
   "location": {
     "selectionAria": "اختيار الموقع",
