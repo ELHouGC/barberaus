@@ -3,7 +3,7 @@
     <div v-if="isEditing" class="search-view">
       <label class="location-label" for="search-area-input">{{ t('client.location.searchArea') }}</label>
 
-      <div class="input-wrap">
+      <div class="input-wrap" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
         <svg
           class="search-icon"
           viewBox="0 0 24 24"
@@ -21,7 +21,6 @@
           ref="inputElement"
           :value="query"
           type="search"
-          dir="auto"
           maxlength="100"
           autocomplete="off"
           :placeholder="t('client.location.placeholder')"
@@ -241,7 +240,7 @@ import type {
 } from '@/transport/location.contracts'
 import type { LocationStatus } from '@/types/discovery'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = defineProps<{
   city: string
