@@ -48,7 +48,7 @@
       </div>
 
       <p v-if="barber.specialties.length" class="mt-1.5 line-clamp-2 text-[11px] text-tx-muted">
-        {{ barber.specialties.join(' · ') }}
+        {{ barber.specialties.map(localizedSpecialtyName).join(' · ') }}
       </p>
       <p v-else class="mt-1.5 text-[11px] text-tx-muted">{{ t('client.discovery.card.specialtiesNotProvided') }}</p>
 
@@ -73,14 +73,21 @@
 import { useI18n } from 'vue-i18n'
 import type { NearbyBarber } from '@/transport/barber-discovery.contracts'
 
-defineProps<{
+const props = defineProps<{
   barber: NearbyBarber
+  specialtyNames: Record<string, Record<string, string>>
   isFollowing: boolean
   followPending: boolean
   followError: string | null
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+
+function localizedSpecialtyName(key: string): string {
+  const names = props.specialtyNames[key]
+  return names?.[locale.value] ?? names?.en ??
+    key.replace(/[_-]+/g, ' ').replace(/\\b[a-z]/g, (letter) => letter.toUpperCase())
+}
 
 const emit = defineEmits<{
   (event: 'open-profile', barber: NearbyBarber): void
