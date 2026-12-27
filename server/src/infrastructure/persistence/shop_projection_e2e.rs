@@ -655,7 +655,12 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("barber can make a fresh request after branch reactivation");
     shop_app
-        .decide_branch_assignment(owner_id, shop_id, rejected_west_assignment.assignment_id, false)
+        .decide_branch_assignment(
+            owner_id,
+            shop_id,
+            rejected_west_assignment.assignment_id,
+            false,
+        )
         .await
         .expect("owner can reject a branch assignment");
     assert_eq!(
@@ -702,7 +707,12 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("barber can request assignment after withdrawing the previous request");
     shop_app
-        .decide_branch_assignment(owner_id, shop_id, removed_west_assignment.assignment_id, true)
+        .decide_branch_assignment(
+            owner_id,
+            shop_id,
+            removed_west_assignment.assignment_id,
+            true,
+        )
         .await
         .expect("owner can approve the replacement branch assignment");
     shop_app
@@ -1309,10 +1319,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             manager_invitation.manager_grant_id,
         )
         .await,
-        vec![(
-            owner_id,
-            "shop_manager_invitation_accepted".to_string()
-        )]
+        vec![(owner_id, "shop_manager_invitation_accepted".to_string())]
     );
 
     assert!(
@@ -1587,10 +1594,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             declined_manager_invitation.manager_grant_id,
         )
         .await,
-        vec![(
-            owner_id,
-            "shop_manager_invitation_declined".to_string()
-        )]
+        vec![(owner_id, "shop_manager_invitation_declined".to_string())]
     );
 
     let cancelled_manager_invitation = shop_app
@@ -1709,10 +1713,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             reappointed_manager.manager_grant_id,
         )
         .await,
-        vec![(
-            owner_id,
-            "shop_manager_invitation_accepted".to_string()
-        )]
+        vec![(owner_id, "shop_manager_invitation_accepted".to_string())]
     );
     let second_manager = shop_app
         .invite_manager(owner_id, shop_id, applicant_three_barber_id)
@@ -1736,10 +1737,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             second_manager.manager_grant_id,
         )
         .await,
-        vec![(
-            owner_id,
-            "shop_manager_invitation_accepted".to_string()
-        )]
+        vec![(owner_id, "shop_manager_invitation_accepted".to_string())]
     );
 
     let manager_cannot_terminate_another_manager = shop_app
@@ -2099,10 +2097,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             first_transfer,
         )
         .await,
-        vec![(
-            owner_id,
-            "shop_ownership_transfer_rejected".to_string()
-        )]
+        vec![(owner_id, "shop_ownership_transfer_rejected".to_string())]
     );
     let rejected_transfer_status: String = sqlx::query_scalar(
         "SELECT transfer_status FROM shop_ownership_transfers WHERE shop_id=$1 AND transfer_id=$2",
@@ -2136,10 +2131,7 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
             accepted_transfer,
         )
         .await,
-        vec![(
-            owner_id,
-            "shop_ownership_transfer_accepted".to_string()
-        )]
+        vec![(owner_id, "shop_ownership_transfer_accepted".to_string())]
     );
     let owner_projection: (Uuid, String, String) = sqlx::query_as(
         r#"SELECT shop.owner_user_id, former.member_role, transfer.transfer_status
