@@ -82,7 +82,7 @@
               :key="service"
               class="rounded-full border border-border-subtle bg-app-bg px-3 py-2 text-xs font-medium text-tx-secondary"
             >
-              {{ service }}
+              {{ localizedSpecialtyName(service) }}
             </span>
           </div>
         </div>
@@ -96,14 +96,21 @@
 import { useI18n } from 'vue-i18n'
 import type { NearbyBarber } from '@/transport/barber-discovery.contracts'
 
-defineProps<{
+const props = defineProps<{
   barber: NearbyBarber
+  specialtyNames: Record<string, Record<string, string>>
   isFollowing: boolean
   followPending: boolean
   followError: string | null
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+
+function localizedSpecialtyName(key: string): string {
+  const names = props.specialtyNames[key]
+  return names?.[locale.value] ?? names?.en ??
+    key.replace(/[_-]+/g, ' ').replace(/\\b[a-z]/g, (letter) => letter.toUpperCase())
+}
 
 const emit = defineEmits<{
   (event: 'close'): void
