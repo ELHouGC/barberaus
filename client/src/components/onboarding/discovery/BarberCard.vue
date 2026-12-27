@@ -3,7 +3,7 @@
     <button
       type="button"
       class="relative block w-full text-start"
-      :aria-label="`View ${barber.display_name}'s profile`"
+      :aria-label="t('client.discovery.card.viewProfile', { name: barber.display_name })"
       @click="emit('open-profile', barber)"
     >
       <img
@@ -38,19 +38,19 @@
       </button>
 
       <p class="mt-1 flex items-center gap-1.5 text-[11px] text-tx-secondary">
-        <span>{{ barber.distance_km.toFixed(1) }} km away</span>
+        <span>{{ t('client.discovery.card.distanceAway', { distance: barber.distance_km.toFixed(1) }) }}</span>
       </p>
 
       <div class="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-tx-muted">
-        <span>{{ barber.rating === null ? 'No rating yet' : '★ ' + barber.rating.toFixed(1) }}</span>
-        <span>· {{ barber.follower_count }} followers</span>
-        <span>· {{ barber.available === null ? 'Availability unknown' : barber.available ? 'Available' : 'Unavailable' }}</span>
+        <span>{{ barber.rating === null ? t('client.discovery.card.noRating') : '★ ' + barber.rating.toFixed(1) }}</span>
+        <span>· {{ t('client.discovery.card.followers', { count: barber.follower_count }) }}</span>
+        <span>· {{ barber.available === null ? t('client.discovery.card.availabilityUnknown') : barber.available ? t('client.discovery.card.available') : t('client.discovery.card.unavailable') }}</span>
       </div>
 
       <p v-if="barber.specialties.length" class="mt-1.5 line-clamp-2 text-[11px] text-tx-muted">
         {{ barber.specialties.join(' · ') }}
       </p>
-      <p v-else class="mt-1.5 text-[11px] text-tx-muted">Specialties not provided</p>
+      <p v-else class="mt-1.5 text-[11px] text-tx-muted">{{ t('client.discovery.card.specialtiesNotProvided') }}</p>
 
       <button
         type="button"
@@ -60,7 +60,7 @@
         :disabled="followPending"
         @click="emit('toggle-follow', barber)"
       >
-        {{ followPending ? 'Saving…' : isFollowing ? 'Following · Unfollow' : 'Follow' }}
+        {{ followPending ? t('client.discovery.card.saving') : isFollowing ? t('client.discovery.card.followingUnfollow') : t('client.discovery.card.follow') }}
       </button>
       <p v-if="followError" class="mt-1 text-[10px] text-red-400" role="alert">
         {{ followError }}
@@ -70,6 +70,7 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import type { NearbyBarber } from '@/transport/barber-discovery.contracts'
 
 defineProps<{
@@ -78,6 +79,8 @@ defineProps<{
   followPending: boolean
   followError: string | null
 }>()
+
+const { t } = useI18n()
 
 const emit = defineEmits<{
   (event: 'open-profile', barber: NearbyBarber): void
