@@ -6,7 +6,7 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation, membership and lifecycle workflows](https://github.com/ELHouGC/barberaus/pull/25), open and unmerged  
-**Current B2 branch HEAD at snapshot:** `64b6f16cc6b468ef09b84abbdd5e079517723e91` (documentation-only updates follow this snapshot)  
+**B2 implementation head after rebase:** `ea8de65b8130099ef78fe0af302619bd35426272` (subsequent commits on this branch are documentation-only updates)  
 **Latest broad user-reported verification before the latest notification-inbox API increment:** `cargo fmt --check`, `cargo test --no-run` and full `cargo test` (**153 passed, 0 failed, 5 ignored**). Dedicated Shop projection and notification-repository PostgreSQL E2Es were also reported passing.  
 **Latest notification API increment:** authenticated inbox list, unread-count and mark-read HTTP endpoints plus DTO/route tests are implemented on PR #25; local verification of this latest increment is pending.  
 **Accepted notification architecture:** ADR-0009 — PostgreSQL durable inbox/outbox, Redis Pub/Sub fan-out, authenticated Axum SSE foreground delivery and FCM/APNs background delivery.  
