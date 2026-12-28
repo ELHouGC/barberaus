@@ -1,19 +1,17 @@
 # Barberaus — Project Status
 
-**Snapshot date:** 2026-12-23  
-**Main HEAD after integration:** `36293f3816f6978f50876e3d90fe53a7d0905443`  
-**Merged implementation PRs:** #17–#23  
+**Snapshot date:** 2026-12-28  
+**Main HEAD after integration:** `9a2dbd5122ffb12cb69e65273474df660a17aba6` (Arabic localization and RTL PR #26 merged)  
+**Merged implementation PRs:** #17–#23 and #26  
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
-**B2 review PR:** [#25 — Shop foundation and membership join/invitation workflows](https://github.com/ELHouGC/barberaus/pull/25), draft and unmerged  
-**Latest verified code/test HEAD:** `5049c55e25bdb5559c2dc7e5a7cced967cd1f4c6` (before these documentation-only commits; last code commit was formatting-only)  
-**Latest full `cargo test`:** **153 passed, 0 failed, 4 ignored**.  
-**Unified discovery PostgreSQL/PostGIS E2E:** **1 passed, 0 failed**, run separately because it is ignored by default.  
-**Latest client build:** `cd client; npm run build` passed (`✓ built in 4.63s`). `cargo fmt --check` and `cargo test --no-run` also passed.  
-**Accepted notification architecture:** ADR-0009 — PostgreSQL durable inbox/outbox, Redis Pub/Sub fan-out, authenticated Axum SSE foreground delivery and FCM/APNs background delivery. The implementation and Android/iOS transport proofs remain outstanding.  
-**Current next slice:** specify the notification event/recipient matrix and transaction boundaries, then implement the durable inbox/outbox and first commit-safe lifecycle notification. Account deletion follows; ADR-0008 tenant-context/tenant-isolation finalization remains the final backend prerequisite.  
-**Current milestone:** B2 — Shops, memberships, branches and local mobile service areas  
-**Later order:** B3 services → B4 availability/schedules → B5 booking  
+**B2 review PR:** [#25 — Shop foundation, membership and lifecycle workflows](https://github.com/ELHouGC/barberaus/pull/25), open and unmerged  
+**Current B2 branch HEAD at snapshot:** `64b6f16cc6b468ef09b84abbdd5e079517723e91` (documentation-only updates follow this snapshot)  
+**Latest broad user-reported verification before the latest notification-inbox API increment:** `cargo fmt --check`, `cargo test --no-run` and full `cargo test` (**153 passed, 0 failed, 5 ignored**). Dedicated Shop projection and notification-repository PostgreSQL E2Es were also reported passing.  
+**Latest notification API increment:** authenticated inbox list, unread-count and mark-read HTTP endpoints plus DTO/route tests are implemented on PR #25; local verification of this latest increment is pending.  
+**Accepted notification architecture:** ADR-0009 — PostgreSQL durable inbox/outbox, Redis Pub/Sub fan-out, authenticated Axum SSE foreground delivery and FCM/APNs background delivery.  
+**Remaining B2 backend work:** verify the latest notification API increment; implement leased outbox delivery and the agreed transports; implement non-owner account deletion; finalize selected-shop context and cross-tenant authorization/tests under ADR-0008.  
+**Agreed delivery sequence:** B2 backend acceptance → B2 frontend integration → B3 services → B4 availability/schedules → B5 booking.  
 **Deferred:** payments, cancellations, reviews, analytics, Backoffice support workflows and community sharing
 
 ## Recent integration
@@ -48,7 +46,7 @@ The latest PR #23 Android feed fixes still need focused device retesting. These 
 | B2 local mobile service areas | Resolver, shared PostGIS catalogue/relation, BarberProfile selection and owner-scoped API are locally verified | Authenticated owner-scoped GET/PUT; PUT accepts OSM way/relation identities, resolves and validates polygons server-side, replaces the complete selection and permits an empty array to clear. DTO/auth tests are included. The dedicated BarberProfile/PostgreSQL E2E passed; latest full suite: **153 passed, 0 failed, 4 ignored**. |
 | Shop tenant context and multi-shop switching | Not implemented; proposed B2 backend-finalization work | The current session supports only `CLIENT`/`BARBER` workspaces. Finalize the selected-shop context contract and complete any missing server-side tenant enforcement/tests before B2 backend acceptance. Integrate the picker/switching/navigation in the subsequent B2 frontend pass, before B3 shop/branch-scoped service workflows. See [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md). |
 | B2 unified shop/mobile discovery | Implemented and locally verified in PR #25 | Query combines listed barbers with published/visible shops, active branches, active memberships and assignments inside the requested radius, or selected mobile polygons covering the transient search point. Returns each barber once with every matching arrangement; mobile-only distance remains null. Dedicated PostgreSQL/PostGIS E2E: **1 passed, 0 failed**. |
-| B2 lifecycle notifications | Architecture accepted; implementation not started | ADR-0009: PostgreSQL durable inbox and transactional outbox, Redis Pub/Sub for live fan-out, authenticated Axum SSE for foreground delivery, and FCM/APNs for background delivery. Android/iOS streaming and remote-push integration require platform proofs before release. |
+| B2 lifecycle notifications | Durable inbox/outbox and authenticated inbox API implemented on PR #25; latest API increment awaiting local verification | PostgreSQL inbox/outbox migration and repository, transactional shop-projection notification creation, and authenticated list/unread-count/mark-read endpoints are present. The leased delivery worker, Redis Pub/Sub, authenticated SSE, device registration and FCM/APNs delivery remain outstanding. |
 | B2 non-owner account deletion | Not implemented; product behavior specified | Must terminate non-owner memberships, end branch assignments, cancel pending relationships, retain/audit historical records, anonymize personal references and notify remaining owners/managers. Owner deletion remains blocked pending ownership resolution. |
 | B2 map UI | Deferred to the B2 frontend integration pass | MapLibre GL JS and Stadia vector tiles are documented; credential provisioning, secure native-to-WebView handoff, map UI and branch pin confirmation remain frontend/platform integration work after backend completion. |
 | Service catalogue | Not implemented; B3 | Specialties are not bookable services. |
@@ -83,7 +81,7 @@ See [ADR-0005 — Shop publication, visibility and reversible closure](decisions
 - Shops use a custom `cqrs_es::Query<ShopAggregate>` because one event updates multiple relational tables and PostGIS in one transaction. `GenericQuery` remains for simple JSONB `AccountView` projections.
 - CQRS query dispatch does not return projection errors directly to command callers. Application-level event/projection head checks and ordered replay repair incomplete projections on access. This is retry-on-access recovery, not a background worker or durable retry queue.
 - Shop creation requires an owner-scoped UUID `Idempotency-Key`; same-intent retries resolve to stable IDs and different payloads conflict.
-- PR #25 remains draft and unmerged pending product-owner review.
+- PR #25 remains open and unmerged pending B2 backend acceptance and explicit product-owner approval.
 
 ## B2.2 membership model and first workflow
 
@@ -100,11 +98,19 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 - Shop publication, visibility and reversible closure are locally verified: the user reported **127 passed, 0 failed, 2 ignored** and the dedicated Shop/PostgreSQL/PostGIS E2E **1 passed**.
 - Branch assignments, owner-scoped mobile-service areas and unified shop/mobile discovery are implemented and locally verified. Remaining B2 backend work is notification delivery for committed lifecycle transitions, non-owner account-deletion integration, and selected-shop tenant-context/server-side authorization finalization under ADR-0008. Map UI and Stadia integration belong to the frontend pass after B2 backend acceptance.
 
-## Notification delivery — implementation audit (2026-12-23)
+## Notification delivery — implementation status (2026-12-28)
 
-At code/test HEAD `5049c55e25bdb5559c2dc7e5a7cced967cd1f4c6`, no notification persistence, REST inbox, server-side WebSocket/SSE route, device-token registry or remote-push sender was found. The existing `client/src/transport/websocket.ts` is a standalone legacy client pointed at `ws://127.0.0.1:8080/ws`; it sends no bearer credential and the current Axum router has no matching route. The Redis module currently implements refresh-session management, not Pub/Sub messaging.
+ADR-0009 is accepted. Its architecture separates durable notification state from live and background delivery.
 
-[ADR-0009](decisions/ADR-0009-notification-delivery-and-realtime.md) records a proposed architecture only. The recommendation separates durable inbox/outbox state (PostgreSQL), live cross-instance fan-out (Redis Pub/Sub), foreground server-to-client updates (authenticated Axum SSE), and background/terminated mobile delivery (FCM/APNs). No notification transport has been implemented or accepted yet.
+**Implemented on PR #25:**
+- PostgreSQL durable inbox and per-channel transactional outbox migration.
+- Repository operations for caller-transaction inserts, idempotency, workspace-scoped inbox reads, unread counts, mark-read and lease-protected outbox records.
+- Shop projection notification creation for membership, manager, ownership-transfer and branch-assignment event families. Inbox/outbox writes are part of the same transaction as the shop projection and audit event.
+- Authenticated inbox HTTP endpoints: `GET /api/v1/me/notifications`, `GET /api/v1/me/notifications/unread-count`, and `POST /api/v1/me/notifications/{notification_id}/read`. User and CLIENT/BARBER scope are derived from the authenticated session; cross-workspace IDs are non-disclosing.
+
+**Verification boundary:** the latest notification inbox API increment has not yet been locally verified. Earlier repository-level notification E2E verification is recorded in PR #25; do not generalize that result to the latest HTTP API increment.
+
+**Remaining delivery work:** leased outbox worker and retry scheduling, Redis Pub/Sub fan-out, authenticated Axum SSE, device registration, FCM/APNs delivery, and Android/iOS transport proofs. The old standalone client WebSocket prototype is not the active notification transport and has no matching server route.
 
 ## Geographic and map architecture
 
@@ -114,9 +120,13 @@ At code/test HEAD `5049c55e25bdb5559c2dc7e5a7cced967cd1f4c6`, no notification pe
 - Stadia source zoom, provisional camera overzoom, client-local cache, no server tile proxy/cache, no prefetch/offline packs, attribution, credentials and credit alerts are recorded in ADR-0001.
 - Android/iOS WebView WebGL2 verification and a production-safe credential strategy remain outstanding.
 
-## Current execution state
+## Current execution state (2026-12-28)
 
-Latest user-reported B2 verification on code/test HEAD `5049c55e25bdb5559c2dc7e5a7cced967cd1f4c6`: `cargo fmt --check` clean; `cargo test --no-run` passed; full `cargo test` **153 passed, 0 failed, 4 ignored**; unified discovery PostgreSQL/PostGIS E2E **1 passed, 0 failed** when run separately. Client production build from `client/`: **passed**. The database E2E initially timed out because the running PostgreSQL container had no published host port; recreating only the Postgres service applied the already-declared `127.0.0.1:${POSTGRES_PORT:-5432}:5432` mapping, after which the test passed. PR #25 remains draft and unmerged.
+PR #26 (Arabic localization and RTL support) is merged into `main` at `9a2dbd5122ffb12cb69e65273474df660a17aba6`. The B2 branch has been rebased onto that main commit and is tracked by open PR #25.
+
+The B2 backend implementation includes shop/branch lifecycle, join requests and invitations, manager grants, membership termination/leave, active roster, ownership transfer, branch assignments, barber-selected mobile-service areas, unified shop/mobile discovery, and the durable notification inbox/outbox foundation plus authenticated inbox APIs.
+
+The broad user-reported Cargo/build verification in the header predates the latest notification inbox HTTP API increment. Verify that increment locally before treating it as accepted. The next backend tasks remain outbox delivery, non-owner account deletion, and final selected-shop tenant-context/cross-tenant authorization work. The agreed sequence remains B2 backend acceptance → B2 frontend integration → B3.
 
 ## Verification and working rules
 
@@ -129,6 +139,6 @@ Latest user-reported B2 verification on code/test HEAD `5049c55e25bdb5559c2dc7e5
 - Agreed sequence: complete all B2 backend APIs, lifecycle rules, persistence and tests; then integrate the B2 workflows in the frontend (including MapLibre/Stadia); then start B3 service catalogue work.
 - The earlier reported run emitted two compiler warnings. The user deferred their review; they do not block this implementation pass.
 - Branch-assignment verification: full `cargo test` **132 passed, 0 failed, 2 ignored** at `03c451e768e57706e8ac3dbbbfbd50c0ad8c55ad`; targeted PostgreSQL/PostGIS E2E **1 passed, 0 failed** at corrected HEAD `72b0251a57ce4670816737b632e1da03950106c7`. The full suite preceded a test-only assertion correction; the E2E was rerun on the corrected HEAD.
-- Do not add GitHub Actions workflows; local verification is preferred.
+- Use GitHub Actions when focused automation materially improves build/test confidence. Standard GitHub-hosted runners are free and unlimited for this public repository; larger runners are billable. Keep local/device verification for native behavior and report exact tested commits.
 - Report implementation and verification separately.
 - No PR is merged without explicit product-owner approval.
