@@ -2,9 +2,11 @@
 
 ## Project identity
 
-Barberaus is a grooming product. The current release focuses on the client mobile application: account access, onboarding, a persistent client profile, avatar handling, and haircut preferences.
+Barberaus is a grooming-discovery platform designed for worldwide availability. The customer-facing application targets Android and iOS and supports client accounts, onboarding, profiles, haircut preferences, barber discovery and follows.
 
-**V1 client platforms are Android and iOS only.** A future barber/shop management system is intended to support desktop and mobile, but its product scope and implementation architecture are not yet specified. Do not treat the existing desktop Tauri configuration as a V1 product requirement.
+The approved B2 milestone is actively extending the backend with shops, branches, memberships, invitations, manager grants, ownership transfers, branch assignments, barber-selected mobile service areas and unified shop/mobile discovery. B2 implementation is tracked in [PR #25](https://github.com/ELHouGC/barberaus/pull/25). Its backend is not yet accepted: selected-shop tenant context and complete cross-tenant authorization, non-owner account deletion, notification delivery, and the B2 frontend integration remain outstanding.
+
+The customer app's V1 distribution targets are **Android and iOS**. The barber/shop management experience is intended for desktop and mobile, with its frontend integration sequenced after B2 backend acceptance. Do not treat the existing desktop Tauri development shell as a V1 customer-app release requirement.
 
 ## Working principles
 
@@ -25,12 +27,14 @@ Barberaus is a grooming product. The current release focuses on the client mobil
 - Distinguish confirmed decisions, proposed designs, pending product decisions, implemented behavior, and verified behavior.
 - Update the relevant specification when approved behavior changes. Update architecture documentation when a material boundary or design changes. Record significant approved architecture decisions as ADRs.
 
-## Local verification policy
+## CI and verification
 
-- Do not add GitHub Actions workflows or other CI automation by default. The product owner has explicitly chosen local verification to avoid consuming GitHub Actions minutes.
-- The product owner runs the required checks locally. Ask for the exact commands and outcomes when the results are needed for a review or handoff.
-- Do not report local checks as passed unless the product owner supplies the results or the checks were actually run in an available local environment.
-- Revisit CI only if the product owner explicitly changes this decision.
+- GitHub Actions is allowed and may be used when automated build, test, lint or regression checks materially improve confidence.
+- This repository is public. Standard GitHub-hosted runners used by public repositories are free and unlimited; do not avoid useful CI because of standard runner-minute consumption.
+- Prefer standard runner sizes. Larger hosted runners are billable even for public repositories, and artifact/cache storage has separate limits and billing rules. Do not select paid infrastructure without explicit approval.
+- Keep workflows focused: avoid duplicate jobs, unnecessary matrix expansion and unrelated automation.
+- Local verification remains necessary for device-specific behavior, native permissions, camera/location flows and manual acceptance. CI does not substitute for Android/iOS device testing.
+- Do not claim tests, builds, device behavior or deployment were verified unless the relevant check actually ran. Record the exact command, result, tested commit and platform when available.
 
 ## Engineering workflow
 
@@ -45,7 +49,9 @@ Barberaus is a grooming product. The current release focuses on the client mobil
 
 ## Scope protection
 
-V1 is a client onboarding/profile release for Android and iOS. Live barber discovery, barber/shop management, appointment booking, notifications, payment processing, and the future desktop/mobile management system are not automatically part of V1. Only include them when an approved task explicitly brings them into scope.
+The customer-facing V1 remains an Android/iOS client application. The separately approved B2 milestone covers shop/branch backend workflows, memberships and manager authority, branch assignments, mobile service areas, unified discovery, notification inbox foundations, and the remaining tenant-context/security work tracked in PR #25.
+
+Keep implementation within the active approved milestone. Complete B2 backend acceptance before its frontend integration pass, then proceed to B3 service catalogue, B4 availability/schedules and B5 booking in that order. Do not start deferred payments, cancellations, reviews, analytics, Backoffice or community-sharing work without an approved task.
 
 ## Skills
 
