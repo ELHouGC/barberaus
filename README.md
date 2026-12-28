@@ -1,8 +1,8 @@
 # Barberaus
 
-A cross-platform grooming-discovery app: clients build a profile around the haircut they want, then use it to find barbers. Rust API, Vue 3 client, Tauri 2 shell for desktop and mobile.
+A worldwide grooming-discovery platform where clients build a profile around the haircut they want and discover barbers. The customer app uses Vue 3, TypeScript and Tauri 2 for Android/iOS; the backend uses Rust, Axum, PostgreSQL and PostGIS.
 
-> **Status: early-stage.** Authentication, email verification, sessions, and avatar upload are integrated. The current feature branch connects onboarding to a PostGIS barber-radius search, but the database still needs genuine barber profiles/branch data and local verification before this can be called operational. Booking is not built. See [Current status](#current-status) for the exact state of each capability.
+> **Development status:** The customer app on §main§ includes authentication, onboarding, persisted client profile/preferences, location-based barber discovery, follows, and English/French/Arabic localization with RTL support. The active B2 backend branch adds shop and branch lifecycle, memberships, manager permissions, assignments, mobile service areas, unified discovery, and notification inbox APIs. B2 is still under development: tenant-context/cross-tenant authorization finalization, non-owner account deletion, notification delivery, and frontend integration remain. Booking is not implemented. See [Current status](#current-status).
 
 ## Contents
 
@@ -32,27 +32,35 @@ A cross-platform grooming-discovery app: clients build a profile around the hair
 
 Clients usually explain a haircut with words or reference photos, then search separately for a barber who offers it. Barberaus combines both steps: a client creates a profile, collects haircut inspiration, sets a search area, and discovers barbers.
 
-- **Intended users:** clients looking for grooming services. Barbers and shops come in a later stage.
+- **Intended users:** clients, barbers and shops.
 
-- **Current scope:** client onboarding and account experience.
+- **Customer app:** Android/iOS client account, onboarding, profile, discovery and follow workflows.
 
-- **Out of scope today:** this is not a finished marketplace or booking platform.
+- **Active backend milestone:** B2 shop, branch, membership, manager, assignment and mobile-service-area workflows. Its frontend integration follows backend acceptance.
+
+- **Not yet delivered:** a complete marketplace, service catalogue, availability engine or booking platform.
 
 ## Current status
 
 | Capability | Status | Details |
 |---|---|---|
-| Registration and authentication | Integrated | Signup, login, and email verification are connected to the Rust API. Passwords are hashed with Argon2. |
-| Email verification | Integrated, with limits | The code is stored as a hash with an expiry. Delivery uses a console adapter in development and Resend in production. The client has no resend-code control. |
-| Session management | Integrated | Short-lived JWT access tokens and Redis-backed refresh sessions support login, refresh, and logout. |
-| Client profile and avatar | Partial | An authenticated client can upload an avatar and save its URL and crop metadata. Profile creation and event persistence exist. The client does not yet load saved profile data or sync its other onboarding answers. |
-| Haircut-style preferences | Backend only | The server exposes a catalog and a preferences endpoint. The UI uses a local catalog and keeps selections in client state. |
-| Mobile media and location | Partial | Tauri camera and gallery plugins feed the avatar workflow. Mobile geolocation reads coordinates, and a custom plugin opens platform settings. Location is not persisted or used in server search. |
-| Barber discovery | API-connected on current Draft PR #17 | Confirmed transient coordinates/radius are sent to authenticated PostGIS search. Results remain empty until verified public profiles and branch locations are provisioned. Profiles are read from the unified user view. |
-| Follow/unfollow | Implemented on current Draft PR #17; local verification pending | Follow uses the existing command/event; unfollow adds a corresponding event and projection. The card and profile sheet call authenticated endpoints and restore followed IDs from the profile API. |
-| Booking, appointments, shop management | Deferred | Some domain and membership scaffolding exists. No user workflow is connected. |
+| Registration and authentication | Integrated | Signup, login and email verification use the Rust API. Passwords are hashed with Argon2. |
+| Email verification | Integrated, with a UI gap | Verification and resend endpoints exist. The client still needs a resend-code control. |
+| Session management | Integrated | Short-lived JWT access tokens and Redis-backed refresh sessions support login, refresh and logout. |
+| Client profile and avatar | Integrated | Profile restoration and signed Cloudinary avatar upload/update are connected. |
+| Haircut-style preferences | Integrated | The database-backed inspiration catalogue resolves selected examples to persisted semantic preference tags. |
+| Location | Integrated, transient | GPS reverse lookup and manual Nominatim search require explicit confirmation. The client search point is request-scoped and is not saved to the profile. |
+| Barber discovery and follows | Integrated on `main`; expanded in B2 | The base client discovery/follow flow is on `main`. PR #25 adds unified shop-branch and mobile-area eligibility with a dedicated PostgreSQL/PostGIS E2E. Real results depend on eligible listed barber profiles and valid work arrangements. |
+| Client home and profile overview | Implemented | Authenticated Home / Discover / Profile navigation, profile overview, empty feed state and barber-capability entry point are available. Community publishing remains future work. |
+| Localization | Implemented on `main` | English, French and Arabic are supported, with persisted locale selection and RTL/LTR direction handling. |
+| B2 shops and branches | Implemented on PR #25 branch; not yet accepted | Shop lifecycle, branches, publication/visibility/closure and PostGIS-backed branch locations are implemented. |
+| B2 memberships and permissions | Implemented on PR #25 branch; not yet accepted | Join requests, invitations, manager grants, membership termination/leave, roster, ownership transfer and branch assignments are implemented. |
+| B2 mobile service areas and unified discovery | Implemented and locally verified on PR #25 branch | Owner-scoped area selection uses validated OSM administrative polygons. Unified discovery combines shop-branch and mobile-area arrangements. |
+| B2 notifications | Inbox/outbox foundation and HTTP inbox endpoints implemented on PR #25 branch | Durable PostgreSQL records and authenticated inbox endpoints are added. The latest API increment still needs local verification; delivery worker, Redis Pub/Sub, SSE and FCM/APNs remain outstanding. |
+| Tenant context and cross-company authorization | Outstanding B2 backend work | Selected-shop context and complete server-side cross-tenant authorization/tests must be finalized before B2 backend acceptance. |
+| Booking and appointments | Not implemented | B5 follows B2 frontend integration, B3 services and B4 availability/schedules. |
 
-Discovery queries only listed barber profiles whose stored branch points fall within the selected radius. Client coordinates are request-scoped and are not saved to the client profile.
+The current B2 implementation is tracked in [PR #25](https://github.com/ELHouGC/barberaus/pull/25). Its backend status must not be confused with a completed, production-accepted multi-tenant marketplace.
 
 ## Architecture
 
@@ -120,7 +128,7 @@ sequenceDiagram
 | Desktop and mobile shell | Tauri 2 with dialog, filesystem, HTTP, camera, and geolocation plugins |
 | External services | Cloudinary (signed uploads), Resend (production email) |
 
-Nominatim is included in the root Docker Compose stack and is configured to import the Algeria OpenStreetMap dataset. Its HTTP API is exposed at `http://localhost:8081` and is used by the Barberaus API for authenticated reverse and text-based place resolution. The selected client point is transient; the current feature branch sends it to the PostGIS barber search endpoint without persisting it.
+Nominatim is included in the root Docker Compose stack and is configured with an Algeria OpenStreetMap development extract. Its HTTP API is exposed at `http://localhost:8081` and is used for authenticated reverse and text-based place resolution. The Algeria-only extract is a local development constraint, not a product restriction: Barberaus is designed for worldwide availability. The selected client search point is transient and is not persisted.
 
 ## Repository structure
 
@@ -326,34 +334,45 @@ npm run tauri android dev    # Tauri development app (Android)
 A native build depends on the platform toolchain, and a successful native build has not been established by this repository's documentation.
 
 ## Testing
-```sh
+
+Backend checks:
+
+```powershell
 cd server
 cargo test
 ```
 
-The API collection in `postman/` covers the HTTP surface.
+The PostgreSQL/PostGIS E2E tests marked `ignored` require separate empty, disposable test databases and must be run explicitly; see [server/README.md](server/README.md#testing).
+
+Client production build:
+
+```powershell
+cd client
+npm run build
+```
+
+GitHub Actions may be used for repeatable build and test checks. This repository is public, so standard GitHub-hosted runner usage is free and unlimited. Local device verification is still required for native Android/iOS behavior.
 
 ## Known issues
 
-- **One failing test:** a style-preference projection test fails because duplicate style values appear in the projected view. The other 36 server tests pass.
-
-- **Migrations are manual:** there is no migration runner, so schema setup depends on applying SQL files in order.
-
-- **No resend-code control** on the email verification screen.
+- **B2 tenant context:** selected-shop context and complete server-side cross-tenant authorization/tests are not finished. Do not treat PR #25 as a completed tenant-isolation implementation.
+- **B2 notifications:** the durable inbox/outbox foundation and authenticated inbox APIs are present on PR #25. The leased delivery worker, Redis Pub/Sub, authenticated SSE and FCM/APNs delivery remain outstanding.
+- **Account deletion:** non-owner account-deletion integration and retained-history/anonymization workflows remain B2 backend work. Owner deletion remains blocked until ownership is resolved.
+- **Platform verification:** Android/iOS native behavior must be recorded per platform/device; a check on one platform does not prove the other.
+- **Email verification UX:** the resend endpoint exists, but the client does not yet expose a resend-code control.
+- **Database migrations:** migrations are applied explicitly; there is no automatic migration runner at server startup.
 
 ## Roadmap
 
-The following are not yet implemented in the current scope. They are a committed roadmap. Each milestone is independently deliverable.
+The agreed delivery order is:
 
-1. **Close the onboarding loop:** connect style selection to the backend catalog and preferences endpoint, load saved profile state in the client, add a resend-code control, complete onboarding progression.
+1. **Complete B2 backend:** verify the latest notification inbox API increment; implement outbox delivery, Redis Pub/Sub, SSE and FCM/APNs; complete non-owner account deletion; finalize selected-shop context and cross-tenant authorization/tests.
+2. **B2 frontend integration:** selected-shop picker/switching, shop and branch management, mobile-area management, unified discovery and MapLibre/Stadia branch-location UX.
+3. **B3:** service catalogue and barber-owned service management.
+4. **B4:** availability and schedules.
+5. **B5:** booking and reservation lifecycle.
 
-2. **Real discovery:** provision verified public barber profiles and branch coordinates, verify the unified-view projection and PostGIS query, and complete follow/unfollow plus onboarding E2E. Client search location remains transient by design.
-
-3. **Barber and shop side:** profile management, service listings, and, if they remain product goals, appointments and booking.
-
-4. **Operations:** migration automation and a deployment plan.
-
-The backend contains some profile and membership concepts, but they do not amount to a complete marketplace or tenant authorization system.
+Payments, cancellations, reviews, analytics, Backoffice and community sharing remain later scope.
 
 ## Documentation
 
