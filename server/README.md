@@ -1,8 +1,8 @@
 # Barberaus Server
 
-The Rust API behind Barberaus. It handles account registration, password authentication, email verification, Redis-backed sessions, client avatar metadata, haircut-style preferences, Nominatim place resolution, and (on the current feature branch) PostGIS-based nearby barber search.
+The Rust API behind Barberaus. It handles account authentication, client and barber profiles, haircut preferences, Nominatim place resolution, PostGIS barber discovery, and the B2 shop-management backend using Rust/Axum, PostgreSQL, SQLx and CQRS/event-sourced aggregates.
 
-**Implemented on the current Draft PR #17 branch:** unified public barber profile projection, PostGIS discovery, persisted follow/unfollow, and client profile restoration of followed IDs. Booking and shop management remain deferred. The branch still needs local migrations, tests, build and Android/iOS verification before merge; discovery returns no results until verified barber/branch data is provisioned.
+**B2 status — [PR #25](https://github.com/ELHouGC/barberaus/pull/25) is open and unmerged.** The branch implements shop/branch lifecycle, join requests and invitations, manager grants, membership termination/leave, ownership transfer, branch assignments, barber-selected mobile-service areas, unified shop/mobile discovery, and the durable notification inbox/outbox foundation with authenticated inbox endpoints. Remaining backend work: verify the latest inbox API increment locally, implement outbox delivery/Redis Pub/Sub/SSE/FCM/APNs, complete non-owner account deletion, and finalize selected-shop tenant context plus cross-tenant authorization/tests. B2 frontend integration follows backend acceptance; booking remains later scope.
 
 ## Contents
 
@@ -95,7 +95,7 @@ src/
 ├── transport/http/        # Routers, handlers, auth middleware, extractors, cookies, error mapping
 ├── application/           # AuthApp, ClientProfileApp, ports, use-case services, errors
 ├── domain/user/           # Aggregates, commands, events
-├── infrastructure/        # PostgreSQL repositories, Redis sessions, Argon2, JWT, email, Nominatim (unused)
+├── infrastructure/        # PostgreSQL repositories, Redis sessions, Argon2, JWT, email and active Nominatim adapter
 └── cqrs.rs                # Event stores and view queries
 ```
 
@@ -121,7 +121,7 @@ Successful endpoints generally return `{ "success": true, "data": ... }`. Failur
 
 An email-verification saga listens for `EmailVerified` and initializes the client profile. It logs profile-initialization failures but does not propagate them.
 
-The client-profile aggregate persists follow/unfollow events. The current feature branch mounts the handlers and exposes both operations using the stable public barber profile ID.
+The client-profile aggregate persists follow/unfollow events. Authenticated follow and unfollow routes use the stable public barber profile ID; repeated DELETE is an idempotent no-op.
 
 ### Persistence and infrastructure
 
@@ -164,6 +164,8 @@ All shop routes require bearer authentication. `POST /api/v1/me/shops` also requ
 | `POST /api/v1/me/shops/{shop_id}/branches/{branch_id}/deactivate` | Reversibly deactivates a branch. |
 | `POST /api/v1/me/shops/{shop_id}/branches/{branch_id}/reactivate` | Reactivates a branch. |
 
+The B2 branch also implements authenticated join-request review/withdrawal, shop invitations, manager-grant invitation/acceptance/revocation, member roster/termination/leave, two-party ownership transfer, branch-assignment lifecycle, and shop publication/visibility/closure. See [PR #25](https://github.com/ELHouGC/barberaus/pull/25) for current implementation scope. Selected-shop tenant context and complete cross-tenant authorization are still outstanding.
+
 After each shop command, the application checks the event stream against the projection. If projection dispatch failed, it attempts ordered replay before reporting success. This is retry-on-access recovery, not a background projection worker.
 
 ### Barber profile and mobile-service areas
@@ -175,7 +177,7 @@ All BarberProfile routes below require bearer authentication. The mobile-area en
 | `GET /api/v1/me/barber-profile/mobile-service-areas` | Returns the authenticated barber's selected mobile/home-visit areas. An account without an owned BarberProfile receives `404 BARBER_PROFILE_NOT_FOUND`; an existing profile with no mobile offer receives an empty array. |
 | `PUT /api/v1/me/barber-profile/mobile-service-areas` | Replaces the complete selection. Body: `{ "areas": [{ "osm_type": "relation", "osm_id": 12345 }] }`. Each item must identify an OSM way or relation with a resolvable administrative Polygon/MultiPolygon boundary. The server resolves geometry through configured Nominatim and validates it with PostGIS; client-supplied geometry is never trusted. Send `{ "areas": [] }` to clear the mobile offer. |
 
-The current implementation is in B2 and awaits local API/PostgreSQL E2E verification. If an OSM object cannot be resolved as a supported administrative boundary, the response includes a `validation.unsupported_area_boundary` field violation. Configure `NOMINATIM_BASE_URL` for writes; without a configured resolver, area replacement reports the Nominatim dependency as unavailable. Required OpenStreetMap attribution and production ODbL review remain before production launch.
+The owner-scoped mobile-area API is implemented and locally verified on the B2 branch. PUT accepts OSM way/relation identities, resolves supported administrative Polygon/MultiPolygon boundaries through Nominatim, validates geometry with PostGIS and replaces the complete selection; an empty array clears the selection. Unsupported boundaries return a `validation.unsupported_area_boundary` field violation. Configure `NOMINATIM_BASE_URL` for writes. OpenStreetMap attribution and production ODbL review remain required before launch.
 
 ### Client profile and styles
 
@@ -290,7 +292,7 @@ The client aggregate enforces an initialized client profile, disallows self-foll
 | `barber_profiles` | Canonical normalized public barber profile source, keyed by `barber_id` and optionally linked to its owning account through `user_id` |
 | `account_views` | Account-scoped JSONB projection with identity and client-profile data only; `view_id` stores the account `user_id` as UUID text |
 
-The working tree also contains `20261107194740_barber_location.sql`, which adds PostGIS `locations` and barber-location assignment tables. No service or route reads or writes them yet.
+The PostGIS `locations` table is reused for physical shop-branch locations. The legacy `barber_location_assignments` table remains in the schema but is no longer used by the B2 unified shop/mobile discovery query; retire it only through a deliberate migration after auditing all consumers.
 
 The initial migration defines a relational `refresh_tokens` table, but sessions use Redis. Do not treat that table as the live store.
 
@@ -306,7 +308,7 @@ Account activation updates `email_verifications` and `user_credentials` in one t
 
 **Email.** Development uses `ConsoleEmailSender`, which prints the message to server output. Production uses `ResendEmailSender` with `RESEND_API_KEY`. Only plain-text verification emails are sent.
 
-**Location and barber discovery.** The API resolves GPS and selected place suggestions through the configured Nominatim adapter. The current feature branch adds a protected barber-search endpoint that uses `ST_DWithin` on the existing PostGIS `GEOGRAPHY(POINT, 4326)` column. `barber_profiles` holds public directory fields and `barber_location_assignments` associates a profile with one or more stored branch locations. The client search point is supplied per request and is not stored. Manual profile/branch provisioning is documented in [barber-discovery-provisioning.md](../docs/operations/barber-discovery-provisioning.md).
+**Location and barber discovery.** The API resolves GPS and selected place suggestions through the configured Nominatim adapter. The B2 unified discovery query combines eligible published/public shop branches with barber-selected administrative mobile-service polygons. A barber qualifying through both paths is returned once with all matching arrangements; mobile-only distance is null. The client search point is request-scoped and is not persisted. Manual profile/branch provisioning is documented in [barber-discovery-provisioning.md](../docs/operations/barber-discovery-provisioning.md).
 
 ## Testing
 
@@ -337,11 +339,17 @@ cargo test barber_profile_cqrs_projects_onboarding_and_retains_its_event_history
 
 In addition to profile creation/recovery, this E2E exercises mobile-area list/replace/clear through the application service, owner scoping, reuse of shared OSM boundaries by two barber profiles, overlapping boundary coverage, idempotency and recovery after a failed mobile-area projection. It creates and removes its test identities, selected-area rows and test boundaries. Do not run it against development or production data.
 
-Tests live next to the modules they cover. Do not add CI workflows.
+Tests live next to the modules they cover. GitHub Actions is permitted for useful automated checks. This repository is public, so standard GitHub-hosted runner usage is free and unlimited; larger runners are billable and artifact/cache storage has separate limits. Local PostgreSQL/PostGIS and Android/iOS device checks remain necessary where the workflow depends on those environments.
 
 ## Known limitations
 
 These are implementation gaps, mostly from development-stage choices. They are not production-ready session security.
+
+| Area | Limitation | Possible fix |
+|---|---|---|
+| B2 tenant context | Selected-shop context and complete server-side cross-tenant authorization/tests are not finalized. Do not treat B2 as production-accepted tenant isolation. | Complete ADR-0008, audit every shop-scoped read/write, and add cross-tenant and stale-membership tests. |
+| B2 notifications | Durable PostgreSQL inbox/outbox and authenticated inbox endpoints are implemented on PR #25; the latest API increment still needs local verification. Delivery worker, Redis Pub/Sub, SSE and FCM/APNs are outstanding. | Verify the API increment, then implement and test leased delivery and platform transports under ADR-0009. |
+| B2 account deletion | Non-owner account-deletion integration, retained-history handling and anonymization remain outstanding. | Complete the specified lifecycle within B2 backend finalization. |
 
 | Area | Limitation | Possible fix |
 |---|---|---|
@@ -352,5 +360,5 @@ These are implementation gaps, mostly from development-stage choices. They are n
 | Validation | Server-side email and password rules are weaker than the client's. | Enforce the same rules in `SignupRequest::validate`. |
 | Logout response | Returns a plain JSON string, not the standard success envelope. | Return the envelope. |
 | Health check | `/health` does not check PostgreSQL or Redis. | Add a readiness endpoint. |
-| Schema | The unused `refresh_tokens` table remains; the PostGIS locations and barber-assignment tables are now used by the current barber-discovery branch. | Remove or mark the unused token table separately; keep PostGIS schema for discovery. |
+| Schema | The legacy `barber_location_assignments` relation remains but is no longer used by the B2 unified shop/mobile discovery query. The initial `user_shop_memberships` table is legacy scaffolding, not the B2 membership model. | Retire legacy structures only through deliberate migrations after auditing all consumers. |
 | Migrations | Applied manually. | Add a migration runner. |
