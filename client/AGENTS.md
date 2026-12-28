@@ -16,7 +16,7 @@ Applies to client/.
 - Vue Router for navigation.
 - Existing client/src/transport/ wrappers and contracts for API communication.
 - vee-validate/Yup for the current form-validation approach.
-- Vue I18n currently provides English and French messages.
+- Vue I18n provides English, French and Arabic messages. Keep locale dictionaries in sync, preserve interpolation placeholders, update document `lang`/`dir`, and use logical CSS properties so components work in both LTR and RTL.
 
 ## Change rules
 
@@ -25,5 +25,6 @@ Applies to client/.
 - Do not assume browser APIs behave identically inside Android/iOS Tauri shells.
 - Check permissions, cancellation, unavailable hardware, and permission-denied states for camera, gallery, and location flows.
 - Keep API contracts aligned with server DTOs and documented response envelopes.
+- For localized UI changes, update all three locale bundles and verify Arabic RTL, mixed-direction text, alignment and locale persistence.
 - Add loading, empty, success, and error states for user-facing asynchronous workflows.
 - Run npm run build from client/ when frontend code changes. Do not claim device verification unless an Android/iOS build and device or emulator flow actually ran.
