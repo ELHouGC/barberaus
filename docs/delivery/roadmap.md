@@ -188,4 +188,4 @@ The current development import contains Algeria only because the local environme
 
 ## Progression and review rules
 
-Work one phase/task at a time. Inspect the actual code and contracts first, implement the smallest complete vertical slice, add production-path tests, and record exact local verification results. Do not mark a phase complete based only on source code being present. Do not add CI workflows or merge a PR without explicit product-owner approval.
+Work one phase/task at a time. Inspect the actual code and contracts first, implement the smallest complete vertical slice, add production-path tests, and record exact local verification results. Do not mark a phase complete based only on source code being present. Use focused GitHub Actions checks where they improve confidence; standard GitHub-hosted runners are free and unlimited for this public repository. Local/device checks remain necessary for native behavior. Do not merge a PR without explicit product-owner approval.
