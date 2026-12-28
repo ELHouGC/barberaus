@@ -53,6 +53,7 @@ const triggerRef = ref<HTMLButtonElement | null>(null)
 const closeButtonRef = ref<HTMLButtonElement | null>(null)
 const optionRefs = ref<Array<HTMLButtonElement | null>>([])
 const panelStyle = ref<Record<string, string>>({})
+let previousBodyOverflow: string | null = null
 
 function setOptionRef(element: unknown, index: number) {
   optionRefs.value[index] = element as HTMLButtonElement | null
@@ -105,6 +106,10 @@ function openMenu(index = currentIndex.value) {
   if (isOpen.value) return
 
   activeIndex.value = index
+  if (typeof document !== 'undefined') {
+    previousBodyOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+  }
   isOpen.value = true
 
   nextTick(() => {
@@ -120,6 +125,10 @@ function closeMenu(restoreFocus = true) {
 
   isOpen.value = false
   panelStyle.value = {}
+  if (typeof document !== 'undefined' && previousBodyOverflow !== null) {
+    document.body.style.overflow = previousBodyOverflow
+    previousBodyOverflow = null
+  }
   window.removeEventListener('resize', updatePanelPosition)
   window.removeEventListener('scroll', updatePanelPosition, true)
 
@@ -188,7 +197,9 @@ function trapDialogTab(event: KeyboardEvent) {
   const focusable = [
     closeButtonRef.value,
     ...optionRefs.value,
-  ].filter((element): element is HTMLButtonElement => element !== null)
+  ].filter(
+    (element): element is HTMLButtonElement => element !== null && element.tabIndex >= 0,
+  )
 
   const first = focusable[0]
   const last = focusable[focusable.length - 1]
@@ -207,6 +218,10 @@ onBeforeUnmount(() => {
   if (typeof window === 'undefined') return
   window.removeEventListener('resize', updatePanelPosition)
   window.removeEventListener('scroll', updatePanelPosition, true)
+  if (previousBodyOverflow !== null) {
+    document.body.style.overflow = previousBodyOverflow
+    previousBodyOverflow = null
+  }
 })
 </script>
 
