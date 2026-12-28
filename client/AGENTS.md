@@ -6,7 +6,7 @@ Applies to client/.
 
 - The V1 client application targets **Android and iOS**.
 - Do not treat web or desktop distribution as a V1 acceptance requirement.
-- The future barber/shop management system is intended for desktop and mobile. Its app boundaries, shared UI strategy, and native-shell strategy remain undecided.
+- The approved B2 backend is being implemented separately from the V1 customer app. The barber/shop management experience targets desktop and mobile; its frontend integration follows B2 backend acceptance. Do not treat the current desktop Tauri shell as a V1 customer-app requirement.
 - Keep platform-specific behavior isolated behind the existing Tauri plugins/composables where practical.
 
 ## Existing client conventions
