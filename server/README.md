@@ -40,7 +40,7 @@ The Rust API behind Barberaus. It handles account authentication, client and bar
 
 The API binds to `0.0.0.0:8080`. `/health` only reports that the process is up. It does not check PostgreSQL or Redis.
 
-The Compose stack exposes the Nominatim HTTP API at `http://localhost:8081`, so it does not conflict with the API's port 8080. The location reverse and text-search endpoints call this configured service. The current imported dataset is Algeria-only.
+The Compose stack exposes the Nominatim HTTP API at `http://localhost:8081`, so it does not conflict with the API's port 8080. The location reverse and text-search endpoints call this configured service. The current imported Nominatim dataset is Algeria-only for local development. This is a capacity constraint, not product scope: Barberaus is designed for worldwide availability. Re-import suitable OSM extracts when testing additional countries and provision country coverage for each production launch.
 
 ## Configuration
 
@@ -152,7 +152,7 @@ All routes are under `/api/v1` unless noted. "Public" means the route is not beh
 | `POST /auth/session/refresh` | Refresh credential | Reads the refresh token from a cookie or the `X-Refresh-Token` header, rotates it, and returns a new access token and cookie. |
 | `POST /auth/session/logout` | Bearer token and refresh credential | Blacklists the access token, deletes the Redis refresh entry, and clears the cookie. |
 
-### Shops (B2.1 draft foundation)
+### Shops, branches and memberships (B2 backend)
 
 All shop routes require bearer authentication. `POST /api/v1/me/shops` also requires an `Idempotency-Key` header containing a UUID. Generate this UUID once per logical create request and reuse it for every retry. The key is scoped to the authenticated owner; the server derives stable shop, owner-membership, first-branch and first-location IDs from it. Reusing the same key with a different create payload returns `409 IDEMPOTENCY_KEY_REUSED`.
 
@@ -167,6 +167,20 @@ All shop routes require bearer authentication. `POST /api/v1/me/shops` also requ
 The B2 branch also implements authenticated join-request review/withdrawal, shop invitations, manager-grant invitation/acceptance/revocation, member roster/termination/leave, two-party ownership transfer, branch-assignment lifecycle, and shop publication/visibility/closure. See [PR #25](https://github.com/ELHouGC/barberaus/pull/25) for current implementation scope. Selected-shop tenant context and complete cross-tenant authorization are still outstanding.
 
 After each shop command, the application checks the event stream against the projection. If projection dispatch failed, it attempts ordered replay before reporting success. This is retry-on-access recovery, not a background projection worker.
+
+### Notifications (B2)
+
+The B2 implementation provides a durable, authenticated notification inbox. The current HTTP API increment is implemented on PR #25; its latest local verification is pending.
+
+| Method and path | Auth | Behavior |
+|---|---|---|
+| `GET /api/v1/me/notifications` | Bearer | Returns the authenticated user's inbox with cursor pagination (default page size 20; maximum 100). Workspace scope is derived from the authenticated session. |
+| `GET /api/v1/me/notifications/unread-count` | Bearer | Returns the unread count for the authenticated user's current CLIENT/BARBER workspace. |
+| `POST /api/v1/me/notifications/{notification_id}/read` | Bearer | Marks an inbox item as read. Cross-account or cross-workspace IDs return the same non-disclosing 404 as missing items. |
+
+The PostgreSQL inbox and per-channel transactional outbox are written with the relevant shop projection and audit event. The B2 branch currently creates notifications for membership, manager, ownership-transfer and branch-assignment lifecycle events.
+
+**Not yet implemented:** the leased outbox delivery worker/retry scheduling, Redis Pub/Sub fan-out, authenticated Axum SSE, device registration, and FCM/APNs delivery. The standalone client WebSocket prototype is not a live notification transport and has no matching server route. See [ADR-0009](../docs/delivery/decisions/ADR-0009-notification-delivery-and-realtime.md).
 
 ### Barber profile and mobile-service areas
 
