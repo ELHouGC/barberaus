@@ -1,7 +1,7 @@
 <template>
   <div class="flex flex-1 flex-col px-4 pb-8 pt-5">
     <OnboardingStepHeader
-      step-label="Step 2 of 3"
+      :step-label="t('onboarding.steps.styles')"
       layout="compact"
     />
 
@@ -102,7 +102,7 @@
           type="button"
           :aria-pressed="selectedIds.includes(photo.photo_id)"
           :class="[
-            'relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-2xl border-2 bg-app-surface text-left transition',
+            'relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-2xl border-2 bg-app-surface text-start transition',
             selectedIds.includes(photo.photo_id)
               ? 'border-brand'
               : 'border-transparent hover:border-border-subtle',

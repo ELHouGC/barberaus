@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import LocaleSwitcher from '@/components/LocaleSwitcher.vue'
 
 import { useApiError } from '@/composables/useApiError'
 import { useAuthStore } from '@/stores/auth'
@@ -128,9 +129,12 @@ onMounted(loadSpecialties)
         >
           {{ t('client.barberOnboarding.back') }}
         </button>
-        <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-brand">
-          {{ t('client.barberOnboarding.eyebrow') }}
-        </p>
+        <div class="flex items-center gap-3">
+          <LocaleSwitcher />
+          <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-brand">
+            {{ t('client.barberOnboarding.eyebrow') }}
+          </p>
+        </div>
       </header>
 
       <section v-if="profileCreated" class="space-y-5">
@@ -219,6 +223,7 @@ onMounted(loadSpecialties)
             <input
               v-model="displayName"
               type="text"
+              dir="auto"
               autocomplete="nickname"
               class="min-h-12 w-full rounded-xl border border-border-subtle bg-app-surface px-4 text-base outline-none focus:border-brand"
               :placeholder="t('client.barberOnboarding.displayNameLabel')"

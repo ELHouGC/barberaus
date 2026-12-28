@@ -17,9 +17,9 @@
         </svg>
       </div>
 
-      <h2 id="location-services-title" class="mt-4 text-lg font-bold text-tx-primary">Turn on Location Services</h2>
+      <h2 id="location-services-title" class="mt-4 text-lg font-bold text-tx-primary">{{ t('client.location.servicesTitle') }}</h2>
       <p id="location-services-description" class="mt-2 text-sm leading-6 text-tx-secondary">
-        Barberaus needs device-wide Location Services to retrieve your position. Enable them in Settings, then return here. On iPhone or iPad, the system switch is under Privacy & Security → Location Services; the Open Settings button opens Barberaus's app-specific settings.
+        {{ t('client.location.servicesDescription') }}
       </p>
 
       <div class="mt-5 space-y-2">
@@ -29,7 +29,7 @@
           :disabled="isOpening"
           @click="emit('open-settings')"
         >
-          {{ isOpening ? 'Opening Settings…' : 'Open Settings' }}
+          {{ isOpening ? t('client.location.openingSettings') : t('client.location.openSettings') }}
         </button>
         <p v-if="errorMessage" role="alert" class="mt-2 text-xs leading-5 text-error-text">{{ errorMessage }}</p>
         <button
@@ -37,7 +37,7 @@
           class="h-12 w-full rounded-xl border border-border-subtle text-sm font-semibold text-tx-primary transition hover:bg-[#27272A]"
           @click="emit('close')"
         >
-          Not now
+          {{ t('client.location.notNow') }}
         </button>
       </div>
     </section>
@@ -45,6 +45,10 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
+
 defineProps<{
   isOpening: boolean
   errorMessage: string | null

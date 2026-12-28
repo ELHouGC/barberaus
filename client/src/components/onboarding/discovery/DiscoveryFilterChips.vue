@@ -1,7 +1,7 @@
 <template>
   <div
     class="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    aria-label="Barber filters"
+    :aria-label="t('client.discovery.filtersAria')"
   >
     <button
       type="button"
@@ -18,7 +18,7 @@
       :aria-pressed="selectedServicesCount > 0"
       @click="emit('open-filter', 'services')"
     >
-      Services<span v-if="selectedServicesCount"> · {{ selectedServicesCount }}</span>
+      {{ t('client.discovery.services') }}<span v-if="selectedServicesCount"> · {{ selectedServicesCount }}</span>
       <span aria-hidden="true">⌄</span>
     </button>
 
@@ -31,7 +31,7 @@
       <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
         <path d="M4 6h16M7 12h10M10 18h4" />
       </svg>
-      All filters
+      {{ t('client.discovery.allFilters') }}
       <span v-if="activeFilterCount">· {{ activeFilterCount }}</span>
       <span aria-hidden="true">⌄</span>
     </button>
@@ -39,7 +39,10 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import type { FilterSheetName, SearchRadiusKm } from '@/types/discovery'
+
+const { t } = useI18n()
 
 defineProps<{
   searchRadiusKm: SearchRadiusKm

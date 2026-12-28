@@ -2,8 +2,8 @@
   <article class="overflow-hidden rounded-2xl border border-border-subtle bg-app-surface">
     <button
       type="button"
-      class="relative block w-full text-left"
-      :aria-label="`View ${barber.display_name}'s profile`"
+      class="relative block w-full text-start"
+      :aria-label="t('client.discovery.card.viewProfile', { name: barber.display_name })"
       @click="emit('open-profile', barber)"
     >
       <img
@@ -22,35 +22,36 @@
       </div>
       <span
         v-if="barber.business_name"
-        class="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-app-bg/85 px-2 py-1 text-[9px] font-semibold text-tx-primary"
+        class="absolute bottom-2 start-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-app-bg/85 px-2 py-1 text-[9px] font-semibold text-tx-primary"
       >
-        {{ barber.business_name }}
+        <span dir="auto">{{ barber.business_name }}</span>
       </span>
     </button>
 
     <div class="p-3">
       <button
         type="button"
-        class="block max-w-full truncate text-left text-sm font-bold hover:text-brand"
+        dir="auto"
+        class="block max-w-full truncate text-start text-sm font-bold hover:text-brand"
         @click="emit('open-profile', barber)"
       >
         {{ barber.display_name }}
       </button>
 
       <p class="mt-1 flex items-center gap-1.5 text-[11px] text-tx-secondary">
-        <span>{{ barber.distance_km.toFixed(1) }} km away</span>
+        <span>{{ t('client.discovery.card.distanceAway', { distance: barber.distance_km.toFixed(1) }) }}</span>
       </p>
 
       <div class="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-tx-muted">
-        <span>{{ barber.rating === null ? 'No rating yet' : '★ ' + barber.rating.toFixed(1) }}</span>
-        <span>· {{ barber.follower_count }} followers</span>
-        <span>· {{ barber.available === null ? 'Availability unknown' : barber.available ? 'Available' : 'Unavailable' }}</span>
+        <span>{{ barber.rating === null ? t('client.discovery.card.noRating') : '★ ' + barber.rating.toFixed(1) }}</span>
+        <span>· {{ t('client.discovery.card.followers', { count: barber.follower_count }) }}</span>
+        <span>· {{ barber.available === null ? t('client.discovery.card.availabilityUnknown') : barber.available ? t('client.discovery.card.available') : t('client.discovery.card.unavailable') }}</span>
       </div>
 
       <p v-if="barber.specialties.length" class="mt-1.5 line-clamp-2 text-[11px] text-tx-muted">
-        {{ barber.specialties.join(' · ') }}
+        {{ barber.specialties.map(localizedSpecialtyName).join(' · ') }}
       </p>
-      <p v-else class="mt-1.5 text-[11px] text-tx-muted">Specialties not provided</p>
+      <p v-else class="mt-1.5 text-[11px] text-tx-muted">{{ t('client.discovery.card.specialtiesNotProvided') }}</p>
 
       <button
         type="button"
@@ -60,7 +61,7 @@
         :disabled="followPending"
         @click="emit('toggle-follow', barber)"
       >
-        {{ followPending ? 'Saving…' : isFollowing ? 'Following · Unfollow' : 'Follow' }}
+        {{ followPending ? t('client.discovery.card.saving') : isFollowing ? t('client.discovery.card.followingUnfollow') : t('client.discovery.card.follow') }}
       </button>
       <p v-if="followError" class="mt-1 text-[10px] text-red-400" role="alert">
         {{ followError }}
@@ -70,14 +71,28 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import type { NearbyBarber } from '@/transport/barber-discovery.contracts'
 
-defineProps<{
+const props = defineProps<{
   barber: NearbyBarber
+  specialtyNames: Record<string, Record<string, string>>
   isFollowing: boolean
   followPending: boolean
   followError: string | null
 }>()
+
+const { t, locale } = useI18n()
+
+function localizedSpecialtyName(key: string): string {
+  const names = props.specialtyNames[key]
+  const translationKey = `client.barber.specialtyNames.${key}`
+  const fallback = t(translationKey)
+  return names?.[locale.value] ?? names?.en ??
+    (fallback === translationKey
+      ? key.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+      : fallback)
+}
 
 const emit = defineEmits<{
   (event: 'open-profile', barber: NearbyBarber): void

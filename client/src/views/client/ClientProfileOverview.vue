@@ -26,6 +26,11 @@ const followedBarberCount = computed(
 )
 
 function formatStyleTag(value: string): string {
+  const key = value.replace(/-/g, '_')
+  const translationKey = `client.profile.styleTags.${key}`
+  const translated = t(translationKey)
+  if (translated !== translationKey) return translated
+
   return value
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[_-]+/g, ' ')

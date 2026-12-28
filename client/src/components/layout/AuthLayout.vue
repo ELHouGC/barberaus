@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LocaleSwitcher from '@/components/LocaleSwitcher.vue'
 defineProps<{
   title: string
   subtitle: string
@@ -9,6 +10,9 @@ defineProps<{
 <template>
   <div class="flex min-h-[100dvh] w-full items-center justify-center bg-[#09090B] px-4 py-10">
     <div class="w-full max-w-md rounded-xl border border-[#27272A] bg-[#18181B] p-8 shadow-[0_20px_25px_-5px_rgba(0,0,0,0.5)]">
+      <div class="mb-5 flex justify-end">
+        <LocaleSwitcher />
+      </div>
       
       <div v-if="!hideHeaderIcon" class="mb-6 flex flex-col items-center gap-2">
         <div class="flex items-center gap-2">

@@ -7,15 +7,17 @@ import { useApiError } from '@/composables/useApiError'
 import { useAuthStore } from '@/stores/auth'
 import { useClientProfileStore } from '@/stores/client-profile.store'
 import { barberProfileApi } from '@/transport/barber-profile.api'
+import LocaleSwitcher from '@/components/LocaleSwitcher.vue'
 import type { BarberProfile } from '@/transport/barber-profile.contracts'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 const clientProfileStore = useClientProfileStore()
 const apiError = useApiError()
 
 const profile = ref<BarberProfile | null>(null)
+const specialtyNames = ref<Record<string, Record<string, string>>>({})
 const isLoading = ref(true)
 const isSwitching = ref(false)
 const errorMessage = ref('')
@@ -34,6 +36,19 @@ async function loadProfile() {
       return
     }
     profile.value = response.data
+
+    // The catalogue stores localized labels separately from the stable keys
+    // persisted on the profile.
+    try {
+      const catalog = await barberProfileApi.listSpecialties()
+      if (catalog.success) {
+        specialtyNames.value = Object.fromEntries(
+          catalog.data.map((specialty) => [specialty.specialty_key, specialty.display_name]),
+        )
+      }
+    } catch (error) {
+      console.warn('[barber-workspace] Specialty labels could not be loaded:', error)
+    }
   } finally {
     isLoading.value = false
   }
@@ -59,7 +74,13 @@ async function switchToClient() {
 }
 
 function displaySpecialty(key: string): string {
-  return key.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+  const localized = specialtyNames.value[key]
+  const translationKey = `client.barber.specialtyNames.${key}`
+  const fallback = t(translationKey)
+  return localized?.[locale.value] ?? localized?.en ??
+    (fallback === translationKey
+      ? key.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+      : fallback)
 }
 
 onMounted(loadProfile)
@@ -68,13 +89,16 @@ onMounted(loadProfile)
 <template>
   <main class="min-h-[100dvh] bg-app-bg px-5 pb-10 pt-8 text-tx-primary">
     <div class="mx-auto w-full max-w-[480px] space-y-6">
-      <header>
-        <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-brand">
-          {{ t('client.barberWorkspace.eyebrow') }}
-        </p>
-        <h1 class="mt-2 text-3xl font-extrabold tracking-tight">
-          {{ t('client.barberWorkspace.title') }}
-        </h1>
+      <header class="flex items-start justify-between gap-3">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-brand">
+            {{ t('client.barberWorkspace.eyebrow') }}
+          </p>
+          <h1 class="mt-2 text-3xl font-extrabold tracking-tight">
+            {{ t('client.barberWorkspace.title') }}
+          </h1>
+        </div>
+        <LocaleSwitcher />
       </header>
 
       <div v-if="isLoading" class="rounded-2xl border border-border-subtle bg-app-surface p-5 text-sm text-tx-secondary">
@@ -88,7 +112,7 @@ onMounted(loadProfile)
               <p class="text-xs font-bold uppercase tracking-wide text-tx-muted">
                 {{ t('client.barberWorkspace.published') }}
               </p>
-              <h2 class="mt-2 text-2xl font-extrabold">{{ profile.display_name }}</h2>
+              <h2 dir="auto" class="mt-2 text-2xl font-extrabold">{{ profile.display_name }}</h2>
             </div>
             <span class="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">
               {{ t('client.barberWorkspace.published') }}

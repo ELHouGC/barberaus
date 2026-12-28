@@ -56,6 +56,7 @@ This directory is the maintained project knowledge base. It supplements, rather 
 - [Project status](delivery/project-status.md) — current, evidence-based snapshot.
 - [Next task](delivery/next-task.md) — exactly one actionable task.
 - [Roadmap](delivery/roadmap.md) — planned milestones and scope.
+- [Arabic localization and RTL branch roadmap](delivery/arabic-rtl-localization-roadmap.md) — scoped plan, six-hour target, acceptance criteria, and portfolio evidence for `feat/arabic-rtl-localization`.
 - [V1 release checklist](delivery/release-v1-checklist.md).
 - [Handoff conventions](handoffs/README.md).
 

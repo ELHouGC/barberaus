@@ -7,7 +7,7 @@ import BarberCapabilityCard from '@/components/client/BarberCapabilityCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useClientProfileStore } from '@/stores/client-profile.store'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const authStore = useAuthStore()
 const clientProfileStore = useClientProfileStore()
 
@@ -34,8 +34,8 @@ const followedBarberCount = computed(
       :to="{ name: 'client-discovery' }"
       class="group relative isolate block overflow-hidden rounded-[1.75rem] border border-brand/25 bg-[linear-gradient(135deg,#2A1D0D_0%,#21190F_42%,#18181B_100%)] p-5 transition hover:border-brand/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
-      <div class="pointer-events-none absolute -right-12 -top-16 size-56 rounded-full border border-brand/15" />
-      <div class="pointer-events-none absolute -right-1 -top-5 size-36 rounded-full border border-brand/15" />
+      <div class="pointer-events-none absolute -end-12 -top-16 size-56 rounded-full border border-brand/15" />
+      <div class="pointer-events-none absolute -end-1 -top-5 size-36 rounded-full border border-brand/15" />
       <div class="relative">
         <span class="inline-flex items-center gap-2 rounded-full border border-brand/30 bg-app-bg/35 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#FCD285]">
           <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -52,7 +52,7 @@ const followedBarberCount = computed(
         </p>
         <span class="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-extrabold text-app-bg transition group-hover:bg-brand-hover">
           {{ t('client.home.discoverAction') }}
-          <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg viewBox="0 0 24 24" :class="['size-4', { 'rotate-180': locale === 'ar' }]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 12h14M13 6l6 6-6 6" />
           </svg>
         </span>

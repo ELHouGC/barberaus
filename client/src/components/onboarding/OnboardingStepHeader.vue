@@ -19,12 +19,16 @@
       type="button"
       @click="$emit('skip')"
     >
-      Skip for now
+      {{ t('onboarding.steps.skip') }}
     </button>
   </header>
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
+
 defineProps<{
   stepLabel: string
   showSkip?: boolean
