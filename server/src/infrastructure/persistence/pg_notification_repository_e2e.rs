@@ -1,6 +1,6 @@
 use crate::{
     application::ports::notification::{
-        NewNotification, NotificationOutbox, NotificationRepository,
+        NewNotification, NotificationDeliveryChannel, NotificationOutbox, NotificationRepository,
     },
     domain::user::active_workspace::ActiveWorkspace,
     infrastructure::persistence::pg_notification_repository::PgNotificationRepository,
@@ -45,7 +45,8 @@ fn notification(
 }
 
 /// Proves inbox idempotency, account/workspace isolation, transactional outbox
-/// creation, and lease-token protection using the real PostgreSQL schema.
+/// creation, channel-specific leasing and lease-token protection using the
+/// real PostgreSQL schema.
 ///
 /// Run against a dedicated PostgreSQL database after the normal migrations.
 #[tokio::test]
@@ -69,8 +70,6 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
     seed_account(&pool, user_id).await;
     seed_account(&pool, other_user_id).await;
 
-    // The caller controls the transaction. Rolling it back must remove both
-    // the inbox item and its channel dispatch intents.
     let rollback_source_id = format!("notification-rollback-{}", Uuid::new_v4());
     let rollback_notification = notification(
         Uuid::new_v4(),
@@ -121,12 +120,10 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
         &[client_notification.clone(), barber_notification.clone()],
     )
     .await
-    .expect("insert notifications and outbox records in one transaction");
+    .expect("insert notifications and realtime outbox records in one transaction");
     assert_eq!(inserted.len(), 2);
     tx.commit().await.expect("commit notification transaction");
 
-    // A retry can use a new proposed row ID; event/recipient/workspace/type
-    // uniqueness still prevents a second inbox item or second pair of jobs.
     let duplicate_client = notification(
         Uuid::new_v4(),
         user_id,
@@ -177,28 +174,40 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
         1
     );
 
-    let outbox_count: i64 = sqlx::query_scalar(
+    let realtime_count: i64 = sqlx::query_scalar(
         r#"
         SELECT COUNT(*)::BIGINT
         FROM notification_outbox AS outbox
-        JOIN notifications AS notification
-          ON notification.id = outbox.notification_id
+        JOIN notifications AS notification ON notification.id = outbox.notification_id
         WHERE notification.recipient_user_id = $1
           AND notification.source_aggregate_id = $2
+          AND outbox.delivery_channel = 'realtime'
         "#,
     )
     .bind(user_id)
     .bind(&source_aggregate_id)
     .fetch_one(&pool)
     .await
-    .expect("count dispatch intents");
-    assert_eq!(
-        outbox_count, 4,
-        "two channels for each workspace inbox item"
-    );
+    .expect("count realtime dispatch intents");
+    assert_eq!(realtime_count, 2);
 
-    // A notification cannot be marked read through the other workspace or
-    // by another account, even when its UUID is known.
+    let push_count: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*)::BIGINT
+        FROM notification_outbox AS outbox
+        JOIN notifications AS notification ON notification.id = outbox.notification_id
+        WHERE notification.recipient_user_id = $1
+          AND notification.source_aggregate_id = $2
+          AND outbox.delivery_channel = 'push'
+        "#,
+    )
+    .bind(user_id)
+    .bind(&source_aggregate_id)
+    .fetch_one(&pool)
+    .await
+    .expect("count push dispatch intents");
+    assert_eq!(push_count, 0, "push jobs are not enqueued before push is enabled");
+
     assert!(
         !repository
             .mark_read(user_id, ActiveWorkspace::Client, barber_notification_id)
@@ -242,9 +251,6 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
         1
     );
 
-    // The ignored E2E uses a dedicated database that may be reused. Defer
-    // pending/expired jobs from previous runs so the first claim below belongs
-    // to this test's notifications, not leftover test data.
     sqlx::query(
         r#"
         UPDATE notification_outbox AS outbox
@@ -270,17 +276,13 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
     .await
     .expect("isolate this run's outbox jobs");
 
-    // Claim one due dispatch job, expire its lease, then reclaim it. The old
-    // worker's token must no longer be able to acknowledge the job.
     let first_lease = Uuid::new_v4();
     let first_job = repository
-        .claim_next(first_lease, 60)
+        .claim_next(NotificationDeliveryChannel::Realtime, first_lease, 60)
         .await
-        .expect("claim first outbox job")
-        .expect("a due outbox job exists");
+        .expect("claim first realtime outbox job")
+        .expect("a due realtime outbox job exists");
 
-    // Several channel jobs are created for this test's two inbox items. Defer
-    // the siblings so the expired lease is the only claimable row on retry.
     sqlx::query(
         r#"
         UPDATE notification_outbox
@@ -303,10 +305,10 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
 
     let second_lease = Uuid::new_v4();
     let reclaimed_job = repository
-        .claim_next(second_lease, 60)
+        .claim_next(NotificationDeliveryChannel::Realtime, second_lease, 60)
         .await
-        .expect("reclaim expired outbox lease")
-        .expect("expired job is claimable again");
+        .expect("reclaim expired realtime outbox lease")
+        .expect("expired realtime job is claimable again");
     assert_eq!(reclaimed_job.id, first_job.id);
     assert_eq!(reclaimed_job.attempt_count, first_job.attempt_count + 1);
 
