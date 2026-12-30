@@ -4,16 +4,15 @@
 **Repository:** `ELHouGC/barberaus`  
 **Implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation, membership and lifecycle workflows](https://github.com/ELHouGC/barberaus/pull/25), open and unmerged  
-**Latest code HEAD before this documentation update:** `736ee56514c72de4f85bd3a831dee107fc6662a2`  
-**Latest user-reported verification before SSE/fan-out:** formatted subscriber baseline `a931833a2e719eb20f71b795e7c0e3fafe4659c3`; `cargo fmt --all -- --check`, `cargo test --no-run`, and full `cargo test` passed (**179 passed, 0 failed, 5 ignored**). Five PostgreSQL/PostGIS tests require `TEST_DATABASE_URL`.  
-**Latest code increment:** authenticated SSE, per-process account/workspace fan-out, Redis-reconnect resync signaling and a live Redis reconnection integration test have been added. The new focused GitHub Actions workflow provisions an isolated Redis 7.4 service. This increment has not yet been verified by a completed workflow or local test run.  
+**Latest code HEAD before this documentation update:** `583d6e52568bfd89a05c4c83b3d8eafc34dcd18b`  
+**Latest user-reported verification:** `cargo fmt --all` and `cargo test --no-run` completed; full `cargo test` reported **182 passed, 0 failed, 6 ignored** (188 discovered); the explicit live Redis reconnect test reported **1 passed, 0 failed**. The six ignored tests are not claimed as passing; database-backed tests require a dedicated `TEST_DATABASE_URL`.  
+**Latest notification increment:** authenticated SSE, per-process account/workspace fan-out, Redis-reconnect resync signaling and live Redis reconnection are locally verified. The unused top-level UUID import is removed in a cleanup commit; access-error variants remain deferred to ADR-0008. Product-owner preference is local-first verification; no Actions workflow is retained.  
 **Current milestone:** B2 — Shops, memberships, branches and local mobile service areas.
 
 **Remaining B2 backend sequence:**
-1. Verify the latest code through the new Actions workflow: formatting, `cargo test --no-run`, the default suite, and the explicit ignored Redis reconnect test. The test uses `CLIENT KILL TYPE PUBSUB`; its Redis target must be isolated and disposable. Do not use a shared development or production Redis.
-2. Implement non-owner account deletion with relationship cleanup, retained history, anonymization and owner/manager notifications.
-3. Finalize selected-shop tenant context and complete server-side cross-tenant authorization/tests under [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md).
-4. Prove authenticated streaming-fetch, cancellation, reconnect and REST catch-up on Android and iOS before enabling SSE in native clients. Device registration and FCM/APNs remain separate future delivery work.
+1. Implement non-owner account deletion with relationship cleanup, retained history, anonymization and owner/manager notifications.
+2. Finalize selected-shop tenant context and complete server-side cross-tenant authorization/tests under [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md).
+3. Prove authenticated streaming-fetch, cancellation, reconnect and REST catch-up on Android and iOS before enabling SSE in native clients. Device registration and FCM/APNs remain separate future delivery work.
 
 After B2 backend acceptance, integrate selected-shop switching and the remaining B2 frontend workflows. Start B3 only after that frontend pass.
 
@@ -250,7 +249,7 @@ ADR-0009 is accepted. The B2 branch now includes:
 
 The latest inbox HTTP API increment still needs local verification. Earlier notification-repository PostgreSQL E2E verification predates this API increment and is not a substitute for verifying it.
 
-Implemented on PR #25: dedicated realtime outbox worker, Redis Pub/Sub publisher/subscriber, recipient/workspace-scoped local fan-out and authenticated SSE. The latest code increment has not yet been verified. Still outstanding: run the Redis-backed workflow and live reconnect test; prove Android/iOS streaming-fetch; implement device registration and FCM/APNs delivery. The standalone legacy WebSocket client is not the active notification transport and has no matching server route.
+Implemented and locally verified on PR #25: dedicated realtime outbox worker, Redis Pub/Sub publisher/subscriber, recipient/workspace-scoped local fan-out, authenticated SSE and live Redis reconnect/resync. Still outstanding: prove Android/iOS streaming-fetch; implement device registration and FCM/APNs delivery. The standalone legacy WebSocket client is not the active notification transport and has no matching server route.
 
 ## Explicit exclusions
 
@@ -264,5 +263,5 @@ Implemented on PR #25: dedicated realtime outbox worker, Redis Pub/Sub publisher
 - Inspect source, migrations, routes and tests before modifying them.
 - Keep confirmed requirements distinct from proposals and unresolved choices.
 - Report implementation and verification separately.
-- Use GitHub Actions when focused automation materially improves build/test confidence. Standard GitHub-hosted runners are free and unlimited for this public repository; larger runners are billable. Keep local/device verification for native behavior and report exact tested commits.
+- Follow the product owner's local-first verification preference. Do not add GitHub Actions workflows unless explicitly requested. Keep device verification local and report exact tested commits.
 - Keep PR #25 open and unmerged pending B2 backend acceptance and explicit product-owner approval. No PR is merged without explicit approval.

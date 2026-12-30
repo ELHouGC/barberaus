@@ -3,7 +3,6 @@ use std::{sync::Arc, time::Duration};
 use deadpool_redis::redis::{self, Msg, aio::PubSub};
 use futures_util::StreamExt;
 use tokio::sync::watch;
-use uuid::Uuid;
 
 use crate::application::services::{
     notification_realtime_hub::{NotificationRealtimeEvent, NotificationRealtimeHub},
