@@ -107,6 +107,16 @@ fn classify(err: &AppError) -> Spec {
                 "IDEMPOTENCY_KEY_REUSED",
                 "Idempotency key was already used for a different request",
             ),
+            ConflictKind::AccountOwnsShop => spec(
+                S::CONFLICT,
+                "ACCOUNT_OWNS_SHOP",
+                "Transfer shop ownership before deleting this account",
+            ),
+            ConflictKind::AccountDeletionCleanupPending => spec(
+                S::CONFLICT,
+                "ACCOUNT_DELETION_CLEANUP_PENDING",
+                "Account deletion cleanup is still in progress; retry the request",
+            ),
         },
         AppError::ConcurrentModification => spec(
             S::CONFLICT,

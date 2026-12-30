@@ -72,6 +72,8 @@ pub enum ConflictKind {
     AccountAlreadyVerified,
     AvatarAssetPendingDeletion,
     IdempotencyKeyReused,
+    AccountOwnsShop,
+    AccountDeletionCleanupPending,
 }
 
 /// One failing field: JSON pointer + i18n key.
