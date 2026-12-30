@@ -319,16 +319,32 @@ impl AccountDeletionRepository for PgAccountDeletionRepository {
         // valid event variants and their chronology for the pseudonymous stream.
         let tombstone_email = format!("deleted+{user_id}@deleted.invalid");
         sqlx::query(
-            r#"UPDATE events SET payload =
-               jsonb_set(jsonb_set(jsonb_set(jsonb_set(payload,
-                 '{UserRegistered,email}', to_jsonb($2::TEXT), FALSE),
-                 '{UserRegistered,full_name}', to_jsonb('Deleted account'::TEXT), FALSE),
-                 '{UserRegistered,date_of_birth}', 'null'::JSONB, FALSE),
-                 '{UserRegistered,gender}', 'null'::JSONB, FALSE)
-               WHERE aggregate_type = 'userAccount' AND aggregate_id = $1::TEXT
-                 AND event_type = 'UserRegistered'"#,
-        ).bind(user_id).bind(&tombstone_email).execute(&mut *tx).await
-            .map_err(super::db_err("account_deletion.finish.redact_identity_events"))?;
+            r#"UPDATE events SET payload = CASE
+               WHEN payload ? 'UserRegistered' THEN
+                 jsonb_set(
+                   jsonb_set(
+                     jsonb_set(
+                       jsonb_set(
+                         jsonb_set(payload,
+                           '{UserRegistered,user_id}', to_jsonb($3::TEXT), FALSE),
+                         '{UserRegistered,email}', to_jsonb($2::TEXT), FALSE),
+                       '{UserRegistered,full_name}', to_jsonb('Deleted account'::TEXT), FALSE),
+                     '{UserRegistered,date_of_birth}', 'null'::JSONB, FALSE),
+                   '{UserRegistered,gender}', 'null'::JSONB, FALSE)
+               WHEN payload ? 'EmailVerified' THEN
+                 jsonb_set(payload, '{EmailVerified,user_id}', to_jsonb($3::TEXT), FALSE)
+               ELSE payload
+               END
+               WHERE aggregate_type = 'userAccount'
+                 AND aggregate_id = $1::TEXT
+                 AND event_type IN ('UserRegistered', 'EmailVerified')"#,
+        )
+        .bind(user_id)
+        .bind(&tombstone_email)
+        .bind(&nil_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(super::db_err("account_deletion.finish.redact_identity_events"))?;
 
         sqlx::query(
             r#"UPDATE events SET payload = CASE
@@ -362,6 +378,21 @@ impl AccountDeletionRepository for PgAccountDeletionRepository {
         sqlx::query("DELETE FROM notifications WHERE recipient_user_id = $1")
             .bind(user_id).execute(&mut *tx).await
             .map_err(super::db_err("account_deletion.finish.delete_notifications"))?;
+        // Retain shop notices for the remaining members, but do not expose the
+        // departed account UUID in their durable notification payloads.
+        sqlx::query(
+            r#"UPDATE notifications
+               SET payload = replace(payload::TEXT,
+                 '"' || $1::TEXT || '"', '"' || $2::TEXT || '"')::JSONB
+               WHERE recipient_user_id <> $1
+                 AND source_aggregate_type = 'Shop'
+                 AND payload::TEXT LIKE '%' || $1::TEXT || '%'"#,
+        )
+        .bind(user_id)
+        .bind(&nil_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(super::db_err("account_deletion.finish.redact_shop_notifications"))?;
         sqlx::query("DELETE FROM email_verifications WHERE user_id = $1")
             .bind(user_id).execute(&mut *tx).await
             .map_err(super::db_err("account_deletion.finish.delete_verifications"))?;
