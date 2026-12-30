@@ -15,14 +15,67 @@ use axum::{
 };
 use deadpool_redis::{Config as RedisConfig, Runtime};
 use sqlx::postgres::PgPoolOptions;
-use std::{net::SocketAddr, sync::Arc};
+use std::{net::SocketAddr, sync::Arc, time::Duration as StdDuration};
+use tokio::{
+    sync::watch,
+    task::JoinHandle,
+    time::timeout,
+};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use config::Config;
 use state::AppState;
 
+const WORKER_SHUTDOWN_TIMEOUT: StdDuration = StdDuration::from_secs(10);
+
 async fn health_check() -> &'static str {
     "BarberOS Platform Identity Engine Active"
+}
+
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        let mut terminate = tokio::signal::unix::signal(
+            tokio::signal::unix::SignalKind::terminate(),
+        )
+        .expect("install SIGTERM handler");
+
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => {
+                if let Err(error) = result {
+                    tracing::error!(?error, "Failed to listen for Ctrl-C");
+                }
+            }
+            _ = terminate.recv() => {
+                tracing::info!("Received SIGTERM");
+            }
+        }
+    }
+
+    #[cfg(not(unix))]
+    if let Err(error) = tokio::signal::ctrl_c().await {
+        tracing::error!(?error, "Failed to listen for Ctrl-C");
+    }
+}
+
+async fn await_worker_shutdown(name: &'static str, worker: &mut JoinHandle<()>) {
+    match timeout(WORKER_SHUTDOWN_TIMEOUT, worker).await {
+        Ok(Ok(())) => {
+            tracing::info!(worker = name, "Background worker shut down cleanly");
+        }
+        Ok(Err(error)) => {
+            tracing::error!(worker = name, ?error, "Background worker task failed");
+        }
+        Err(_) => {
+            tracing::error!(
+                worker = name,
+                timeout_seconds = WORKER_SHUTDOWN_TIMEOUT.as_secs(),
+                "Background worker did not stop before the shutdown deadline; aborting task"
+            );
+            worker.abort();
+            let _ = worker.await;
+        }
+    }
 }
 
 #[tokio::main]
@@ -58,19 +111,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app_state = AppState::new(db_pool, redis_pool, config);
 
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+
     let recovery_worker = Arc::clone(&app_state.verification_recovery);
-    tokio::spawn(async move {
-        recovery_worker.run().await;
+    let mut recovery_worker_handle = tokio::spawn(async move {
+        recovery_worker.run(shutdown_rx.clone()).await;
     });
 
     let avatar_cleanup_worker = Arc::clone(&app_state.avatar_asset_cleanup);
-    tokio::spawn(async move {
-        avatar_cleanup_worker.run().await;
+    let mut avatar_cleanup_worker_handle = tokio::spawn(async move {
+        avatar_cleanup_worker.run(shutdown_rx.clone()).await;
     });
 
     let notification_realtime_worker = Arc::clone(&app_state.notification_realtime_worker);
-    tokio::spawn(async move {
-        notification_realtime_worker.run().await;
+    let mut notification_worker_handle = tokio::spawn(async move {
+        notification_realtime_worker.run(shutdown_rx).await;
     });
 
     let cors = CorsLayer::new()
@@ -115,6 +170,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("Server running on http://{}", addr);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app).await?;
+    let signal_tx = shutdown_tx.clone();
+    let server_result = axum::serve(listener, app)
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            tracing::info!("Application shutdown requested");
+            let _ = signal_tx.send(true);
+        })
+        .await;
+
+    // Also request shutdown if the HTTP server returns because of an error.
+    let _ = shutdown_tx.send(true);
+
+    await_worker_shutdown("verification_recovery", &mut recovery_worker_handle).await;
+    await_worker_shutdown("avatar_asset_cleanup", &mut avatar_cleanup_worker_handle).await;
+    await_worker_shutdown("notification_realtime", &mut notification_worker_handle).await;
+
+    server_result?;
     Ok(())
 }
