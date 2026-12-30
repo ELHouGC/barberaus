@@ -194,6 +194,30 @@ mod tests {
     }
 
     #[test]
+    fn reconnect_resync_reaches_every_active_workspace_stream() {
+        let hub = Arc::new(NotificationRealtimeHub::new());
+        let user_id = Uuid::new_v4();
+        let other_user_id = Uuid::new_v4();
+        let mut client_stream = hub.subscribe(user_id, ActiveWorkspace::Client);
+        let mut barber_stream = hub.subscribe(user_id, ActiveWorkspace::Barber);
+        let mut other_account_stream = hub.subscribe(other_user_id, ActiveWorkspace::Barber);
+
+        assert_eq!(hub.publish_resync_all(), 3);
+        assert_eq!(
+            client_stream.try_recv().unwrap(),
+            NotificationRealtimeEvent::ResyncRequired
+        );
+        assert_eq!(
+            barber_stream.try_recv().unwrap(),
+            NotificationRealtimeEvent::ResyncRequired
+        );
+        assert_eq!(
+            other_account_stream.try_recv().unwrap(),
+            NotificationRealtimeEvent::ResyncRequired
+        );
+    }
+
+    #[test]
     fn dropping_the_last_stream_releases_its_recipient_channel() {
         let hub = Arc::new(NotificationRealtimeHub::new());
         let subscription = hub.subscribe(Uuid::new_v4(), ActiveWorkspace::Client);

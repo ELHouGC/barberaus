@@ -304,16 +304,16 @@ mod tests {
             "subscriber did not reconnect and resubscribe"
         );
 
-        let second_id = Uuid::new_v4();
-        publish_wakeup(&mut commands, &channel, user_id, second_id).await;
-        let second = timeout(Duration::from_secs(5), stream.recv())
-            .await
-            .expect("post-reconnect wake-up timed out")
-            .expect("post-reconnect wake-up should reach the local fan-out");
         assert_eq!(
-            stream.recv().await.expect("resync event should be delivered"),
+            timeout(Duration::from_secs(5), stream.recv())
+                .await
+                .expect("reconnect resync event timed out")
+                .expect("reconnect resync event should reach the local fan-out"),
             super::NotificationRealtimeEvent::ResyncRequired
         );
+
+        let second_id = Uuid::new_v4();
+        publish_wakeup(&mut commands, &channel, user_id, second_id).await;
         assert_eq!(
             timeout(Duration::from_secs(5), stream.recv())
                 .await

@@ -114,7 +114,14 @@ pub async fn stream_my_notifications(
         tokio::select! {
             _ = sleep_until(stream_state.expires_at) => None,
             _ = sleep_until(stream_state.next_auth_check_at) => {
-                if !stream_token_is_active(&stream_state.redis_pool, &stream_state.jti).await {
+                let session_is_active = tokio::time::timeout(
+                    Duration::from_secs(5),
+                    stream_token_is_active(&stream_state.redis_pool, &stream_state.jti),
+                )
+                .await
+                .unwrap_or(false);
+
+                if !session_is_active {
                     tracing::info!(
                         "Closing notification SSE stream because its session is no longer active"
                     );
