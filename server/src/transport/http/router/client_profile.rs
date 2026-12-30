@@ -66,6 +66,10 @@ mod tests {
             ports::{
                 avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
                 barber_profile_repository::BarberProfileRepository,
+                notification::{
+                    NotificationDeliveryChannel, NotificationDispatcher, NotificationOutbox,
+                    NotificationRepository,
+                },
                 repo_error::RepoError,
                 style_photo_catalog_repository::{
                     ResolvedPhotoTags, StyleCollection, StylePhoto, StylePhotoCatalogRepository,
@@ -76,6 +80,7 @@ mod tests {
                 avatar_asset_cleanup::AvatarAssetCleanupService,
                 email_verification::{EmailSender, EmailVerificationService},
                 mobile_service_area_catalog::MobileServiceAreaCatalogService,
+                notification_outbox_worker::NotificationOutboxWorker,
                 style_photo_catalog::StylePhotoCatalogService,
                 verification_recovery::VerificationRecoveryService,
             },
@@ -96,6 +101,7 @@ mod tests {
                 pg_notification_repository::PgNotificationRepository,
                 pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
             },
+            redis::notification_publisher::RedisNotificationDispatcher,
         },
         state::AppState,
         transport::{
@@ -224,14 +230,32 @@ mod tests {
             Arc::clone(&barber_profile_app),
         ));
 
+        let pg_notification_repository =
+            Arc::new(PgNotificationRepository::new(db_pool.clone()));
+        let notification_repository: Arc<dyn NotificationRepository> =
+            pg_notification_repository.clone();
+        let notification_outbox: Arc<dyn NotificationOutbox> = pg_notification_repository;
+        let notification_app = Arc::new(
+            crate::application::notification_app::NotificationApp::new(notification_repository),
+        );
+        let notification_dispatcher: Arc<dyn NotificationDispatcher> =
+            Arc::new(RedisNotificationDispatcher::new(
+                redis_pool.clone(),
+                "barberaus:test:notifications",
+            ));
+        let notification_realtime_worker = Arc::new(NotificationOutboxWorker::new(
+            NotificationDeliveryChannel::Realtime,
+            notification_outbox,
+            notification_dispatcher,
+        ));
+
         AppState {
             auth_app,
             barber_profile_app,
             shop_app,
             client_profile_app,
-            notification_app: Arc::new(crate::application::notification_app::NotificationApp::new(
-                Arc::new(PgNotificationRepository::new(db_pool.clone())),
-            )),
+            notification_app,
+            notification_realtime_worker,
             style_photo_catalog,
             verification_recovery,
             avatar_asset_cleanup,
