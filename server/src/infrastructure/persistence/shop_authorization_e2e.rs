@@ -116,6 +116,7 @@ async fn shop_authorization_is_scoped_to_each_membership_and_aggregate() {
     let owner_a = Uuid::new_v4();
     let owner_b = Uuid::new_v4();
     let manager_user = Uuid::new_v4();
+    let manager_b_user = Uuid::new_v4();
     let applicant_a = Uuid::new_v4();
     let applicant_b = Uuid::new_v4();
     let applicant_after_revocation = Uuid::new_v4();
@@ -124,6 +125,7 @@ async fn shop_authorization_is_scoped_to_each_membership_and_aggregate() {
         (owner_a, "Tenant A Owner"),
         (owner_b, "Tenant B Owner"),
         (manager_user, "Multi-shop Barber"),
+        (manager_b_user, "Tenant B Manager"),
         (applicant_a, "Tenant A Applicant"),
         (applicant_b, "Tenant B Applicant"),
         (applicant_after_revocation, "Post-revocation Applicant"),
@@ -191,6 +193,24 @@ async fn shop_authorization_is_scoped_to_each_membership_and_aggregate() {
         .await
         .expect("tenant B owner approves ordinary membership");
 
+    let manager_b_membership = shops
+        .request_to_join(manager_b_user, shop_b.shop_id)
+        .await
+        .expect("tenant B manager requests membership");
+    shops
+        .decide_join_request(owner_b, shop_b.shop_id, manager_b_membership.membership_id, true)
+        .await
+        .expect("tenant B owner approves its own manager");
+
+    let manager_b_invitation = shops
+        .invite_manager(
+            owner_b,
+            shop_b.shop_id,
+            barber_profile_id_for_user(manager_b_user),
+        )
+        .await
+        .expect("tenant B owner invites a tenant B manager");
+
     let pending_a = shops
         .request_to_join(applicant_a, shop_a.shop_id)
         .await
@@ -244,6 +264,15 @@ async fn shop_authorization_is_scoped_to_each_membership_and_aggregate() {
             .expect("tenant B assignment query is actor-scoped")
             .is_empty(),
         "manager authority from tenant A must not expose tenant B assignments"
+    );
+    assert_eq!(
+        shops
+            .list_manager_grants(owner_b, shop_b.shop_id)
+            .await
+            .expect("tenant B owner can list its manager grants")
+            .len(),
+        1,
+        "tenant B must contain a manager grant for the cross-tenant read test"
     );
     assert!(
         shops
@@ -351,4 +380,20 @@ async fn shop_authorization_is_scoped_to_each_membership_and_aggregate() {
     assert_eq!(assignments_a[0].assignment_id, assignment_a.assignment_id);
     assert_eq!(assignments_b.len(), 1);
     assert_eq!(assignments_b[0].assignment_id, assignment_b.assignment_id);
+
+    assert!(
+        shops
+            .list_branch_assignments_for_manager(manager_user, shop_b.shop_id)
+            .await
+            .expect("tenant B manager assignment query remains actor-scoped")
+            .is_empty(),
+        "the member's own assignment must not grant the manager roster endpoint"
+    );
+
+    // The pending manager grant belongs to B and is deliberately not accepted
+    // by the A manager. It remains visible only through the owner-scoped B query.
+    assert_eq!(
+        manager_b_invitation.shop_id,
+        shop_b.shop_id
+    );
 }
