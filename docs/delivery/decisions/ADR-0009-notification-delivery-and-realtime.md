@@ -107,7 +107,10 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
   - `GET /api/v1/me/notifications/unread-count`.
   - `POST /api/v1/me/notifications/{notification_id}/read`.
   - All routes derive account and CLIENT/BARBER workspace from the authenticated session. Cross-account/workspace IDs return the same 404 as missing items.
-- A channel-specific leased outbox worker with bounded exponential retry and lease-token-protected acknowledgement. The initial loop currently follows the existing worker lifecycle pattern; graceful cancellation/shutdown and metrics are not yet implemented.
+- A channel-specific leased outbox worker with bounded exponential retry and lease-token-protected acknowledgement.
+- Shared graceful-shutdown helper used by verification-recovery, avatar-cleanup and notification workers. Ctrl-C and Unix SIGTERM trigger Axum graceful shutdown and broadcast a watch-channel signal; worker poll waits are interrupted, and an in-flight claimed job is allowed to complete.
+- Main awaits all three worker tasks for up to 10 seconds before aborting a stuck task. If aborted during a claimed operation, the outbox lease allows recovery after expiry.
+- Three unit tests cover pre-signalled shutdown, interrupting an idle poll delay and closed shutdown channels.
 - A Redis Pub/Sub realtime dispatcher that publishes only notification ID, recipient ID and workspace scope. A publish with no subscribers is accepted; clients recover from the PostgreSQL inbox.
 - Realtime outbox jobs are currently created. Push job creation remains disabled until FCM/APNs delivery is ready.
 
@@ -119,7 +122,7 @@ On 2026-12-30, the product owner reported the following results against the dedi
 - The E2E verifies transactional rollback, workspace/account isolation, source-event idempotency, realtime-only outbox creation, channel-specific claiming, lease expiry/reclamation and stale-lease acknowledgement rejection.
 - The full test output shows the notification worker's retry-backoff unit test passing.
 
-The dedicated worker implementation has therefore passed the reported full suite and its focused PostgreSQL E2E. The five other ignored DB E2E tests still require a dedicated `TEST_DATABASE_URL`; this run does not claim they passed. A separate `cargo fmt --check` result was not included in this verification report.
+The dedicated channel-worker implementation passed the reported full suite and its focused PostgreSQL E2E before the subsequent graceful-shutdown changes. The shutdown helper adds three tests, but the graceful-shutdown changes themselves have not yet been locally compiled or tested. The five other ignored DB E2E tests still require a dedicated `TEST_DATABASE_URL`; this run does not claim they passed. A separate `cargo fmt --check` result was not included in the verification report.
 
 ### Remaining
 
