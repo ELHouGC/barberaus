@@ -1,10 +1,33 @@
+use std::sync::Arc;
+
+use deadpool_redis::{Config as RedisConfig, Runtime};
 use serde_json::json;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
 
-use crate::infrastructure::persistence::{
-    pg_account_deletion_repository::PgAccountDeletionRepository,
-    pg_barber_profile_repository::PgBarberProfileRepository,
+use crate::{
+    application::{
+        barber_profile_app::BarberProfileApp,
+        ports::{
+            account_deletion_repository::AccountDeletionRepository,
+            barber_profile_repository::BarberProfileRepository,
+            shop_repository::ShopRepository,
+        },
+        services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
+        shop_app::ShopApp,
+        services::account_deletion::AccountDeletionService,
+    },
+    cqrs::{create_barber_profile_cqrs, create_shop_cqrs},
+    domain::{
+        barber_profile::aggregate::barber_profile_id_for_user,
+        shop::aggregate::NewShopBranch,
+    },
+    infrastructure::persistence::{
+        pg_account_deletion_repository::PgAccountDeletionRepository,
+        pg_barber_profile_repository::PgBarberProfileRepository,
+        pg_geographic_area_repository::PgGeographicAreaRepository,
+        pg_shop_repository::PgShopRepository,
+    },
 };
 use crate::application::ports::{
     account_deletion_repository::{
@@ -464,4 +487,159 @@ async fn account_deletion_refuses_shop_owners_until_ownership_is_transferred() {
         .await
         .expect("read owner deletion state");
     assert!(deletion_requested_at.is_none());
+}
+
+
+fn confirmed_branch(name: &str) -> NewShopBranch {
+    NewShopBranch {
+        branch_id: Uuid::new_v4(),
+        location_id: Uuid::new_v4(),
+        display_name: name.to_string(),
+        address: Some(format!("{name}, Account Deletion E2E")),
+        latitude: 36.7529,
+        longitude: 3.0420,
+        location_confirmed: true,
+    }
+}
+
+async fn seed_barber_profile(pool: &PgPool, user_id: Uuid, display_name: &str) {
+    seed_account(pool, user_id).await;
+    let profile_repository: Arc<dyn BarberProfileRepository> =
+        Arc::new(PgBarberProfileRepository::new(pool.clone()));
+    let geographic_repository =
+        Arc::new(PgGeographicAreaRepository::new(pool.clone()));
+    let catalog = Arc::new(MobileServiceAreaCatalogService::new(
+        None,
+        geographic_repository,
+    ));
+    let app = BarberProfileApp::new(
+        create_barber_profile_cqrs(pool.clone()),
+        profile_repository,
+        catalog,
+    );
+    app.create_profile(
+        user_id,
+        display_name.to_string(),
+        vec!["haircutting".to_string()],
+    )
+    .await
+    .expect("create barber profile");
+}
+
+#[tokio::test]
+#[ignore = "requires dedicated PostgreSQL/PostGIS TEST_DATABASE_URL and isolated Redis TEST_REDIS_URL"]
+async fn account_deletion_leaves_shop_notifies_owner_and_preserves_membership_history() {
+    let pool = connect_test_database().await;
+    let owner_id = Uuid::new_v4();
+    let member_id = Uuid::new_v4();
+    seed_barber_profile(&pool, owner_id, "Deletion E2E Shop Owner").await;
+    seed_barber_profile(&pool, member_id, "Deletion E2E Member").await;
+
+    let profile_repository: Arc<dyn BarberProfileRepository> =
+        Arc::new(PgBarberProfileRepository::new(pool.clone()));
+    let catalog = Arc::new(MobileServiceAreaCatalogService::new(
+        None,
+        Arc::new(PgGeographicAreaRepository::new(pool.clone())),
+    ));
+    let barber_profile_app = Arc::new(BarberProfileApp::new(
+        create_barber_profile_cqrs(pool.clone()),
+        profile_repository,
+        catalog,
+    ));
+    let shop_repository: Arc<dyn ShopRepository> =
+        Arc::new(PgShopRepository::new(pool.clone()));
+    let shop_app = Arc::new(ShopApp::new(
+        create_shop_cqrs(pool.clone()),
+        shop_repository,
+        Arc::clone(&barber_profile_app),
+    ));
+
+    let created_shop = shop_app
+        .create_shop(
+            owner_id,
+            Uuid::new_v4(),
+            "Account Deletion E2E Shop".to_string(),
+            Some("Verifies account departure from a real shop aggregate".to_string()),
+            confirmed_branch("Central"),
+        )
+        .await
+        .expect("create owner shop");
+    let shop_id = created_shop.shop_id;
+    let member_barber_id = barber_profile_id_for_user(member_id);
+    let invitation = shop_app
+        .invite_barber(owner_id, shop_id, member_barber_id)
+        .await
+        .expect("invite member");
+    shop_app
+        .decide_shop_invitation(member_id, shop_id, invitation.membership_id, true)
+        .await
+        .expect("member accepts invitation");
+
+    let redis_url = std::env::var("TEST_REDIS_URL")
+        .expect("set TEST_REDIS_URL to an isolated disposable Redis instance");
+    let redis_pool = RedisConfig::from_url(redis_url)
+        .create_pool(Some(Runtime::Tokio1))
+        .expect("create test Redis pool");
+    let deletion_repository: Arc<dyn AccountDeletionRepository> =
+        Arc::new(PgAccountDeletionRepository::new(pool.clone()));
+    let deletion = AccountDeletionService::new(
+        deletion_repository,
+        Arc::clone(&shop_app),
+        redis_pool,
+    );
+
+    // Ownership remains a hard guard: a shop owner must transfer the shop first.
+    let owner_error = deletion.delete_account(owner_id).await.unwrap_err();
+    assert!(matches!(
+        owner_error,
+        crate::application::error::AppError::Conflict(
+            crate::application::error::ConflictKind::AccountOwnsShop
+        )
+    ));
+    assert!(!deletion.is_deletion_blocked(owner_id).await.unwrap());
+
+    deletion
+        .delete_account(member_id)
+        .await
+        .expect("delete the non-owner account and run shop departure workflow");
+    assert!(deletion.is_deletion_blocked(member_id).await.unwrap());
+
+    let (membership_status, retained_user_id): (String, Option<Uuid>) =
+        sqlx::query_as(
+            "SELECT membership_status, user_id FROM shop_memberships WHERE shop_id = $1 AND membership_id = $2",
+        )
+        .bind(shop_id)
+        .bind(invitation.membership_id)
+        .fetch_one(&pool)
+        .await
+        .expect("read retained terminated membership");
+    assert_eq!(membership_status, "terminated");
+    assert_eq!(retained_user_id, None);
+
+    let owner_notification: String = sqlx::query_scalar(
+        r#"SELECT notification_type
+           FROM notifications
+           WHERE recipient_user_id = $1
+             AND source_aggregate_type = 'Shop'
+             AND source_aggregate_id = $2
+             AND payload->>'membership_id' = $3
+           ORDER BY created_at DESC
+           LIMIT 1"#,
+    )
+    .bind(owner_id)
+    .bind(shop_id.to_string())
+    .bind(invitation.membership_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("shop owner receives membership departure notification");
+    assert_eq!(owner_notification, "shop_member_left");
+
+    let pending_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM user_credentials WHERE user_id = $1 AND deletion_requested_at IS NOT NULL AND deleted_at IS NULL",
+    )
+    .bind(member_id)
+    .fetch_one(&pool)
+    .await
+    .expect("check no pending deletion remains");
+    assert_eq!(pending_count, 0);
 }
