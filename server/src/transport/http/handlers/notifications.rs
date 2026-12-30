@@ -1,5 +1,6 @@
 use std::{
     convert::Infallible,
+    sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -22,7 +23,10 @@ use tokio::{
 use crate::{
     application::{
         error::{AppError, AuthError, Violation},
-        services::notification_realtime_hub::NotificationRealtimeEvent,
+        services::{
+            account_deletion::AccountDeletionService,
+            notification_realtime_hub::NotificationRealtimeEvent,
+        },
     },
     state::AppState,
     transport::{
@@ -107,6 +111,8 @@ pub async fn stream_my_notifications(
             .notification_realtime_hub
             .subscribe(auth.user_id(), auth.active_workspace()),
         redis_pool: state.redis_pool.clone(),
+        account_deletion: Arc::clone(&state.account_deletion),
+        user_id: auth.user_id(),
         jti: auth.jti().to_owned(),
         expires_at: Instant::now() + Duration::from_secs(remaining_seconds),
         next_auth_check_at: Instant::now() + Duration::from_secs(30),
@@ -118,7 +124,12 @@ pub async fn stream_my_notifications(
             _ = sleep_until(stream_state.next_auth_check_at) => {
                 let session_is_active = tokio::time::timeout(
                     Duration::from_secs(5),
-                    stream_token_is_active(&stream_state.redis_pool, &stream_state.jti),
+                    stream_token_is_active(
+                        &stream_state.redis_pool,
+                        &stream_state.account_deletion,
+                        stream_state.user_id,
+                        &stream_state.jti,
+                    ),
                 )
                 .await
                 .unwrap_or(false);
@@ -206,6 +217,8 @@ struct NotificationSseState {
     subscription:
         crate::application::services::notification_realtime_hub::NotificationRealtimeSubscription,
     redis_pool: RedisPool,
+    account_deletion: Arc<AccountDeletionService>,
+    user_id: uuid::Uuid,
     jti: String,
     expires_at: Instant,
     next_auth_check_at: Instant,
@@ -213,7 +226,12 @@ struct NotificationSseState {
 
 /// Re-check the blacklist while a stream is open. A Redis outage fails closed:
 /// the client reconnects through the normal authenticated HTTP path.
-async fn stream_token_is_active(redis_pool: &RedisPool, jti: &str) -> bool {
+async fn stream_token_is_active(
+    redis_pool: &RedisPool,
+    account_deletion: &AccountDeletionService,
+    user_id: uuid::Uuid,
+    jti: &str,
+) -> bool {
     let mut connection = match redis_pool.get().await {
         Ok(connection) => connection,
         Err(error) => {
@@ -234,5 +252,18 @@ async fn stream_token_is_active(redis_pool: &RedisPool, jti: &str) -> bool {
         }
     };
 
-    !is_blacklisted
+    if is_blacklisted {
+        return false;
+    }
+
+    match account_deletion.is_deletion_blocked(user_id).await {
+        Ok(is_blocked) => !is_blocked,
+        Err(error) => {
+            tracing::warn!(
+                error = %error,
+                "Closing notification SSE stream because account status could not be verified"
+            );
+            false
+        }
+    }
 }

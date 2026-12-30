@@ -9,6 +9,7 @@ use crate::{
         client_profile_app::ClientProfileApp,
         notification_app::NotificationApp,
         ports::{
+            account_deletion_repository::AccountDeletionRepository,
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
             barber_profile_repository::BarberProfileRepository,
             geographic_area_repository::GeographicAreaRepository,
@@ -22,6 +23,7 @@ use crate::{
             verification_recovery_outbox::VerificationRecoveryOutbox,
         },
         services::{
+            account_deletion::AccountDeletionService,
             avatar_asset_cleanup::AvatarAssetCleanupService,
             barber_discovery::BarberDiscoveryService,
             cloudinary_service::CloudinaryService,
@@ -42,6 +44,7 @@ use crate::{
         email_sender::{ConsoleEmailSender, ResendEmailSender},
         nominatim::reverse_geocoder::NominatimReverseGeocoder,
         persistence::{
+            pg_account_deletion_repository::PgAccountDeletionRepository,
             pg_auth_repository::PgUserAuthRepository,
             pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
             pg_barber_discovery_repository::PgBarberDiscoveryRepository,
@@ -60,6 +63,7 @@ use crate::{
 #[derive(Clone)]
 pub struct AppState {
     pub auth_app: AuthApp,
+    pub account_deletion: Arc<AccountDeletionService>,
     pub barber_profile_app: Arc<BarberProfileApp>,
     pub shop_app: Arc<ShopApp>,
     pub client_profile_app: Arc<ClientProfileApp>,
@@ -175,6 +179,14 @@ impl AppState {
             Arc::clone(&barber_profile_app),
         ));
 
+        let account_deletion_repository: Arc<dyn AccountDeletionRepository> =
+            Arc::new(PgAccountDeletionRepository::new(db_pool.clone()));
+        let account_deletion = Arc::new(AccountDeletionService::new(
+            account_deletion_repository,
+            Arc::clone(&shop_app),
+            redis_pool.clone(),
+        ));
+
         let client_profile_app = Arc::new(ClientProfileApp::new(
             client_profile_cqrs_framework,
             cloudinary_service,
@@ -208,6 +220,7 @@ impl AppState {
 
         Self {
             auth_app,
+            account_deletion,
             barber_profile_app,
             shop_app,
             client_profile_app,

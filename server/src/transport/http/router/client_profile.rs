@@ -64,6 +64,7 @@ mod tests {
             auth_app::AuthApp,
             barber_profile_app::BarberProfileApp,
             ports::{
+                account_deletion_repository::AccountDeletionRepository,
                 avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
                 barber_profile_repository::BarberProfileRepository,
                 notification::{
@@ -77,6 +78,7 @@ mod tests {
                 verification_recovery_outbox::VerificationRecoveryOutbox,
             },
             services::{
+                account_deletion::AccountDeletionService,
                 avatar_asset_cleanup::AvatarAssetCleanupService,
                 email_verification::{EmailSender, EmailVerificationService},
                 mobile_service_area_catalog::MobileServiceAreaCatalogService,
@@ -94,6 +96,7 @@ mod tests {
             email_sender::ConsoleEmailSender,
             jwt::Claims,
             persistence::{
+                pg_account_deletion_repository::PgAccountDeletionRepository,
                 pg_auth_repository::PgUserAuthRepository,
                 pg_avatar_asset_cleanup_outbox::PostgresAvatarAssetCleanupOutbox,
                 pg_barber_profile_repository::PgBarberProfileRepository,
@@ -230,6 +233,13 @@ mod tests {
             ),
             Arc::clone(&barber_profile_app),
         ));
+        let account_deletion_repository: Arc<dyn AccountDeletionRepository> =
+            Arc::new(PgAccountDeletionRepository::new(db_pool.clone()));
+        let account_deletion = Arc::new(AccountDeletionService::new(
+            account_deletion_repository,
+            Arc::clone(&shop_app),
+            redis_pool.clone(),
+        ));
 
         let pg_notification_repository = Arc::new(PgNotificationRepository::new(db_pool.clone()));
         let notification_repository: Arc<dyn NotificationRepository> =
@@ -250,6 +260,7 @@ mod tests {
 
         AppState {
             auth_app,
+            account_deletion,
             barber_profile_app,
             shop_app,
             client_profile_app,
