@@ -113,15 +113,13 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
 
 ### User-reported verification evidence
 
-On 2026-12-30, the product owner reported:
-- Full `cargo test`: **164 passed, 0 failed, 5 ignored**.
-- `cargo test --no-run`: passed.
-- Notification application tests: **5 passed**.
-- Notification DTO tests: **4 passed**.
-- Unauthenticated notification-route test: **1 passed**.
-- Earlier dedicated Shop projection and notification repository PostgreSQL E2E tests had passed individually; these were not reported as rerun in the latest full-suite run.
+On 2026-12-30, the product owner reported the following results against the dedicated-worker revision:
+- Full `cargo test`: **164 passed, 0 failed, 5 ignored** (169 tests discovered).
+- Dedicated notification repository PostgreSQL E2E, `notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased`: **1 passed**.
+- The E2E verifies transactional rollback, workspace/account isolation, source-event idempotency, realtime-only outbox creation, channel-specific claiming, lease expiry/reclamation and stale-lease acknowledgement rejection.
+- The full test output shows the notification worker's retry-backoff unit test passing.
 
-These are user-reported results for the state before the dedicated channel-worker implementation in this revision. Re-run the focused tests, `cargo fmt --check`, `cargo test --no-run` and the full suite after pulling this revision. The ignored PostgreSQL E2E still requires a dedicated `TEST_DATABASE_URL`.
+The dedicated worker implementation has therefore passed the reported full suite and its focused PostgreSQL E2E. The five other ignored DB E2E tests still require a dedicated `TEST_DATABASE_URL`; this run does not claim they passed. A separate `cargo fmt --check` result was not included in this verification report.
 
 ### Remaining
 
