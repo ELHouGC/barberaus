@@ -10,10 +10,14 @@ use crate::{
         notification_app::NotificationApp,
         ports::{
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
-            notification::NotificationRepository,
+            notification::{
+                NotificationDeliveryChannel, NotificationDispatcher, NotificationOutbox,
+                NotificationRepository,
+            },
             barber_profile_repository::BarberProfileRepository,
             geographic_area_repository::GeographicAreaRepository,
-            location_resolver::LocationResolver, shop_repository::ShopRepository,
+            location_resolver::LocationResolver,
+            shop_repository::ShopRepository,
             style_photo_catalog_repository::StylePhotoCatalogRepository,
             verification_recovery_outbox::VerificationRecoveryOutbox,
         },
@@ -24,6 +28,7 @@ use crate::{
             email_verification::{EmailSender, EmailVerificationService},
             location_resolution::LocationResolutionService,
             mobile_service_area_catalog::MobileServiceAreaCatalogService,
+            notification_outbox_worker::NotificationOutboxWorker,
             style_photo_catalog::StylePhotoCatalogService,
             verification_recovery::VerificationRecoveryService,
         },
@@ -31,6 +36,7 @@ use crate::{
     },
     config::{AppEnvironment, Config},
     cqrs::{create_barber_profile_cqrs, create_cqrs_framework, create_shop_cqrs},
+    domain::user::active_workspace::ActiveWorkspace,
     infrastructure::{
         argon2_password_hasher::Argon2PasswordHasher,
         email_sender::{ConsoleEmailSender, ResendEmailSender},
@@ -47,6 +53,7 @@ use crate::{
             pg_style_photo_catalog_repository::PostgresStylePhotoCatalogRepository,
             pg_verification_recovery_outbox::PostgresVerificationRecoveryOutbox,
         },
+        redis::notification_publisher::RedisNotificationDispatcher,
     },
 };
 
@@ -57,6 +64,7 @@ pub struct AppState {
     pub shop_app: Arc<ShopApp>,
     pub client_profile_app: Arc<ClientProfileApp>,
     pub notification_app: Arc<NotificationApp>,
+    pub notification_realtime_worker: Arc<NotificationOutboxWorker>,
     pub style_photo_catalog: Arc<StylePhotoCatalogService>,
     pub verification_recovery: Arc<VerificationRecoveryService>,
     pub avatar_asset_cleanup: Arc<AvatarAssetCleanupService>,
@@ -175,9 +183,28 @@ impl AppState {
             Arc::clone(&barber_discovery),
         ));
 
+        let pg_notification_repository = Arc::new(PgNotificationRepository::new(db_pool.clone()));
         let notification_repository: Arc<dyn NotificationRepository> =
-            Arc::new(PgNotificationRepository::new(db_pool.clone()));
+            pg_notification_repository.clone();
+        let notification_outbox: Arc<dyn NotificationOutbox> = pg_notification_repository;
         let notification_app = Arc::new(NotificationApp::new(notification_repository));
+
+        let redis_notification_channel = std::env::var("NOTIFICATION_REDIS_CHANNEL")
+            .unwrap_or_else(|_| "barberaus:notifications".to_string());
+        assert!(
+            !redis_notification_channel.trim().is_empty(),
+            "NOTIFICATION_REDIS_CHANNEL must not be empty"
+        );
+        let notification_dispatcher: Arc<dyn NotificationDispatcher> =
+            Arc::new(RedisNotificationDispatcher::new(
+                redis_pool.clone(),
+                redis_notification_channel,
+            ));
+        let notification_realtime_worker = Arc::new(NotificationOutboxWorker::new(
+            NotificationDeliveryChannel::Realtime,
+            notification_outbox,
+            notification_dispatcher,
+        ));
 
         Self {
             auth_app,
@@ -185,6 +212,7 @@ impl AppState {
             shop_app,
             client_profile_app,
             notification_app,
+            notification_realtime_worker,
             style_photo_catalog,
             verification_recovery,
             avatar_asset_cleanup,
