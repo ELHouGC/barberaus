@@ -9,3 +9,4 @@ pub mod password_hasher_service;
 pub mod style_photo_catalog;
 pub mod verification_recovery;
 pub mod worker_shutdown;
+pub mod notification_realtime_hub;

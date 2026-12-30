@@ -29,6 +29,7 @@ use crate::{
             location_resolution::LocationResolutionService,
             mobile_service_area_catalog::MobileServiceAreaCatalogService,
             notification_outbox_worker::NotificationOutboxWorker,
+            notification_realtime_hub::NotificationRealtimeHub,
             style_photo_catalog::StylePhotoCatalogService,
             verification_recovery::VerificationRecoveryService,
         },
@@ -63,6 +64,7 @@ pub struct AppState {
     pub shop_app: Arc<ShopApp>,
     pub client_profile_app: Arc<ClientProfileApp>,
     pub notification_app: Arc<NotificationApp>,
+    pub notification_realtime_hub: Arc<NotificationRealtimeHub>,
     pub notification_realtime_worker: Arc<NotificationOutboxWorker>,
     pub style_photo_catalog: Arc<StylePhotoCatalogService>,
     pub verification_recovery: Arc<VerificationRecoveryService>,
@@ -187,6 +189,7 @@ impl AppState {
             pg_notification_repository.clone();
         let notification_outbox: Arc<dyn NotificationOutbox> = pg_notification_repository;
         let notification_app = Arc::new(NotificationApp::new(notification_repository));
+        let notification_realtime_hub = Arc::new(NotificationRealtimeHub::new());
 
         let redis_notification_channel = std::env::var("NOTIFICATION_REDIS_CHANNEL")
             .unwrap_or_else(|_| "barberaus:notifications".to_string());
@@ -209,6 +212,7 @@ impl AppState {
             shop_app,
             client_profile_app,
             notification_app,
+            notification_realtime_hub,
             notification_realtime_worker,
             style_photo_catalog,
             verification_recovery,

@@ -1,12 +1,16 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use deadpool_redis::redis::{self, Msg, aio::PubSub};
 use futures_util::StreamExt;
 use tokio::sync::watch;
+use uuid::Uuid;
 
-use crate::application::services::worker_shutdown::sleep_or_shutdown;
+use crate::application::services::{
+    notification_realtime_hub::{NotificationRealtimeEvent, NotificationRealtimeHub},
+    worker_shutdown::sleep_or_shutdown,
+};
 
-use super::notification_wakeup::decode_notification_wakeup;
+use super::notification_wakeup::{NotificationWakeup, decode_notification_wakeup};
 
 const MIN_RECONNECT_DELAY: Duration = Duration::from_secs(1);
 const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(30);
@@ -30,10 +34,15 @@ enum SubscriberConnectionError {
 pub struct RedisNotificationSubscriber {
     client: redis::Client,
     channel_name: String,
+    realtime_hub: Arc<NotificationRealtimeHub>,
 }
 
 impl RedisNotificationSubscriber {
-    pub fn new(client: redis::Client, channel_name: impl Into<String>) -> Self {
+    pub fn new(
+        client: redis::Client,
+        channel_name: impl Into<String>,
+        realtime_hub: Arc<NotificationRealtimeHub>,
+    ) -> Self {
         let channel_name = channel_name.into();
         assert!(
             !channel_name.trim().is_empty(),
@@ -42,6 +51,7 @@ impl RedisNotificationSubscriber {
         Self {
             client,
             channel_name,
+            realtime_hub,
         }
     }
 
@@ -133,13 +143,19 @@ impl RedisNotificationSubscriber {
             message.get_payload_bytes(),
         ) {
             Ok(wakeup) => {
-                // The next delivery slice connects this validated envelope
-                // to authenticated per-instance client fan-out.
+                let local_sse_clients = self.realtime_hub.publish(
+                    wakeup.recipient_user_id,
+                    wakeup.workspace_scope,
+                    NotificationRealtimeEvent {
+                        notification_id: wakeup.notification_id,
+                    },
+                );
                 tracing::debug!(
                     notification_id = %wakeup.notification_id,
                     recipient_user_id = %wakeup.recipient_user_id,
                     workspace_scope = ?wakeup.workspace_scope,
-                    "Received validated Redis notification wake-up"
+                    local_sse_clients,
+                    "Routed validated Redis notification wake-up to local SSE clients"
                 );
             }
             Err(error) => {
@@ -170,9 +186,20 @@ fn next_reconnect_delay(current: Duration) -> Duration {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::{sync::Arc, time::Duration};
 
-    use super::{MAX_RECONNECT_DELAY, MIN_RECONNECT_DELAY, next_reconnect_delay};
+    use deadpool_redis::redis;
+    use tokio::{sync::watch, time::timeout};
+    use uuid::Uuid;
+
+    use super::{
+        MAX_RECONNECT_DELAY, MIN_RECONNECT_DELAY, NotificationWakeup,
+        RedisNotificationSubscriber, next_reconnect_delay,
+    };
+    use crate::{
+        application::services::notification_realtime_hub::NotificationRealtimeHub,
+        domain::user::active_workspace::ActiveWorkspace,
+    };
 
     #[test]
     fn reconnect_backoff_doubles_and_is_capped() {
@@ -198,5 +225,125 @@ mod tests {
             next_reconnect_delay(MAX_RECONNECT_DELAY),
             MAX_RECONNECT_DELAY
         );
+    }
+
+    /// This test intentionally kills every Pub/Sub connection on TEST_REDIS_URL.
+    /// Point it at an isolated, disposable Redis 7+ instance, never a shared dev
+    /// or production Redis service.
+    #[tokio::test]
+    #[ignore = "requires an isolated disposable Redis 7+ instance via TEST_REDIS_URL"]
+    async fn reconnects_after_redis_terminates_the_pubsub_connection() {
+        let redis_url = std::env::var("TEST_REDIS_URL")
+            .expect("TEST_REDIS_URL must point to an isolated Redis test instance");
+        let client = redis::Client::open(redis_url.as_str()).expect("valid Redis URL");
+        let mut commands = client
+            .get_multiplexed_async_connection()
+            .await
+            .expect("connect to test Redis");
+
+        let channel = format!("barberaus:test:notification-reconnect:{}", Uuid::new_v4());
+        let user_id = Uuid::new_v4();
+        let hub = Arc::new(NotificationRealtimeHub::new());
+        let mut stream = hub.subscribe(user_id, ActiveWorkspace::Barber);
+        let subscriber = RedisNotificationSubscriber::new(
+            client.clone(),
+            channel.clone(),
+            Arc::clone(&hub),
+        );
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let task = tokio::spawn(async move {
+            subscriber.run(shutdown_rx).await;
+        });
+
+        assert!(
+            wait_for_subscriber_count(&mut commands, &channel, 1).await,
+            "subscriber did not establish its initial Redis subscription"
+        );
+
+        let first_id = Uuid::new_v4();
+        publish_wakeup(&mut commands, &channel, user_id, first_id).await;
+        let first = timeout(Duration::from_secs(5), stream.recv())
+            .await
+            .expect("first wake-up timed out")
+            .expect("first wake-up should reach the local fan-out");
+        assert_eq!(first.notification_id, first_id);
+
+        let killed_connections: i64 = redis::cmd("CLIENT")
+            .arg("KILL")
+            .arg("TYPE")
+            .arg("PUBSUB")
+            .query_async(&mut commands)
+            .await
+            .expect("terminate active Pub/Sub connections");
+        assert!(
+            killed_connections >= 1,
+            "Redis should have terminated the subscriber connection"
+        );
+
+        assert!(
+            wait_for_subscriber_count(&mut commands, &channel, 0).await,
+            "Redis did not report the terminated subscription"
+        );
+        assert!(
+            wait_for_subscriber_count(&mut commands, &channel, 1).await,
+            "subscriber did not reconnect and resubscribe"
+        );
+
+        let second_id = Uuid::new_v4();
+        publish_wakeup(&mut commands, &channel, user_id, second_id).await;
+        let second = timeout(Duration::from_secs(5), stream.recv())
+            .await
+            .expect("post-reconnect wake-up timed out")
+            .expect("post-reconnect wake-up should reach the local fan-out");
+        assert_eq!(second.notification_id, second_id);
+
+        let _ = shutdown_tx.send(true);
+        timeout(Duration::from_secs(5), task)
+            .await
+            .expect("subscriber did not shut down")
+            .expect("subscriber task panicked");
+    }
+
+    async fn wait_for_subscriber_count(
+        commands: &mut redis::aio::MultiplexedConnection,
+        channel: &str,
+        expected: i64,
+    ) -> bool {
+        timeout(Duration::from_secs(20), async {
+            loop {
+                let (_channel, subscribers): (String, i64) = redis::cmd("PUBSUB")
+                    .arg("NUMSUB")
+                    .arg(channel)
+                    .query_async(&mut *commands)
+                    .await
+                    .expect("query Redis channel subscriber count");
+                if subscribers == expected {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .is_ok()
+    }
+
+    async fn publish_wakeup(
+        commands: &mut redis::aio::MultiplexedConnection,
+        channel: &str,
+        recipient_user_id: Uuid,
+        notification_id: Uuid,
+    ) {
+        let payload = serde_json::to_vec(&NotificationWakeup {
+            notification_id,
+            recipient_user_id,
+            workspace_scope: ActiveWorkspace::Barber,
+        })
+        .expect("serialize test wake-up");
+        let _: i64 = redis::cmd("PUBLISH")
+            .arg(channel)
+            .arg(payload)
+            .query_async(&mut *commands)
+            .await
+            .expect("publish test wake-up");
     }
 }

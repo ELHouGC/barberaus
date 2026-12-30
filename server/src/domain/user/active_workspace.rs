@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// This is deliberately separate from account capabilities: a user may own a
 /// barber profile while continuing to use the client workspace.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ActiveWorkspace {
     Client,

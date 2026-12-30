@@ -109,8 +109,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app_state = AppState::new(db_pool, redis_pool, config);
     let notification_channel = std::env::var("NOTIFICATION_REDIS_CHANNEL")
         .unwrap_or_else(|_| "barberaus:notifications".to_string());
-    let notification_realtime_subscriber =
-        RedisNotificationSubscriber::new(redis_client, notification_channel);
+    let notification_realtime_subscriber = RedisNotificationSubscriber::new(
+        redis_client,
+        notification_channel,
+        Arc::clone(&app_state.notification_realtime_hub),
+    );
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
