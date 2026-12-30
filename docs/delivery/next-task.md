@@ -4,13 +4,13 @@
 **Repository:** `ELHouGC/barberaus`  
 **Implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation, membership and lifecycle workflows](https://github.com/ELHouGC/barberaus/pull/25), open and unmerged  
-**Latest code HEAD before this documentation update:** `c81ab6985381e0138b3ca5568cdb01eb71bdc4d5`  
+**Latest user-verified code HEAD:** `5503f03bce668bd0e3cacd7bcfa5e702b4ad7247`  
 **Latest user-reported notification verification:** at `583d6e52568bfd89a05c4c83b3d8eafc34dcd18b`, `cargo fmt --all` and `cargo test --no-run` completed; full `cargo test` reported **182 passed, 0 failed, 6 ignored**; the live Redis reconnect test reported **1 passed**. This predates account deletion and is not verification of the current head.  
-**Latest implementation:** resumable non-owner account deletion, guarded authentication/session creation, Shop-aggregate relationship cleanup, recovery worker, anonymization and ignored PostgreSQL/Redis E2Es are implemented. Local verification of this increment is pending.  
+**Latest implementation:** resumable non-owner account deletion, guarded authentication/session creation, Shop-aggregate relationship cleanup, recovery worker and anonymization are implemented and locally verified. At `5503f03`, the user reports **182 passed, 0 failed, 10 ignored** in the full suite and **4 passed, 0 failed** across the four ignored account-deletion E2Es.  
 **Current milestone:** B2 — Shops, memberships, branches and local mobile service areas.
 
 **Remaining B2 backend sequence:**
-1. Locally verify the account-deletion implementation: `cargo fmt --all -- --check`, `cargo test --no-run`, the full suite, and `cargo test account_deletion -- --ignored --nocapture` with a dedicated PostgreSQL/PostGIS `TEST_DATABASE_URL` and isolated disposable Redis `TEST_REDIS_URL`.
+1. **Complete.** Account deletion was locally verified by the user at `5503f03`: full suite **182 passed, 0 failed, 10 ignored**; `cargo test account_deletion -- --ignored --nocapture`: **4 passed, 0 failed**. `cargo fmt --check` and standalone `cargo test --no-run` were not reported for this commit.
 2. Finalize selected-shop tenant context and complete server-side cross-tenant authorization/tests under [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md).
 3. Prove authenticated streaming-fetch, cancellation, reconnect and REST catch-up on Android and iOS before enabling SSE in native clients. Device registration and FCM/APNs remain separate future delivery work.
 
@@ -180,7 +180,7 @@ At branch HEAD `f733cd63c9aa8ca3bc4cfd20f966df8257aff313`, the user confirmed:
 - Dedicated PostgreSQL/PostGIS E2E `shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records`: **1 passed, 0 failed**.
 - A formatting-only commit, `(style): apply code formating`, was pushed after restoring the stashed formatting changes.
 
-Membership termination/leave/roster, ownership transfer, shop publication/visibility/closure, branch assignments, mobile-service areas and unified shop/mobile discovery are implemented on PR #25. The latest reported default Cargo suite is **153 passed, 0 failed, 4 ignored**; the separately invoked unified discovery PostgreSQL/PostGIS E2E is **1 passed, 0 failed**. Remaining B2 backend work is lifecycle notification delivery, non-owner account deletion, and ADR-0008 tenant-context/authorization finalization. Frontend integration starts only after B2 backend acceptance; B3 follows that pass, with B4 and B5 later.
+Membership termination/leave/roster, ownership transfer, shop publication/visibility/closure, branch assignments, mobile-service areas and unified shop/mobile discovery are implemented on PR #25. The latest reported default Cargo suite is **153 passed, 0 failed, 4 ignored**; the separately invoked unified discovery PostgreSQL/PostGIS E2E is **1 passed, 0 failed**. Remaining B2 backend work is ADR-0008 selected-shop tenant-context and cross-tenant authorization finalization; native Android/iOS SSE proof remains a separate release gate. Frontend integration starts only after B2 backend acceptance; B3 follows that pass, with B4 and B5 later.
 
 ## Source and architecture facts
 
@@ -226,7 +226,7 @@ Membership termination/leave/roster, ownership transfer, shop publication/visibi
 
 ### Account deletion and retained history
 
-Implemented on PR #25; local verification is pending.
+Implemented and locally verified at `5503f03` (full suite: 182 passed, 0 failed, 10 ignored; account-deletion E2Es: 4 passed, 0 failed; user-reported).
 
 - The authenticated endpoint is `DELETE /api/v1/me/account`. It returns 204 after completion and 409 `ACCOUNT_OWNS_SHOP` when the account still owns a shop; ownership must be transferred first.
 - Deletion is resumable. The account is marked pending and deactivated before relationship cleanup; protected routes, refresh and workspace switching are blocked, existing refresh sessions are revoked, and SSE closes when it rechecks account state.
