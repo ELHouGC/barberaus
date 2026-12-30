@@ -8,7 +8,10 @@ use chrono::{Duration as ChronoDuration, Utc};
 use cqrs_es::persist::{GenericQuery, QueryReplay, ViewRepository};
 use postgres_es::PostgresEventRepository;
 use sqlx::PgPool;
+use tokio::sync::watch;
 use uuid::Uuid;
+
+use super::worker_shutdown::sleep_or_shutdown;
 
 use crate::{
     application::{
@@ -102,17 +105,29 @@ impl VerificationRecoveryService {
 
     /// Long-running worker. Multiple application instances can run this loop:
     /// SKIP LOCKED plus per-claim lease tokens prevent simultaneous ownership.
-    pub async fn run(self: Arc<Self>) {
+    pub async fn run(self: Arc<Self>, mut shutdown: watch::Receiver<bool>) {
         loop {
+            if *shutdown.borrow() {
+                break;
+            }
+
             match self.process_next().await {
                 Ok(true) => continue,
-                Ok(false) => tokio::time::sleep(POLL_INTERVAL).await,
+                Ok(false) => {
+                    if sleep_or_shutdown(&mut shutdown, POLL_INTERVAL).await {
+                        break;
+                    }
+                }
                 Err(error) => {
                     tracing::error!(?error, "Verification recovery worker iteration failed");
-                    tokio::time::sleep(ERROR_POLL_INTERVAL).await;
+                    if sleep_or_shutdown(&mut shutdown, ERROR_POLL_INTERVAL).await {
+                        break;
+                    }
                 }
             }
         }
+
+        tracing::info!("Verification recovery worker stopped");
     }
 
     async fn process_next(&self) -> Result<bool, AppError> {
