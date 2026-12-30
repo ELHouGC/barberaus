@@ -55,8 +55,10 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
 
 - The realtime worker publishes a small wake-up message to Redis Pub/Sub after the notification transaction commits. The message contains notification ID, recipient ID and workspace scope, not sensitive notification content.
 - Redis Pub/Sub is ephemeral and at-most-once. A successful publish with zero subscribers is not a delivery failure; the durable inbox remains available through REST.
-- Each API instance will subscribe using a dedicated Redis Pub/Sub connection and forward matching events only to its own authenticated SSE clients.
-- Add an authenticated Axum SSE endpoint, for example `GET /api/v1/me/notifications/stream`. The session's authenticated account and workspace determine the subscription; query/body values must not override them.
+- Each API instance subscribes using a dedicated Redis Pub/Sub connection and forwards validated wake-ups to its own process-local hub. Hub channels are keyed by both recipient account ID and authenticated CLIENT/BARBER workspace; unrelated streams receive nothing.
+- The authenticated Axum endpoint is `GET /api/v1/me/notifications/stream` and is protected by the existing `require_auth` middleware. Account and workspace are derived only from the authenticated session; request parameters cannot select either.
+- The stream begins with a `ready` event instructing the client to synchronize the durable inbox. Subsequent `notification` events contain only a notification ID. A `resync` event is sent when a local broadcast receiver lags or when the Redis subscriber reconnects after an outage. PostgreSQL REST pagination is the recovery source; SSE/Redis are not replay logs.
+- Streams end at access-token expiry and re-check the access-token blacklist every 30 seconds. The Redis revocation check is bounded to five seconds and fails closed: if the session cannot be verified, the stream closes.
 - Use authenticated streaming `fetch` so the client can send its existing Bearer Authorization header. Never put access tokens in query strings.
 - The Tauri native HTTP transport's incremental response-body behavior must be proven on Android and iOS before shipping SSE. If it cannot stream incrementally, use an authenticated transport adapter.
 - SSE event IDs and REST inbox cursor synchronization provide reconnect recovery. PostgreSQL remains authoritative even when Redis messages are missed.
@@ -113,7 +115,10 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
 - Three unit tests cover pre-signalled shutdown, interrupting an idle poll delay and closed shutdown channels.
 - A Redis Pub/Sub realtime dispatcher that publishes only notification ID, recipient ID and workspace scope. A publish with no subscribers is accepted; clients recover from the PostgreSQL inbox.
 - A Redis Pub/Sub subscriber for every API instance. It opens its own async Pub/Sub connection via the Redis client instead of borrowing a connection from the command pool. Connection setup, subscription and stream failures trigger reconnects with bounded exponential backoff (1–30 seconds); shutdown interrupts connection attempts and retry waits.
-- The subscriber validates the exact configured channel, a 512-byte payload ceiling, strict JSON fields, valid non-nil notification/recipient UUIDs and the CLIENT/BARBER workspace enum. Invalid messages are logged without payload contents and discarded. Valid wake-ups are currently observed in logs; authenticated per-instance client fan-out is the next implementation slice.
+- The subscriber validates the exact configured channel, a 512-byte payload ceiling, strict JSON fields, valid non-nil notification/recipient UUIDs and the CLIENT/BARBER workspace enum. Invalid messages are logged without payload contents and discarded. Valid wake-ups are routed only to local streams matching the recipient account and workspace.
+- The process-local hub uses bounded broadcast channels and removes recipient channels after the final stream disconnects. If a receiver falls behind its bounded queue, SSE emits `resync` instead of attempting an in-memory replay.
+- Authenticated `GET /api/v1/me/notifications/stream` emits `ready`, notification-ID-only `notification`, and `resync` events. It periodically rechecks revocation and closes at JWT expiry or if Redis revocation cannot be checked.
+- On Redis subscriber reconnection, the process signals all of its active local streams to resynchronize from the REST inbox, covering wake-ups missed while the Pub/Sub connection was down.
 - Realtime outbox jobs are currently created. Push job creation remains disabled until FCM/APNs delivery is ready.
 
 ### User-reported verification evidence
@@ -134,11 +139,13 @@ On 2026-12-30, the product owner reported the following results against the dedi
 
 The dedicated channel-worker implementation passed the reported full suite and its focused PostgreSQL E2E before the subsequent graceful-shutdown changes. The shutdown helper adds three tests, but the graceful-shutdown changes themselves have not yet been locally compiled or tested. The five other ignored DB E2E tests still require a dedicated `TEST_DATABASE_URL`; this run does not claim they passed. A separate `cargo fmt --check` result was not included in the verification report.
 
-### Remaining
+### Verification and remaining gates
 
-- Exercise a live Redis disconnect/reconnect and verify the subscriber resumes receiving messages after Redis returns. The current unit suite covers payload validation and reconnect-backoff calculation; it does not replace this live connection test.
-- Implement authenticated SSE and per-instance client fan-out.
-- Android/iOS streaming-fetch proof.
+- The live integration test `reconnects_after_redis_terminates_the_pubsub_connection` establishes a real Redis Pub/Sub subscription, publishes a wake-up, terminates the Pub/Sub connection with `CLIENT KILL TYPE PUBSUB`, waits for resubscription, checks the resync event, then proves a second wake-up reaches the local stream.
+- The test is ignored by the default suite and runs explicitly with `TEST_REDIS_URL` pointing to an isolated, disposable Redis 7.4+ instance: `cargo test reconnects_after_redis_terminates_the_pubsub_connection -- --ignored --nocapture` from `server/`. The command kills every Pub/Sub connection on that Redis instance; never aim it at shared development or production Redis.
+- A focused GitHub Actions workflow provisions an isolated Redis 7.4 service and runs formatting, compile, the default Rust suite and the live reconnect test. The latest workflow run is not yet treated as passing until GitHub reports its completed result.
+- The product owner last reported **179 passed, 0 failed, 5 ignored** at formatted subscriber baseline `a931833a2e719eb20f71b795e7c0e3fafe4659c3`. That result predates the SSE/fan-out increment; the latest code still needs full verification.
+- Android/iOS authenticated streaming-fetch proof, including cancellation, reconnect and REST catch-up, remains a release gate. Device registration and the dedicated FCM/APNs push worker also remain outstanding.
 - Device registration and dedicated FCM/APNs push worker.
 - Non-owner account-deletion notification rules.
 - ADR-0008 selected-shop tenant context and cross-tenant authorization tests.

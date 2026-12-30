@@ -6,10 +6,10 @@
 **Merged documentation PR:** #24  
 **Current implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation, membership and lifecycle workflows](https://github.com/ELHouGC/barberaus/pull/25), open and unmerged  
-**Latest user-reported B2 verification:** formatting-only commit `a931833a2e719eb20f71b795e7c0e3fafe4659c3` atop subscriber implementation `ea32eaa9ae2341eba8570cac63217051f563fe82`; `cargo fmt --all -- --check` and `cargo test --no-run` passed, and full `cargo test` reported **179 passed, 0 failed, 5 ignored** (184 discovered). The five ignored tests require dedicated PostgreSQL/PostGIS `TEST_DATABASE_URL`. The remaining compiler warning is for the currently unused `AccessError::TenantContextRequired` and `MembershipNotFound` variants, reserved for ADR-0008 tenant-context work.  
-**Redis Pub/Sub subscriber:** implemented and user-verified by the full local suite; live Redis disconnect/reconnect recovery still needs an operational check.  
+**Latest user-reported B2 verification before SSE/fan-out:** formatted subscriber baseline `a931833a2e719eb20f71b795e7c0e3fafe4659c3`; `cargo fmt --all -- --check` and `cargo test --no-run` passed, and full `cargo test` reported **179 passed, 0 failed, 5 ignored** (184 discovered). Five ignored PostgreSQL/PostGIS tests require a dedicated `TEST_DATABASE_URL`. The remaining compiler warning concerns unused `AccessError::TenantContextRequired` and `MembershipNotFound`, reserved for ADR-0008.  
+**Latest notification increment:** process-local account/workspace fan-out, authenticated SSE and Redis-reconnect resync signaling are implemented. A live Redis disconnect/reconnect test and focused Redis-backed GitHub Actions workflow were added; the workflow result is pending. The current increment has not yet been locally verified.  
 **Accepted notification architecture:** ADR-0009 — PostgreSQL durable inbox/outbox, Redis Pub/Sub, authenticated Axum SSE foreground delivery and FCM/APNs background delivery.  
-**Remaining B2 backend work:** verify the Redis subscriber and its reconnect/message-validation tests; implement authenticated SSE and per-instance client fan-out; implement non-owner account deletion; finalize selected-shop context and cross-tenant authorization/tests under ADR-0008.  
+**Remaining B2 backend work:** verify the SSE/fan-out increment and live Redis test; implement non-owner account deletion; finalize selected-shop context and cross-tenant authorization/tests under ADR-0008. Android/iOS streaming-fetch proof and FCM/APNs remain notification release gates.  
 **Agreed delivery sequence:** B2 backend acceptance → B2 frontend integration → B3 services → B4 availability/schedules → B5 booking.  
 **Deferred:** payments, cancellations, reviews, analytics, Backoffice support workflows and community sharing
 
@@ -45,7 +45,7 @@ The latest PR #23 Android feed fixes still need focused device retesting. These 
 | B2 local mobile service areas | Resolver, shared PostGIS catalogue/relation, BarberProfile selection and owner-scoped API are locally verified | Authenticated owner-scoped GET/PUT; PUT accepts OSM way/relation identities, resolves and validates polygons server-side, replaces the complete selection and permits an empty array to clear. DTO/auth tests are included. The dedicated BarberProfile/PostgreSQL E2E passed; latest full suite: **153 passed, 0 failed, 4 ignored**. |
 | Shop tenant context and multi-shop switching | Not implemented; proposed B2 backend-finalization work | The current session supports only `CLIENT`/`BARBER` workspaces. Finalize the selected-shop context contract and complete any missing server-side tenant enforcement/tests before B2 backend acceptance. Integrate the picker/switching/navigation in the subsequent B2 frontend pass, before B3 shop/branch-scoped service workflows. See [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md). |
 | B2 unified shop/mobile discovery | Implemented and locally verified in PR #25 | Query combines listed barbers with published/visible shops, active branches, active memberships and assignments inside the requested radius, or selected mobile polygons covering the transient search point. Returns each barber once with every matching arrangement; mobile-only distance remains null. Dedicated PostgreSQL/PostGIS E2E: **1 passed, 0 failed**. |
-| B2 lifecycle notifications | Durable inbox/outbox, authenticated REST API, dedicated channel worker, Redis Pub/Sub publisher and subscriber implemented on PR #25 | Subscriber uses its own connection, reconnects with bounded backoff, validates messages and participates in graceful shutdown. User-reported formatted full suite: **179 passed, 0 failed, 5 ignored**. Live Redis disconnect/reconnect test, authenticated SSE and per-instance client fan-out remain. |
+| B2 lifecycle notifications | Durable inbox/outbox, authenticated REST API, dedicated channel worker, Redis Pub/Sub publisher/subscriber, recipient/workspace fan-out and authenticated SSE implemented on PR #25 | Per-process hub isolates streams by account and CLIENT/BARBER workspace. SSE emits ready, notification-ID-only and resync events; access-token expiry/revocation closes streams. A live Redis disconnect/reconnect test and Redis-backed GitHub Actions workflow are added; current code verification is pending. Android/iOS streaming proof and FCM/APNs remain future gates. |
 | B2 non-owner account deletion | Not implemented; product behavior specified | Must terminate non-owner memberships, end branch assignments, cancel pending relationships, retain/audit historical records, anonymize personal references and notify remaining owners/managers. Owner deletion remains blocked pending ownership resolution. |
 | B2 map UI | Deferred to the B2 frontend integration pass | MapLibre GL JS and Stadia vector tiles are documented; credential provisioning, secure native-to-WebView handoff, map UI and branch pin confirmation remain frontend/platform integration work after backend completion. |
 | Service catalogue | Not implemented; B3 | Specialties are not bookable services. |
@@ -97,19 +97,21 @@ See [ADR-0003](decisions/ADR-0003-shop-membership-and-ownership-lifecycle.md).
 - Shop publication, visibility and reversible closure are locally verified: the user reported **127 passed, 0 failed, 2 ignored** and the dedicated Shop/PostgreSQL/PostGIS E2E **1 passed**.
 - Branch assignments, owner-scoped mobile-service areas and unified shop/mobile discovery are implemented and locally verified. Remaining B2 backend work is notification delivery for committed lifecycle transitions, non-owner account-deletion integration, and selected-shop tenant-context/server-side authorization finalization under ADR-0008. Map UI and Stadia integration belong to the frontend pass after B2 backend acceptance.
 
-## Notification delivery — implementation status (2026-12-28)
+## Notification delivery — implementation status (2026-12-30)
 
-ADR-0009 is accepted. Its architecture separates durable notification state from live and background delivery.
+ADR-0009 is accepted. PostgreSQL remains the source of truth; Redis Pub/Sub and SSE provide only foreground wake-up/fan-out.
 
 **Implemented on PR #25:**
-- PostgreSQL durable inbox and per-channel transactional outbox migration.
-- Repository operations for caller-transaction inserts, idempotency, workspace-scoped inbox reads, unread counts, mark-read and lease-protected outbox records.
-- Shop projection notification creation for membership, manager, ownership-transfer and branch-assignment event families. Inbox/outbox writes are part of the same transaction as the shop projection and audit event.
-- Authenticated inbox HTTP endpoints: `GET /api/v1/me/notifications`, `GET /api/v1/me/notifications/unread-count`, and `POST /api/v1/me/notifications/{notification_id}/read`. User and CLIENT/BARBER scope are derived from the authenticated session; cross-workspace IDs are non-disclosing.
+- PostgreSQL durable inbox and per-channel transactional outbox. Shop-projection notification creation and outbox insertion share the source projection/audit transaction.
+- Authenticated REST inbox: cursor-paginated listing, unread count and mark-read, all scoped from the authenticated account and CLIENT/BARBER workspace.
+- Channel-specific leased realtime worker with bounded retry, Redis Pub/Sub publisher and dedicated subscriber connection per API process.
+- Strict wake-up validation, bounded reconnect backoff and graceful shutdown.
+- Process-local fan-out keyed by recipient account and workspace, with bounded per-recipient broadcast and final-subscriber cleanup.
+- Authenticated `GET /api/v1/me/notifications/stream`: `ready`, ID-only `notification`, and `resync` events. A Redis reconnect or local queue lag requests REST inbox resynchronization; streams expire with the JWT and periodically check token revocation (fail-closed).
 
-**Verification boundary:** the latest notification inbox API increment has not yet been locally verified. Earlier repository-level notification E2E verification is recorded in PR #25; do not generalize that result to the latest HTTP API increment.
+**Verification boundary:** the product owner reported 179 passed / 0 failed / 5 ignored at `a931833a2e719eb20f71b795e7c0e3fafe4659c3`; that run predates the current SSE/fan-out work. The latest live reconnect test and focused Redis-backed GitHub Actions workflow have been added, but the workflow result and current increment's test evidence are still pending. The live test kills all Pub/Sub connections on `TEST_REDIS_URL`, so it must use an isolated disposable Redis 7.4+ instance only.
 
-**Remaining delivery work:** leased outbox worker and retry scheduling, Redis Pub/Sub fan-out, authenticated Axum SSE, device registration, FCM/APNs delivery, and Android/iOS transport proofs. The old standalone client WebSocket prototype is not the active notification transport and has no matching server route.
+**Remaining delivery work:** prove authenticated streaming-fetch, cancellation, reconnect and REST catch-up on Android and iOS; implement device registration and the dedicated FCM/APNs worker. The old standalone client WebSocket prototype is not the active notification transport and has no matching server route.
 
 ## Geographic and map architecture
 
@@ -119,13 +121,13 @@ ADR-0009 is accepted. Its architecture separates durable notification state from
 - Stadia source zoom, provisional camera overzoom, client-local cache, no server tile proxy/cache, no prefetch/offline packs, attribution, credentials and credit alerts are recorded in ADR-0001.
 - Android/iOS WebView WebGL2 verification and a production-safe credential strategy remain outstanding.
 
-## Current execution state (2026-12-28)
+## Current execution state (2026-12-30)
 
-PR #26 (Arabic localization and RTL support) is merged into `main` at `9a2dbd5122ffb12cb69e65273474df660a17aba6`. The B2 branch has been rebased onto that main commit and is tracked by open PR #25.
+PR #26 (Arabic localization and RTL support) is merged into `main` at `9a2dbd5122ffb12cb69e65273474df660a17aba6`. The B2 branch is tracked by open PR #25.
 
-The B2 backend implementation includes shop/branch lifecycle, join requests and invitations, manager grants, membership termination/leave, active roster, ownership transfer, branch assignments, barber-selected mobile-service areas, unified shop/mobile discovery, and the durable notification inbox/outbox foundation plus authenticated inbox APIs.
+The B2 branch includes shop/branch lifecycle, membership and manager workflows, ownership transfer, branch assignments, barber-selected mobile service areas, unified shop/mobile discovery, durable notification inbox/outbox, the dedicated realtime worker and Redis subscriber, authenticated SSE, and per-process account/workspace fan-out. A live Redis reconnect integration test and a Redis-backed Actions workflow are added.
 
-The broad user-reported Cargo/build verification in the header predates the latest notification inbox HTTP API increment. Verify that increment locally before treating it as accepted. The next backend tasks remain outbox delivery, non-owner account deletion, and final selected-shop tenant-context/cross-tenant authorization work. The agreed sequence remains B2 backend acceptance → B2 frontend integration → B3.
+The latest user-reported test result (**179 passed, 0 failed, 5 ignored**) predates the SSE/fan-out increment. The newly added workflow run and current code tests remain unverified until GitHub reports completion. Remaining B2 backend work is non-owner account deletion and ADR-0008 tenant-context/cross-tenant authorization finalization. Native Android/iOS streaming proof is required before enabling SSE in the customer app. The agreed sequence remains B2 backend acceptance → B2 frontend integration → B3.
 
 ## Verification and working rules
 
