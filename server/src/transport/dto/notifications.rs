@@ -3,12 +3,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::{
-    application::{
-        error::{AppError, Violation},
-        notification_app::NotificationPage,
-        ports::notification::NotificationCursor,
-    },
+use crate::application::{
+    error::{AppError, Violation},
+    notification_app::NotificationPage,
+    ports::notification::NotificationCursor,
 };
 
 #[derive(Debug, Deserialize)]

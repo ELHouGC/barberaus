@@ -7,9 +7,8 @@ use uuid::Uuid;
 use crate::{
     application::ports::{
         notification::{
-            NewNotification, NotificationCursor, NotificationDeliveryChannel,
-            NotificationOutbox, NotificationOutboxJob, NotificationRecord,
-            NotificationRepository,
+            NewNotification, NotificationCursor, NotificationDeliveryChannel, NotificationOutbox,
+            NotificationOutboxJob, NotificationRecord, NotificationRepository,
         },
         repo_error::RepoError,
     },

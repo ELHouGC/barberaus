@@ -76,10 +76,7 @@ pub struct NotificationOutboxJob {
 pub trait NotificationDispatcher: Send + Sync {
     fn channel(&self) -> NotificationDeliveryChannel;
 
-    async fn dispatch(
-        &self,
-        job: &NotificationOutboxJob,
-    ) -> Result<(), NotificationDispatchError>;
+    async fn dispatch(&self, job: &NotificationOutboxJob) -> Result<(), NotificationDispatchError>;
 }
 
 /// Read operations are always scoped by both the authenticated account and

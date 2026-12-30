@@ -38,10 +38,7 @@ impl NotificationDispatcher for RedisNotificationDispatcher {
         NotificationDeliveryChannel::Realtime
     }
 
-    async fn dispatch(
-        &self,
-        job: &NotificationOutboxJob,
-    ) -> Result<(), NotificationDispatchError> {
+    async fn dispatch(&self, job: &NotificationOutboxJob) -> Result<(), NotificationDispatchError> {
         let message = serde_json::to_string(&NotificationWakeup {
             notification_id: job.notification_id,
             recipient_user_id: job.recipient_user_id,

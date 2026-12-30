@@ -230,19 +230,16 @@ mod tests {
             Arc::clone(&barber_profile_app),
         ));
 
-        let pg_notification_repository =
-            Arc::new(PgNotificationRepository::new(db_pool.clone()));
+        let pg_notification_repository = Arc::new(PgNotificationRepository::new(db_pool.clone()));
         let notification_repository: Arc<dyn NotificationRepository> =
             pg_notification_repository.clone();
         let notification_outbox: Arc<dyn NotificationOutbox> = pg_notification_repository;
         let notification_app = Arc::new(
             crate::application::notification_app::NotificationApp::new(notification_repository),
         );
-        let notification_dispatcher: Arc<dyn NotificationDispatcher> =
-            Arc::new(RedisNotificationDispatcher::new(
-                redis_pool.clone(),
-                "barberaus:test:notifications",
-            ));
+        let notification_dispatcher: Arc<dyn NotificationDispatcher> = Arc::new(
+            RedisNotificationDispatcher::new(redis_pool.clone(), "barberaus:test:notifications"),
+        );
         let notification_realtime_worker = Arc::new(NotificationOutboxWorker::new(
             NotificationDeliveryChannel::Realtime,
             notification_outbox,

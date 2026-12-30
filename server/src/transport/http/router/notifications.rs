@@ -15,10 +15,7 @@ use crate::{
 
 pub fn create_router(app_state: AppState) -> Router {
     Router::new()
-        .route(
-            "/api/v1/me/notifications",
-            get(list_my_notifications),
-        )
+        .route("/api/v1/me/notifications", get(list_my_notifications))
         .route(
             "/api/v1/me/notifications/unread-count",
             get(get_my_notification_unread_count),

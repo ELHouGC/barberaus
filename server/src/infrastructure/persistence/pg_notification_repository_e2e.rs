@@ -206,7 +206,10 @@ async fn notification_inbox_is_idempotent_workspace_scoped_and_outbox_leased() {
     .fetch_one(&pool)
     .await
     .expect("count push dispatch intents");
-    assert_eq!(push_count, 0, "push jobs are not enqueued before push is enabled");
+    assert_eq!(
+        push_count, 0,
+        "push jobs are not enqueued before push is enabled"
+    );
 
     assert!(
         !repository

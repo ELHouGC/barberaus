@@ -16,11 +16,7 @@ use axum::{
 use deadpool_redis::{Config as RedisConfig, Runtime};
 use sqlx::postgres::PgPoolOptions;
 use std::{net::SocketAddr, sync::Arc, time::Duration as StdDuration};
-use tokio::{
-    sync::watch,
-    task::JoinHandle,
-    time::timeout,
-};
+use tokio::{sync::watch, task::JoinHandle, time::timeout};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use config::Config;
@@ -35,10 +31,9 @@ async fn health_check() -> &'static str {
 async fn shutdown_signal() {
     #[cfg(unix)]
     {
-        let mut terminate = tokio::signal::unix::signal(
-            tokio::signal::unix::SignalKind::terminate(),
-        )
-        .expect("install SIGTERM handler");
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .expect("install SIGTERM handler");
 
         tokio::select! {
             result = tokio::signal::ctrl_c() => {
@@ -162,7 +157,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .merge(http::router::client_profile::create_router(
             app_state.clone(),
         ))
-        .merge(http::router::notifications::create_router(app_state.clone()))
+        .merge(http::router::notifications::create_router(
+            app_state.clone(),
+        ))
         .merge(http::router::style_photos::create_router(Arc::clone(
             &app_state.style_photo_catalog,
         )))

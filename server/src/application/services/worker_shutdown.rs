@@ -4,10 +4,7 @@ use tokio::sync::watch;
 
 /// Wait for the polling delay, but wake immediately when application shutdown
 /// is requested. A closed shutdown channel is treated as a shutdown request.
-pub async fn sleep_or_shutdown(
-    shutdown: &mut watch::Receiver<bool>,
-    delay: Duration,
-) -> bool {
+pub async fn sleep_or_shutdown(shutdown: &mut watch::Receiver<bool>, delay: Duration) -> bool {
     if *shutdown.borrow() {
         return true;
     }
@@ -37,9 +34,10 @@ mod tests {
     #[tokio::test]
     async fn shutdown_interrupts_the_idle_poll_delay() {
         let (sender, mut receiver) = watch::channel(false);
-        let waiter = tokio::spawn(async move {
-            sleep_or_shutdown(&mut receiver, Duration::from_secs(60)).await
-        });
+        let waiter =
+            tokio::spawn(
+                async move { sleep_or_shutdown(&mut receiver, Duration::from_secs(60)).await },
+            );
 
         sender.send(true).expect("send shutdown signal");
 

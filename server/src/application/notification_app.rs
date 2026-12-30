@@ -3,9 +3,7 @@ use std::sync::Arc;
 use crate::{
     application::{
         error::{AppError, Resource},
-        ports::notification::{
-            NotificationCursor, NotificationRecord, NotificationRepository,
-        },
+        ports::notification::{NotificationCursor, NotificationRecord, NotificationRepository},
     },
     domain::user::active_workspace::ActiveWorkspace,
 };
@@ -90,7 +88,6 @@ impl NotificationApp {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
@@ -104,9 +101,7 @@ mod tests {
         application::{
             error::{AppError, Resource},
             ports::{
-                notification::{
-                    NotificationCursor, NotificationRecord, NotificationRepository,
-                },
+                notification::{NotificationCursor, NotificationRecord, NotificationRepository},
                 repo_error::RepoError,
             },
         },
@@ -175,10 +170,7 @@ mod tests {
             mark_read_result,
             last_workspace: Mutex::new(None),
         });
-        (
-            NotificationApp::new(repository.clone()),
-            repository,
-        )
+        (NotificationApp::new(repository.clone()), repository)
     }
 
     #[tokio::test]
@@ -235,13 +227,9 @@ mod tests {
     async fn mark_read_succeeds_for_a_notification_owned_by_the_active_workspace() {
         let (app, repository) = app(true);
 
-        app.mark_read(
-            Uuid::new_v4(),
-            ActiveWorkspace::Client,
-            Uuid::new_v4(),
-        )
-        .await
-        .unwrap();
+        app.mark_read(Uuid::new_v4(), ActiveWorkspace::Client, Uuid::new_v4())
+            .await
+            .unwrap();
 
         assert_eq!(
             *repository.last_workspace.lock().unwrap(),
@@ -254,11 +242,7 @@ mod tests {
         let (app, _) = app(false);
 
         let result = app
-            .mark_read(
-                Uuid::new_v4(),
-                ActiveWorkspace::Barber,
-                Uuid::new_v4(),
-            )
+            .mark_read(Uuid::new_v4(), ActiveWorkspace::Barber, Uuid::new_v4())
             .await;
 
         assert!(matches!(

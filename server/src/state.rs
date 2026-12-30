@@ -10,13 +10,13 @@ use crate::{
         notification_app::NotificationApp,
         ports::{
             avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
+            barber_profile_repository::BarberProfileRepository,
+            geographic_area_repository::GeographicAreaRepository,
+            location_resolver::LocationResolver,
             notification::{
                 NotificationDeliveryChannel, NotificationDispatcher, NotificationOutbox,
                 NotificationRepository,
             },
-            barber_profile_repository::BarberProfileRepository,
-            geographic_area_repository::GeographicAreaRepository,
-            location_resolver::LocationResolver,
             shop_repository::ShopRepository,
             style_photo_catalog_repository::StylePhotoCatalogRepository,
             verification_recovery_outbox::VerificationRecoveryOutbox,
@@ -194,11 +194,9 @@ impl AppState {
             !redis_notification_channel.trim().is_empty(),
             "NOTIFICATION_REDIS_CHANNEL must not be empty"
         );
-        let notification_dispatcher: Arc<dyn NotificationDispatcher> =
-            Arc::new(RedisNotificationDispatcher::new(
-                redis_pool.clone(),
-                redis_notification_channel,
-            ));
+        let notification_dispatcher: Arc<dyn NotificationDispatcher> = Arc::new(
+            RedisNotificationDispatcher::new(redis_pool.clone(), redis_notification_channel),
+        );
         let notification_realtime_worker = Arc::new(NotificationOutboxWorker::new(
             NotificationDeliveryChannel::Realtime,
             notification_outbox,
