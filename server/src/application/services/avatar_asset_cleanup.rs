@@ -2,6 +2,7 @@ use std::{sync::Arc, time::Duration as StdDuration};
 
 use chrono::{Duration as ChronoDuration, Utc};
 use sqlx::{PgPool, Row};
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::{
@@ -11,6 +12,8 @@ use crate::{
     },
     transport::dto::avatar_url::{AvatarPolicy, AvatarUrl},
 };
+
+use super::worker_shutdown::sleep_or_shutdown;
 
 const CLAIM_LEASE_SECONDS: i64 = 300;
 const POLL_INTERVAL: StdDuration = StdDuration::from_secs(2);
@@ -45,17 +48,29 @@ impl AvatarAssetCleanupService {
         }
     }
 
-    pub async fn run(self: Arc<Self>) {
+    pub async fn run(self: Arc<Self>, mut shutdown: watch::Receiver<bool>) {
         loop {
+            if *shutdown.borrow() {
+                break;
+            }
+
             match self.process_next().await {
                 Ok(true) => continue,
-                Ok(false) => tokio::time::sleep(POLL_INTERVAL).await,
+                Ok(false) => {
+                    if sleep_or_shutdown(&mut shutdown, POLL_INTERVAL).await {
+                        break;
+                    }
+                }
                 Err(error) => {
                     tracing::error!(error = %error, "Avatar asset cleanup worker iteration failed");
-                    tokio::time::sleep(ERROR_POLL_INTERVAL).await;
+                    if sleep_or_shutdown(&mut shutdown, ERROR_POLL_INTERVAL).await {
+                        break;
+                    }
                 }
             }
         }
+
+        tracing::info!("Avatar asset cleanup worker stopped");
     }
 
     async fn process_next(&self) -> Result<bool, String> {
