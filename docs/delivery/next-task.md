@@ -4,13 +4,13 @@
 **Repository:** `ELHouGC/barberaus`  
 **Implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation, membership and lifecycle workflows](https://github.com/ELHouGC/barberaus/pull/25), open and unmerged  
-**Latest code HEAD before this documentation update:** `583d6e52568bfd89a05c4c83b3d8eafc34dcd18b`  
-**Latest user-reported verification:** `cargo fmt --all` and `cargo test --no-run` completed; full `cargo test` reported **182 passed, 0 failed, 6 ignored** (188 discovered); the explicit live Redis reconnect test reported **1 passed, 0 failed**. The six ignored tests are not claimed as passing; database-backed tests require a dedicated `TEST_DATABASE_URL`.  
-**Latest notification increment:** authenticated SSE, per-process account/workspace fan-out, Redis-reconnect resync signaling and live Redis reconnection are locally verified. The unused top-level UUID import is removed in a cleanup commit; access-error variants remain deferred to ADR-0008. Product-owner preference is local-first verification; no Actions workflow is retained.  
+**Latest code HEAD before this documentation update:** `c81ab6985381e0138b3ca5568cdb01eb71bdc4d5`  
+**Latest user-reported notification verification:** at `583d6e52568bfd89a05c4c83b3d8eafc34dcd18b`, `cargo fmt --all` and `cargo test --no-run` completed; full `cargo test` reported **182 passed, 0 failed, 6 ignored**; the live Redis reconnect test reported **1 passed**. This predates account deletion and is not verification of the current head.  
+**Latest implementation:** resumable non-owner account deletion, guarded authentication/session creation, Shop-aggregate relationship cleanup, recovery worker, anonymization and ignored PostgreSQL/Redis E2Es are implemented. Local verification of this increment is pending.  
 **Current milestone:** B2 — Shops, memberships, branches and local mobile service areas.
 
 **Remaining B2 backend sequence:**
-1. Implement non-owner account deletion with relationship cleanup, retained history, anonymization and owner/manager notifications.
+1. Locally verify the account-deletion implementation: `cargo fmt --all -- --check`, `cargo test --no-run`, the full suite, and `cargo test account_deletion -- --ignored --nocapture` with a dedicated PostgreSQL/PostGIS `TEST_DATABASE_URL` and isolated disposable Redis `TEST_REDIS_URL`.
 2. Finalize selected-shop tenant context and complete server-side cross-tenant authorization/tests under [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md).
 3. Prove authenticated streaming-fetch, cancellation, reconnect and REST catch-up on Android and iOS before enabling SSE in native clients. Device registration and FCM/APNs remain separate future delivery work.
 
@@ -226,10 +226,14 @@ Membership termination/leave/roster, ownership transfer, shop publication/visibi
 
 ### Account deletion and retained history
 
-- Account deletion for a non-owner terminates all active shop memberships (whether the person is a manager or ordinary barber), deactivates that member's future shop branch assignments, preserves membership/assignment/audit history, and notifies remaining owners/managers.
-- The same workflow cancels pending shop invitations, join requests, manager invitations and branch-assignment requests where the account is requester, invitee or intended assignee. Do not auto-accept or transfer pending items.
-- For historical shop records, personal references are nulled under the retention policy and shown as the neutral label “Deleted account” in owner/authorized-manager history views.
-- Account deletion for a shop owner remains blocked until the ownership/closed-shop resolution policy is satisfied.
+Implemented on PR #25; local verification is pending.
+
+- The authenticated endpoint is `DELETE /api/v1/me/account`. It returns 204 after completion and 409 `ACCOUNT_OWNS_SHOP` when the account still owns a shop; ownership must be transferred first.
+- Deletion is resumable. The account is marked pending and deactivated before relationship cleanup; protected routes, refresh and workspace switching are blocked, existing refresh sessions are revoked, and SSE closes when it rechecks account state.
+- Active memberships leave through the Shop aggregate, which ends branch assignments and manager grants and cancels pending transfers. Pending join requests are withdrawn; pending shop invitations are declined. Existing Shop projection notifications notify remaining owners/managers, including `shop_member_left` and `shop_join_request_withdrawn`.
+- A startup background worker retries pending deletions every 30 seconds so a disconnect or expired initiating token does not strand the account.
+- The final transaction retains terminal membership/assignment/shop audit history, neutralizes the BarberProfile, redacts direct identity and client-profile event data, removes the deleted account's private inbox/verification/session records, and queues saved-avatar removal through the existing durable cleanup outbox.
+- Shop-owner deletion remains blocked until ownership is transferred. Historical Shop event envelopes retain pseudonymous UUID references; the proposed retention and privacy policy is recorded in [ADR-0010](decisions/ADR-0010-account-deletion-and-retained-history.md) and still requires product-owner review.
 
 ## B2 decisions still open or deferred
 
@@ -239,7 +243,7 @@ Membership termination/leave/roster, ownership transfer, shop publication/visibi
 - Select production OSM-derived tiles and verify provider terms, attribution, caching and capacity.
 - Branch hard deletion and Support-assisted closed-shop ownership resolution require the future Backoffice and remain outside the current implementation.
 
-## Notification delivery — implementation status (2026-12-28)
+## Notification delivery — implementation status (2026-12-30)
 
 ADR-0009 is accepted. The B2 branch now includes:
 - PostgreSQL durable inbox and per-channel transactional outbox migration.
@@ -249,7 +253,7 @@ ADR-0009 is accepted. The B2 branch now includes:
 
 The latest inbox HTTP API increment still needs local verification. Earlier notification-repository PostgreSQL E2E verification predates this API increment and is not a substitute for verifying it.
 
-Implemented and locally verified on PR #25: dedicated realtime outbox worker, Redis Pub/Sub publisher/subscriber, recipient/workspace-scoped local fan-out, authenticated SSE and live Redis reconnect/resync. Still outstanding: prove Android/iOS streaming-fetch; implement device registration and FCM/APNs delivery. The standalone legacy WebSocket client is not the active notification transport and has no matching server route.
+Implemented on PR #25: dedicated realtime outbox worker, Redis Pub/Sub publisher/subscriber, recipient/workspace-scoped local fan-out, authenticated SSE and live Redis reconnect/resync. The notification increment was locally verified at `583d6e5` (182 tests passed; live Redis reconnect 1 passed), but those results predate account deletion. Join-request withdrawal now also notifies the shop owner and active managers. Still outstanding: prove Android/iOS streaming-fetch; implement device registration and FCM/APNs delivery. The standalone legacy WebSocket client is not the active notification transport and has no matching server route.
 
 ## Explicit exclusions
 

@@ -86,7 +86,7 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
 - Test reconnect and inbox catch-up, expired credentials, disconnected subscribers and multiple API instances.
 - Before shipping SSE on native clients, prove streaming-fetch on Android and iOS, including bearer authentication, cancellation, reconnect and catch-up behavior.
 - Before shipping remote push, prove device-token registration, rotation/revocation, foreground handling, background delivery, notification tap routing and provider credential handling on both platforms.
-- B2.4 includes membership, manager, ownership-transfer, branch-assignment and non-owner account-deletion event families. Recipient rules for membership, manager, ownership-transfer and branch-assignment transitions are integrated in the Shop projection. Non-owner account-deletion recipients remain an implementation gate.
+- B2.4 includes membership, manager, ownership-transfer, branch-assignment and non-owner account-deletion relationship transitions. Account deletion reuses the Shop aggregate's existing termination, invitation-decline and join-request-withdrawal events rather than creating a separate account-deleted notification family. The Shop projection notifies remaining owners/active managers for voluntary departure and withdrawn join requests; invitation declines continue to notify the original inviter.
 
 ## Implementation status (2026-12-30)
 
@@ -99,6 +99,7 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
   - Join-request submission notifies the shop owner and active managers; approval/rejection notifies the applicant.
   - Barber invitations notify the invitee; acceptance/decline notifies the original inviter.
   - Primary membership termination notifies the removed member; voluntary leave notifies the remaining owner and active managers.
+  - A barber withdrawing a pending join request notifies the shop owner and active managers; account deletion uses this same transition.
   - Manager invitation notifies the invitee; acceptance/decline notifies the original grantor; cancellation/revocation notifies the affected manager.
   - Ownership proposals notify the proposed owner; acceptance/rejection notifies the previous owner; withdrawal notifies the proposed owner.
   - Branch-assignment request/withdrawal notifies the owner and active managers; approval/rejection notifies the affected barber; voluntary end notifies the owner and active managers; shop removal and branch-deactivation cancellation notify the affected barber.
@@ -145,9 +146,14 @@ The dedicated channel-worker implementation passed the reported full suite and i
 - The test is ignored by the default suite and runs explicitly with `TEST_REDIS_URL` pointing to an isolated, disposable Redis 7.4+ instance: `cargo test reconnects_after_redis_terminates_the_pubsub_connection -- --ignored --nocapture` from `server/`. The command kills every Pub/Sub connection on that Redis instance; never aim it at shared development or production Redis.
 - The product owner chose local-first verification; no GitHub Actions workflow is retained on this branch.
 - On 2026-12-30, the product owner locally verified the SSE/fan-out increment at `583d6e52568bfd89a05c4c83b3d8eafc34dcd18b`: `cargo fmt --all` and `cargo test --no-run` completed; full `cargo test` reported **182 passed, 0 failed, 6 ignored** (188 discovered); the explicit live Redis reconnect test reported **1 passed, 0 failed**. The six ignored tests are not claimed as passing; PostgreSQL/PostGIS E2Es still require `TEST_DATABASE_URL`.
-- That run reported an unused top-level `uuid::Uuid` import and the existing unused `AccessError::TenantContextRequired` / `MembershipNotFound` variants. The UUID import is removed in the next cleanup commit; the access variants remain reserved for ADR-0008 tenant-context work. Re-run compile/tests after this cleanup commit to confirm the warning is gone.
+- That run reported an unused top-level `uuid::Uuid` import and the existing unused `AccessError::TenantContextRequired` / `MembershipNotFound` variants. The UUID import was removed in cleanup commit `cfdf507`; the access variants remain reserved for ADR-0008 tenant-context work.
 - Android/iOS authenticated streaming-fetch proof, including cancellation, reconnect and REST catch-up, remains a release gate. Device registration and the dedicated FCM/APNs push worker also remain outstanding.
 - Device registration and dedicated FCM/APNs push worker.
-- Non-owner account-deletion notification rules.
+- Non-owner account deletion reuses Shop lifecycle notifications; its PostgreSQL/Redis integration tests are tracked in [ADR-0010](ADR-0010-account-deletion-and-retained-history.md).
 - ADR-0008 selected-shop tenant context and cross-tenant authorization tests.
 - Frontend notification stream integration.
+
+
+### Account-deletion implementation note (2026-12-30)
+
+The current PR #25 head implements the account-deletion workflow and the Shop projection's `shop_join_request_withdrawn` notification. This increment has not yet been locally verified. See [ADR-0010](ADR-0010-account-deletion-and-retained-history.md) for the proposed lifecycle, retention assumptions and focused local verification command.
