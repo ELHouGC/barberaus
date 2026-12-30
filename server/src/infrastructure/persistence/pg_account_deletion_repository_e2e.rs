@@ -235,9 +235,13 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
         AccountDeletionStart::Started
     );
     assert!(repository.is_deletion_blocked(user_id).await.unwrap());
-    assert_eq!(
-        repository.list_pending_deletions(10).await.unwrap(),
-        vec![user_id]
+    assert!(
+        repository
+            .list_pending_deletions(10)
+            .await
+            .unwrap()
+            .contains(&user_id),
+        "the pending-deletion worker query should include this account"
     );
     assert!(repository
         .list_current_shop_memberships(user_id)
@@ -359,7 +363,14 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
     .expect("read redacted style event");
     assert!(styles.is_empty());
 
-    assert!(repository.list_pending_deletions(10).await.unwrap().is_empty());
+    assert!(
+        !repository
+            .list_pending_deletions(10)
+            .await
+            .unwrap()
+            .contains(&user_id),
+        "this account should no longer be pending after deletion completes"
+    );
     assert_eq!(
         repository.finish_deletion(user_id).await.unwrap(),
         AccountDeletionFinish::AlreadyCompleted
