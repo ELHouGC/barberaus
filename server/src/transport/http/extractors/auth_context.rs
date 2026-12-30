@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    application::error::AppError, domain::user::active_workspace::ActiveWorkspace,
+    application::error::{AccessError, AppError},
+    domain::user::active_workspace::ActiveWorkspace,
     infrastructure::jwt::Claims,
 };
 
@@ -49,7 +50,6 @@ where
         Ok(AuthContext::new(claims))
     }
 }
-
 
 /// Authenticated context for endpoints that belong exclusively to the Barber
 /// workspace. This is a transport-level workspace boundary; it does not grant
