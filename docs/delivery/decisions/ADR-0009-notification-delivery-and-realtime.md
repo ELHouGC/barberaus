@@ -124,7 +124,7 @@ At local branch HEAD `9d2fa09cf61b9a167890974cdb2aa21785924635` (before the Redi
 - The five ignored tests require dedicated PostgreSQL/PostGIS configuration through `TEST_DATABASE_URL`; they were not part of this run.
 - One compiler warning remained; the full diagnostic was not included in the output.
 
-The Redis subscriber implementation added after that verified commit has not yet been locally compiled or tested. Do not treat the 168-test result as verification of the subscriber increment.
+After the subscriber increment and formatting-only push, the product owner reported on 2026-12-30 that `cargo fmt --all -- --check`, `cargo test --no-run` and the full `cargo test` passed. The suite reported **179 passed, 0 failed, 5 ignored** (184 discovered) at formatted implementation commit `a931833a2e719eb20f71b795e7c0e3fafe4659c3`. The five ignored tests require a dedicated PostgreSQL/PostGIS `TEST_DATABASE_URL`. The remaining compiler warning is the unused `AccessError::TenantContextRequired` and `AccessError::MembershipNotFound` variants, which are reserved for the tenant-context work under ADR-0008.
 
 On 2026-12-30, the product owner reported the following results against the dedicated-worker revision:
 - Full `cargo test`: **164 passed, 0 failed, 5 ignored** (169 tests discovered).
@@ -136,7 +136,7 @@ The dedicated channel-worker implementation passed the reported full suite and i
 
 ### Remaining
 
-- Locally verify the Redis Pub/Sub subscriber, including the new message-validation and reconnect-backoff tests, and run a live Redis disconnect/reconnect check.
+- Exercise a live Redis disconnect/reconnect and verify the subscriber resumes receiving messages after Redis returns. The current unit suite covers payload validation and reconnect-backoff calculation; it does not replace this live connection test.
 - Implement authenticated SSE and per-instance client fan-out.
 - Android/iOS streaming-fetch proof.
 - Device registration and dedicated FCM/APNs push worker.
