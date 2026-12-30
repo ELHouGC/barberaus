@@ -1,7 +1,7 @@
 # ADR-0009 — Durable notifications and real-time delivery
 
-- **Status:** Accepted — approved by the product owner on 2026-12-23
-- **Date:** 2026-12-23
+- **Status:** Accepted — approved by the product owner on 2026-12-23; delivery-worker topology refined on 2026-12-30
+- **Date:** 2026-12-23 (refinement: 2026-12-30)
 - **Decision owners:** Product owner / engineering
 - **Scope:** B2 membership, manager, ownership-transfer, branch-assignment and account-deletion notifications, with strict CLIENT/BARBER workspace isolation
 - **Related:** ADR-0003, ADR-0008
@@ -10,15 +10,13 @@
 
 B2 requires account-scoped notifications after committed shop lifecycle transitions. The system needs to preserve notifications when a recipient is offline, update the active application promptly, and eventually reach a mobile device when the application is backgrounded or terminated.
 
-A source-code audit of branch `feat/b2-shop-domain-foundation` at code/test HEAD `5049c55e25bdb5559c2dc7e5a7cced967cd1f4c6` found no notification inbox table, notification API, server-side notification stream, device-token registration or remote-push sender.
+A source-code audit of branch `feat/b2-shop-domain-foundation` found no notification inbox table, notification API, server-side notification stream, device-token registration or remote-push sender at the time of the original decision.
 
-The existing `client/src/transport/websocket.ts` is not a usable notification contract: it hardcodes `ws://127.0.0.1:8080/ws`, sends no bearer credential, and the Axum router in `server/src/main.rs` does not expose a matching `/ws` route. Redis is currently integrated for refresh-session metadata and token blacklisting; the Redis infrastructure module exports only session management. The existing recovery and avatar-cleanup workers are not notification workers.
-
-The client API transport already reads the current access token and sends it as a Bearer Authorization header. In Tauri it uses `@tauri-apps/plugin-http`'s `fetch`.
+The existing `client/src/transport/websocket.ts` is not a usable notification contract: it hardcodes `ws://127.0.0.1:8080/ws`, sends no bearer credential, and the Axum router does not expose a matching `/ws` route. Redis is already integrated for refresh-session metadata and token blacklisting. The existing verification-recovery and avatar-cleanup workers are not notification workers.
 
 ## Decision
 
-Adopt separate but coordinated mechanisms for durable storage, reliable dispatch, foreground real-time delivery, multi-instance fan-out and background mobile delivery. They are complementary parts of one notification architecture.
+Adopt separate but coordinated mechanisms for durable storage, reliable dispatch, foreground real-time delivery, multi-instance fan-out and background mobile delivery. These are complementary parts of one notification architecture.
 
 ### 0. Workspace ownership and isolation
 
@@ -29,97 +27,107 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
 - Push payloads carry the workspace only to route the user into the correct application context. The payload is not an authorization credential; the app still fetches the notification through the authenticated API.
 - Do not introduce a shared/global `ACCOUNT` inbox scope without a separate product decision.
 
-
 ### 1. Durable in-app inbox — PostgreSQL
 
-- Add a user-scoped notifications table with a stable notification ID, recipient account ID, notification type, minimal structured payload, source-event identity, creation timestamp and nullable read timestamp.
-- Enforce idempotency on the originating domain event, recipient, workspace and notification type so replaying a projection cannot create duplicate notifications or collapse two workspace inboxes.
-- Expose authenticated REST operations for listing notifications (cursor pagination), unread count and marking a notification read.
-- Resolve the recipient from the committed domain transition and authenticated account model. Never accept a recipient identity from an untrusted client request.
-- Treat PostgreSQL as the source of truth. A live event or push payload is only a signal to refresh this durable inbox.
+- PostgreSQL is the source of truth for notification history and read state.
+- Inbox rows are unique by source event, recipient, workspace and notification type.
+- Authenticated REST operations provide cursor-paginated listing, unread count and mark-read.
+- Recipients are resolved from committed domain transitions. A client request never supplies the notification recipient identity.
 
 ### 2. Reliable creation and dispatch — transactional outbox
 
-- Create the notification record and its outbox row in the same relational projection transaction that successfully applies the relevant shop transition and audit update.
-- Do not emit from a command handler before the transition/projection has committed. A failed projection must not notify anyone.
-- Make notification/outbox insertion idempotent by source event, recipient, workspace and notification type. This is important because the existing CQRS projection recovery is retry-on-access. Realtime and push dispatch intents are independent outbox channels.
-- A worker claims pending outbox rows with leases, retries transient failures and marks successful dispatch. It publishes only the notification identity and recipient routing data, not sensitive notification content.
+- Insert the notification and its outbox delivery intent in the same PostgreSQL transaction as the source projection and audit update.
+- Do not emit from a command handler before the transition/projection commits.
+- Keep one outbox row per notification and delivery channel. Each channel has independent status, attempt count, availability time and lease.
+- Delivery is at-least-once. A worker may successfully dispatch and then lose its lease before acknowledgement; dispatchers and downstream consumers must therefore tolerate duplicates.
+- Claim jobs with channel-filtered `FOR UPDATE SKIP LOCKED` queries and lease tokens. A realtime worker must never claim push jobs, and a push worker must never claim realtime jobs.
 
-### 3. Foreground real-time channel — Server-Sent Events (SSE)
+### 3. Dedicated delivery workers — one per method
 
-- Add an authenticated Axum SSE endpoint, for example `GET /api/v1/me/notifications/stream`.
-- SSE is a one-way server-to-client stream, which matches notification delivery. The current server uses Axum 0.8, which provides `axum::response::sse::Sse`, events and keep-alive support.
-- Use an authenticated streaming `fetch` request so the client can send the existing Bearer Authorization header. Do not put access tokens in query strings. The native Tauri HTTP transport's incremental response-body behavior must be proven on Android and iOS before shipping this endpoint.
-- Include notification IDs as event IDs. On reconnect, the client re-synchronizes through the REST inbox using a cursor/last-seen ID; the database remains authoritative even if a stream disconnects or an event is missed.
-- The client handles reconnect/backoff, access-token refresh/expiry and application foreground/background lifecycle. User actions such as mark-read remain ordinary REST commands.
+- Use a dedicated worker loop for each delivery method, rather than one worker that multiplexes all methods.
+- Workers share the same Rust codebase and PostgreSQL outbox table; they are independent tasks/processes with channel-specific dispatchers, claims, retry schedules and operational failure domains.
+- Initially, workers may run as separate Tokio tasks in the same API process. Separate deployment processes are a later operational scaling decision, not a requirement for the first implementation.
+- Each worker owns only its channel. Failure or backpressure in one method must not delay another method.
+- Use bounded exponential retry backoff and lease expiry recovery. Retry exhaustion/dead-letter policy remains a separate operational decision; do not silently discard jobs.
+- Do not create outbox rows for a delivery method until its dispatcher is implemented and enabled. In particular, push rows remain disabled until FCM/APNs registration and dispatch are ready. This prevents a stale pending push backlog.
 
-### 4. Multi-instance live fan-out — Redis Pub/Sub
+### 4. Foreground real-time channel — Redis Pub/Sub and SSE
 
-- The outbox worker publishes a small wake-up message to Redis Pub/Sub after the notification transaction commits.
-- Each API instance subscribes and forwards the event only to its own connected SSE clients for the specified recipient.
-- Redis Pub/Sub is deliberately ephemeral and is not the durable queue. If a subscriber is disconnected, the notification remains in PostgreSQL and the next inbox sync recovers it.
-- Redis is already part of the deployment. This adds a use for Redis messaging without moving notification history or correctness into Redis.
+- The realtime worker publishes a small wake-up message to Redis Pub/Sub after the notification transaction commits. The message contains notification ID, recipient ID and workspace scope, not sensitive notification content.
+- Redis Pub/Sub is ephemeral and at-most-once. A successful publish with zero subscribers is not a delivery failure; the durable inbox remains available through REST.
+- Each API instance will subscribe using a dedicated Redis Pub/Sub connection and forward matching events only to its own authenticated SSE clients.
+- Add an authenticated Axum SSE endpoint, for example `GET /api/v1/me/notifications/stream`. The session's authenticated account and workspace determine the subscription; query/body values must not override them.
+- Use authenticated streaming `fetch` so the client can send its existing Bearer Authorization header. Never put access tokens in query strings.
+- The Tauri native HTTP transport's incremental response-body behavior must be proven on Android and iOS before shipping SSE. If it cannot stream incrementally, use an authenticated transport adapter.
+- SSE event IDs and REST inbox cursor synchronization provide reconnect recovery. PostgreSQL remains authoritative even when Redis messages are missed.
 
-### 5. Background or terminated mobile app — remote push
+### 5. Background or terminated mobile app — FCM/APNs
 
 - SSE covers an active foreground connection; it cannot be relied upon while the mobile app is suspended or terminated.
-- Use a remote-push channel for background or terminated apps: FCM for Android and APNs for iOS (direct APNs or FCM's APNs integration, selected during native integration), with per-installation device tokens stored and revocable on the backend.
-- Push payloads should contain only a notification ID/type and minimal display text. The app fetches the authoritative notification from Barberaus after opening.
-- Validate Tauri v2 Android and iOS integration before selecting a plugin or native bridge. The official Tauri notification plugin documents local/system notification display; do not assume that it supplies remote push transport by itself.
-- Keep push dispatch behind the same outbox/retry boundary. Failure or delay in push delivery must not erase the in-app inbox item.
+- Use FCM for Android and APNs for iOS (direct APNs or FCM's APNs integration, selected during native integration), with per-installation device tokens stored and revocable on the backend.
+- Push payloads should contain only a notification identity/type and minimal display text. The app fetches the authoritative notification from Barberaus after opening.
+- Validate Tauri v2 Android and iOS integration before selecting a plugin or native bridge. Do not assume the local/system notification plugin supplies remote push transport.
+- Push gets its own dedicated worker and retry lifecycle. It is not enabled until device registration, provider credentials and delivery are implemented.
 
 ## Alternatives considered
 
-1. **WebSockets for all notifications.** Not selected for this use case. Notifications are server-to-client only; SSE is a simpler HTTP streaming contract. Reconsider WebSockets for a future genuinely bidirectional feature such as chat, presence or collaborative editing. The existing standalone websocket client is not a server implementation.
-2. **Polling only.** A viable fallback for inbox synchronization, but it is not the primary foreground real-time channel. REST polling remains useful as reconnect recovery and a low-frequency fallback.
-3. **Redis Pub/Sub as the notification store/queue.** Rejected as the source of truth because Pub/Sub does not retain messages for disconnected consumers. PostgreSQL plus the transactional outbox preserves the notification and dispatch intent.
-4. **Remote push as the only channel.** Rejected because the app needs a durable inbox and foreground updates regardless of platform push permissions, token state or delivery timing.
+1. **One worker routing all channels.** Rejected after review. It couples independent delivery methods operationally and allows one slow or failing provider to consume shared worker capacity. Dedicated channel workers provide isolation while retaining one shared outbox and codebase.
+2. **WebSockets for all notifications.** Not selected. Notifications are server-to-client only; SSE is a simpler HTTP streaming contract. Reconsider WebSockets for a future genuinely bidirectional feature such as chat or presence. The existing standalone websocket client is not a server implementation.
+3. **Polling only.** Retained as inbox synchronization/recovery and a fallback, not the primary foreground real-time channel.
+4. **Redis Pub/Sub as the notification store/queue.** Rejected as the source of truth because Pub/Sub does not retain messages for disconnected consumers. PostgreSQL plus the transactional outbox preserves notification and dispatch intent.
+5. **Remote push as the only channel.** Rejected because the app needs a durable inbox and foreground updates regardless of platform push permissions, token state or delivery timing.
 
 ## Consequences and implementation gates
 
-- PostgreSQL owns notification history and read state; the outbox owns reliable dispatch intent; Redis Pub/Sub owns only live fan-out; SSE owns foreground delivery; FCM/APNs own native background delivery.
-- Add tests proving notifications are written only for committed transitions, replay does not duplicate rows, recipients are correctly scoped, and outbox retries are safe.
-- Add tests for reconnect and inbox catch-up, expired credentials, disconnected subscribers and multiple API instances.
-- Before shipping SSE on the native clients, run a streaming-fetch proof on Android and iOS through the Tauri HTTP plugin, including bearer authentication, cancellation, reconnect and catch-up behavior. If the plugin cannot provide incremental streaming, keep the accepted delivery architecture and select an authenticated transport adapter for the affected platform.
-- Before shipping remote push, prove Android and iOS device-token registration, rotation/revocation, foreground handling, background delivery, notification tap routing and provider credential handling.
-- B2.4 includes membership, manager, ownership-transfer, branch-assignment and non-owner account-deletion event families. Recipient rules for membership, manager, ownership-transfer and branch-assignment transitions are now specified and integrated in the Shop projection. Non-owner account-deletion recipients remain part of the account-deletion implementation gate.
+- PostgreSQL owns notification history and read state; the outbox owns reliable dispatch intent; dedicated workers own channel delivery; Redis Pub/Sub owns only live fan-out; SSE owns foreground delivery; FCM/APNs own native background delivery.
+- Test that channel-specific claims cannot cross channels, replay does not duplicate inbox/outbox rows, leases recover safely, stale tokens cannot acknowledge jobs, and retry schedules are bounded.
+- Test reconnect and inbox catch-up, expired credentials, disconnected subscribers and multiple API instances.
+- Before shipping SSE on native clients, prove streaming-fetch on Android and iOS, including bearer authentication, cancellation, reconnect and catch-up behavior.
+- Before shipping remote push, prove device-token registration, rotation/revocation, foreground handling, background delivery, notification tap routing and provider credential handling on both platforms.
+- B2.4 includes membership, manager, ownership-transfer, branch-assignment and non-owner account-deletion event families. Recipient rules for membership, manager, ownership-transfer and branch-assignment transitions are integrated in the Shop projection. Non-owner account-deletion recipients remain an implementation gate.
 
-## Implementation status (2026-12-27)
+## Implementation status (2026-12-30)
 
-The first persistence-foundation increment is present on `feat/b2-shop-domain-foundation`:
+### Implemented
 
 - PostgreSQL migration for the workspace-scoped `notifications` inbox and per-channel `notification_outbox`.
 - Application ports for inbox reads, unread counts, mark-read and leased outbox processing.
-- PostgreSQL repository with caller-owned transaction insertion, source-event idempotency, independent realtime/push outbox rows, workspace-scoped reads, and lease-token-protected claims/acknowledgements/retries.
-- Ignored PostgreSQL E2E coverage for workspace separation, cross-account isolation, replay idempotency, transaction rollback and expired-lease reclamation.
+- PostgreSQL repository with caller-owned transaction insertion, source-event idempotency, workspace-scoped reads, lease-token-protected claims/acknowledgements/retries and channel-filtered claims.
+- Shop projection integration for the agreed B2 recipient policies:
+  - Join-request submission notifies the shop owner and active managers; approval/rejection notifies the applicant.
+  - Barber invitations notify the invitee; acceptance/decline notifies the original inviter.
+  - Primary membership termination notifies the removed member; voluntary leave notifies the remaining owner and active managers.
+  - Manager invitation notifies the invitee; acceptance/decline notifies the original grantor; cancellation/revocation notifies the affected manager.
+  - Ownership proposals notify the proposed owner; acceptance/rejection notifies the previous owner; withdrawal notifies the proposed owner.
+  - Branch-assignment request/withdrawal notifies the owner and active managers; approval/rejection notifies the affected barber; voluntary end notifies the owner and active managers; shop removal and branch-deactivation cancellation notify the affected barber.
+  - Actor self-notifications are suppressed. Membership cascade cleanup emits only the primary membership notification.
+  - Recipient resolution and inbox/outbox insertion share the transaction with the Shop projection and audit row.
+- Authenticated inbox REST API:
+  - `GET /api/v1/me/notifications` — stable cursor pagination, default 20, maximum 100.
+  - `GET /api/v1/me/notifications/unread-count`.
+  - `POST /api/v1/me/notifications/{notification_id}/read`.
+  - All routes derive account and CLIENT/BARBER workspace from the authenticated session. Cross-account/workspace IDs return the same 404 as missing items.
+- A channel-specific leased outbox worker with bounded exponential retry and lease-token-protected acknowledgement.
+- A Redis Pub/Sub realtime dispatcher that publishes only notification ID, recipient ID and workspace scope. A publish with no subscribers is accepted; clients recover from the PostgreSQL inbox.
+- Realtime outbox jobs are currently created. Push job creation remains disabled until FCM/APNs delivery is ready.
 
-The persistence foundation is now wired into the Shop event projection for the agreed B2 recipient policies:
+### User-reported verification evidence
 
-- Join-request submission creates BARBER inbox items for the shop owner and active managers; approval/rejection notifies the applicant.
-- A barber invitation notifies the invitee; acceptance/decline notifies the original inviter resolved from the retained membership row.
-- Primary membership termination notifies the removed member, while voluntary leave notifies the remaining owner and active managers. Automatically cancelled/revoked related grants and proposals do not create secondary notifications.
-- Manager invitation notifies the invitee; acceptance/decline notifies the original grantor; cancellation/revocation notifies the affected manager.
-- Ownership proposal notifies the proposed owner; acceptance/rejection notifies the previous owner; withdrawal notifies the proposed owner.
-- Branch-assignment request/withdrawal notifies the owner and active managers; approval/rejection notifies the affected barber; voluntary end notifies the owner and active managers; shop removal and branch-deactivation cancellation notify the affected barber.
-- Actor self-notifications are suppressed. Cascade cleanup during membership termination emits only the primary membership notification, not secondary assignment/grant/transfer notices.
-- Recipient resolution and notification/outbox insertion run inside the same PostgreSQL transaction as the Shop projection and audit row.
-- The Shop projection E2E asserts recipients across these event families and checks the related cascade/self-notification rules. User-reported local verification on 2026-12-27: `cargo fmt --check`, `cargo test --no-run`, full `cargo test` (**153 passed, 0 failed, 5 ignored**), the dedicated Shop projection PostgreSQL/PostGIS E2E (**1 passed**) and the dedicated notification repository PostgreSQL E2E (**1 passed**).
+On 2026-12-30, the product owner reported:
+- Full `cargo test`: **164 passed, 0 failed, 5 ignored**.
+- `cargo test --no-run`: passed.
+- Notification application tests: **5 passed**.
+- Notification DTO tests: **4 passed**.
+- Unauthenticated notification-route test: **1 passed**.
+- Earlier dedicated Shop projection and notification repository PostgreSQL E2E tests had passed individually; these were not reported as rerun in the latest full-suite run.
 
-The authenticated inbox HTTP API has now been added (local verification pending):
+These are user-reported results for the state before the dedicated channel-worker implementation in this revision. Re-run the focused tests, `cargo fmt --check`, `cargo test --no-run` and the full suite after pulling this revision. The ignored PostgreSQL E2E still requires a dedicated `TEST_DATABASE_URL`.
 
-- `GET /api/v1/me/notifications` lists the active workspace inbox using stable cursor pagination (default 20, maximum 100 per page).
-- `GET /api/v1/me/notifications/unread-count` returns the active workspace unread count.
-- `POST /api/v1/me/notifications/{notification_id}/read` marks only an item belonging to the authenticated account and active workspace as read. A cross-account/workspace ID is returned as the same 404 as a missing item.
-- All routes use the existing bearer-token middleware and derive both account ID and CLIENT/BARBER workspace from `AuthContext`; no recipient or workspace selector is accepted from the request.
-- DTO validation, page-boundary tests, application-service pagination/scope tests and an unauthenticated-route test have been added.
+### Remaining
 
-Still outstanding are non-owner account-deletion notifications, the leased outbox worker, Redis Pub/Sub, authenticated SSE, device registration and remote push.
-
-## Evidence and references
-
-- [Axum 0.8 SSE response](https://docs.rs/axum/0.8/axum/response/sse/index.html)
-- [Tauri v2 HTTP plugin](https://v2.tauri.app/reference/javascript/http/)
-- [Tauri v2 notification plugin](https://v2.tauri.app/plugin/notification/)
-- [Firebase Cloud Messaging overview](https://firebase.google.com/docs/cloud-messaging)
-- [FCM on Apple platforms](https://firebase.google.com/docs/cloud-messaging/ios/receive-messages)
-- Repository baseline: `server/src/main.rs`, `server/src/infrastructure/redis/mod.rs`, `client/src/transport/http.ts`, `client/src/transport/websocket.ts`.
+- Redis Pub/Sub subscriber and authenticated SSE fan-out.
+- Android/iOS streaming-fetch proof.
+- Device registration and dedicated FCM/APNs push worker.
+- Non-owner account-deletion notification rules.
+- ADR-0008 selected-shop tenant context and cross-tenant authorization tests.
+- Frontend notification stream integration.
