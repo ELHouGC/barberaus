@@ -59,7 +59,7 @@ async fn shutdown_signal() {
 }
 
 async fn await_worker_shutdown(name: &'static str, worker: &mut JoinHandle<()>) {
-    match timeout(WORKER_SHUTDOWN_TIMEOUT, worker).await {
+    match timeout(WORKER_SHUTDOWN_TIMEOUT, &mut *worker).await {
         Ok(Ok(())) => {
             tracing::info!(worker = name, "Background worker shut down cleanly");
         }
