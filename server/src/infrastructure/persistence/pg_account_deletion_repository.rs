@@ -217,26 +217,43 @@ impl AccountDeletionRepository for PgAccountDeletionRepository {
             ).bind(barber_id).bind(user_id).execute(&mut *tx).await
                 .map_err(super::db_err("account_deletion.finish.anonymize_barber"))?;
 
-            let nil_id = Uuid::nil().to_string();
-            sqlx::query(
-                r#"UPDATE events
-                   SET payload = CASE
-                     WHEN payload ? 'BarberProfileCreated' THEN
-                       jsonb_set(jsonb_set(jsonb_set(jsonb_set(
-                         payload,
-                         '{BarberProfileCreated,owner_user_id}', to_jsonb($2::TEXT), FALSE),
-                         '{BarberProfileCreated,display_name}', to_jsonb('Deleted account'::TEXT), FALSE),
-                         '{BarberProfileCreated,specialties}', '[]'::JSONB, FALSE),
-                         '{BarberProfileCreated,is_listed}', 'false'::JSONB, FALSE)
-                     WHEN payload ? 'MobileServiceAreasSet' THEN
-                       jsonb_set(jsonb_set(payload,
-                         '{MobileServiceAreasSet,actor_user_id}', to_jsonb($2::TEXT), FALSE),
-                         '{MobileServiceAreasSet,area_ids}', '[]'::JSONB, FALSE)
-                     ELSE payload END
-                   WHERE aggregate_type = 'BarberProfile' AND aggregate_id = $1::TEXT"#,
-            ).bind(barber_id).bind(&nil_id).execute(&mut *tx).await
-                .map_err(super::db_err("account_deletion.finish.redact_barber_events"))?;
         }
+
+        // Redact the event stream by its original owner reference rather than
+        // relying exclusively on the relational profile projection. This also
+        // covers a profile-created event whose asynchronous projection had not
+        // completed when account deletion began.
+        let nil_id = Uuid::nil().to_string();
+        sqlx::query(
+            r#"UPDATE events AS profile_event
+               SET payload = CASE
+                 WHEN profile_event.payload ? 'BarberProfileCreated' THEN
+                   jsonb_set(jsonb_set(jsonb_set(jsonb_set(
+                     profile_event.payload,
+                     '{BarberProfileCreated,owner_user_id}', to_jsonb($2::TEXT), FALSE),
+                     '{BarberProfileCreated,display_name}', to_jsonb('Deleted account'::TEXT), FALSE),
+                     '{BarberProfileCreated,specialties}', '[]'::JSONB, FALSE),
+                     '{BarberProfileCreated,is_listed}', 'false'::JSONB, FALSE)
+                 WHEN profile_event.payload ? 'MobileServiceAreasSet' THEN
+                   jsonb_set(jsonb_set(profile_event.payload,
+                     '{MobileServiceAreasSet,actor_user_id}', to_jsonb($2::TEXT), FALSE),
+                     '{MobileServiceAreasSet,area_ids}', '[]'::JSONB, FALSE)
+                 ELSE profile_event.payload
+               END
+               WHERE profile_event.aggregate_type = 'BarberProfile'
+                 AND profile_event.aggregate_id IN (
+                    SELECT created_event.aggregate_id
+                    FROM events AS created_event
+                    WHERE created_event.aggregate_type = 'BarberProfile'
+                      AND created_event.event_type = 'BarberProfileCreated'
+                      AND created_event.payload->'BarberProfileCreated'->>'owner_user_id' = $1::TEXT
+                 )"#,
+        )
+        .bind(user_id)
+        .bind(&nil_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(super::db_err("account_deletion.finish.redact_barber_events"))?;
 
         // Keep the user's Cloudinary ownership UUID only in the cleanup queue,
         // where the existing worker requires it to validate and delete each asset.
