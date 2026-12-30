@@ -1,0 +1,60 @@
+name: Server notification checks
+
+on:
+  pull_request:
+    paths:
+      - "server/**"
+      - ".github/workflows/server-notifications.yml"
+  push:
+    branches:
+      - feat/b2-shop-domain-foundation
+    paths:
+      - "server/**"
+      - ".github/workflows/server-notifications.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Rust tests with isolated Redis
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Compile tests
+        run: cargo test --no-run
+
+      - name: Run default test suite
+        run: cargo test -- --quiet
+
+      - name: Exercise live Redis disconnect and reconnect
+        env:
+          TEST_REDIS_URL: redis://127.0.0.1:6379
+        run: cargo test reconnects_after_redis_terminates_the_pubsub_connection -- --ignored --nocapture

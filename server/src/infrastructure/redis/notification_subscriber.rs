@@ -281,7 +281,12 @@ mod tests {
             .await
             .expect("first wake-up timed out")
             .expect("first wake-up should reach the local fan-out");
-        assert_eq!(first.notification_id, first_id);
+        assert_eq!(
+            first,
+            super::NotificationRealtimeEvent::Notification {
+                notification_id: first_id
+            }
+        );
 
         let killed_connections: i64 = redis::cmd("CLIENT")
             .arg("KILL")
