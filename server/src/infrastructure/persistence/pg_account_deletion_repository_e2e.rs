@@ -29,11 +29,8 @@ use crate::{
         pg_shop_repository::PgShopRepository,
     },
 };
-use crate::application::ports::{
-    account_deletion_repository::{
-        AccountDeletionFinish, AccountDeletionRepository, AccountDeletionStart,
-    },
-    barber_profile_repository::BarberProfileRepository,
+use crate::application::ports::account_deletion_repository::{
+    AccountDeletionFinish, AccountDeletionStart,
 };
 
 async fn connect_test_database() -> PgPool {
