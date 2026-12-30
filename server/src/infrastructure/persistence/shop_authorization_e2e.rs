@@ -265,14 +265,18 @@ async fn shop_authorization_is_scoped_to_each_membership_and_aggregate() {
             .is_empty(),
         "manager authority from tenant A must not expose tenant B assignments"
     );
+    let tenant_b_grants = shops
+        .list_manager_grants(owner_b, shop_b.shop_id)
+        .await
+        .expect("tenant B owner can list its manager grants");
     assert_eq!(
-        shops
-            .list_manager_grants(owner_b, shop_b.shop_id)
-            .await
-            .expect("tenant B owner can list its manager grants")
-            .len(),
+        tenant_b_grants.len(),
         1,
         "tenant B must contain a manager grant for the cross-tenant read test"
+    );
+    assert_eq!(
+        tenant_b_grants[0].manager_grant_id,
+        manager_b_invitation.manager_grant_id
     );
     assert!(
         shops
@@ -396,10 +400,4 @@ async fn shop_authorization_is_scoped_to_each_membership_and_aggregate() {
         "the member's own assignment must not grant the manager roster endpoint"
     );
 
-    // The pending manager grant belongs to B and is deliberately not accepted
-    // by the A manager. It remains visible only through the owner-scoped B query.
-    assert_eq!(
-        manager_b_invitation.shop_id,
-        shop_b.shop_id
-    );
 }
