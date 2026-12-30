@@ -197,7 +197,16 @@ impl PgBarberProfileProjectionQuery {
                 // Keep the profile's modification timestamp, selected-area
                 // relation and audit event in this same projection transaction.
                 let updated_profile = sqlx::query(
-                    "UPDATE barber_profiles SET updated_at = $2 WHERE barber_id = $1 AND user_id = $3",
+                    "UPDATE barber_profiles
+                     SET updated_at = $2
+                     WHERE barber_id = $1
+                       AND (
+                           user_id = $3
+                           OR (
+                               $3 = '00000000-0000-0000-0000-000000000000'::UUID
+                               AND user_id IS NULL
+                           )
+                       )",
                 )
                 .bind(barber_id)
                 .bind(updated_at)
