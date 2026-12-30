@@ -7,6 +7,10 @@ use crate::domain::user::active_workspace::ActiveWorkspace;
 
 use super::repo_error::RepoError;
 
+/// Errors from an external delivery provider. The worker persists the message
+/// for diagnostics and schedules the outbox job for retry.
+pub type NotificationDispatchError = Box<dyn std::error::Error + Send + Sync>;
+
 /// One durable inbox item for one account in one broad application workspace.
 ///
 /// Shop membership, manager, ownership and branch-assignment notifications
@@ -66,6 +70,18 @@ pub struct NotificationOutboxJob {
     pub attempt_count: i32,
 }
 
+/// A channel-specific adapter. Each delivery worker is constructed with one
+/// dispatcher and can only claim jobs for that dispatcher's channel.
+#[async_trait]
+pub trait NotificationDispatcher: Send + Sync {
+    fn channel(&self) -> NotificationDeliveryChannel;
+
+    async fn dispatch(
+        &self,
+        job: &NotificationOutboxJob,
+    ) -> Result<(), NotificationDispatchError>;
+}
+
 /// Read operations are always scoped by both the authenticated account and
 /// its active workspace. Implementations must not accept a client-provided
 /// account identity in place of the authenticated user ID.
@@ -95,13 +111,15 @@ pub trait NotificationRepository: Send + Sync {
     ) -> Result<bool, RepoError>;
 }
 
-/// Durable dispatch claims are leased so multiple API instances can run
-/// workers safely. A stale worker cannot acknowledge or reschedule a job
-/// after another worker has acquired its expired lease.
+/// Durable dispatch claims are leased so multiple instances of the same
+/// channel worker can run safely. A worker cannot claim another channel's jobs.
+/// A stale worker cannot acknowledge or reschedule a job after another worker
+/// has acquired its expired lease.
 #[async_trait]
 pub trait NotificationOutbox: Send + Sync {
     async fn claim_next(
         &self,
+        channel: NotificationDeliveryChannel,
         lease_token: Uuid,
         lease_seconds: i64,
     ) -> Result<Option<NotificationOutboxJob>, RepoError>;
