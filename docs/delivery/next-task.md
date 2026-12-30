@@ -4,17 +4,29 @@
 **Repository:** `ELHouGC/barberaus`  
 **Implementation branch:** `feat/b2-shop-domain-foundation`  
 **B2 review PR:** [#25 — Shop foundation, membership and lifecycle workflows](https://github.com/ELHouGC/barberaus/pull/25), open and unmerged  
-**Latest user-verified code HEAD:** `5503f03bce668bd0e3cacd7bcfa5e702b4ad7247`  
+**Latest user-verified code commit:** `5503f03bce668bd0e3cacd7bcfa5e702b4ad7247`; current implementation head also contains the first ADR-0008 workspace/tenant-authorization increment and is awaiting local verification.  
 **Latest user-reported notification verification:** at `583d6e52568bfd89a05c4c83b3d8eafc34dcd18b`, `cargo fmt --all` and `cargo test --no-run` completed; full `cargo test` reported **182 passed, 0 failed, 6 ignored**; the live Redis reconnect test reported **1 passed**. This predates account deletion and is not verification of the current head.  
 **Latest implementation:** resumable non-owner account deletion, guarded authentication/session creation, Shop-aggregate relationship cleanup, recovery worker and anonymization are implemented and locally verified. At `5503f03`, the user reports **182 passed, 0 failed, 10 ignored** in the full suite and **4 passed, 0 failed** across the four ignored account-deletion E2Es.  
 **Current milestone:** B2 — Shops, memberships, branches and local mobile service areas.
 
 **Remaining B2 backend sequence:**
-1. **Complete.** Account deletion was locally verified by the user at `5503f03`: full suite **182 passed, 0 failed, 10 ignored**; `cargo test account_deletion -- --ignored --nocapture`: **4 passed, 0 failed**. `cargo fmt --check` and standalone `cargo test --no-run` were not reported for this commit.
-2. Finalize selected-shop tenant context and complete server-side cross-tenant authorization/tests under [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md).
-3. Prove authenticated streaming-fetch, cancellation, reconnect and REST catch-up on Android and iOS before enabling SSE in native clients. Device registration and FCM/APNs remain separate future delivery work.
+1. **Complete.** Account deletion was locally verified by the user at `5503f03`: full suite **182 passed, 0 failed, 10 ignored**; account-deletion E2Es **4 passed, 0 failed**.
+2. Locally verify the new ADR-0008 increment: `cargo fmt --all -- --check`, `cargo test barber_workspace_context -- --nocapture`, `cargo test --no-run`, the full `cargo test` suite, and `cargo test shop_authorization_is_scoped_to_each_membership_and_aggregate -- --ignored --nocapture` against a dedicated PostgreSQL/PostGIS `TEST_DATABASE_URL`.
+3. Complete the endpoint/read/write tenant-isolation audit and add any missing adversarial cases under [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md), then accept the ADR and B2 backend contract.
+4. Prove authenticated streaming-fetch, cancellation, reconnect and REST catch-up on Android and iOS before enabling SSE in native clients. Device registration and FCM/APNs remain separate future delivery work.
 
 After B2 backend acceptance, integrate selected-shop switching and the remaining B2 frontend workflows. Start B3 only after that frontend pass.
+
+## ADR-0008 implementation increment (local verification pending)
+
+Implemented on the branch:
+- Added `BarberAuthContext`, an authenticated extractor that requires the JWT's `BARBER` workspace claim.
+- Replaced the authenticated context in all 40 shop handlers; the router continues to apply `require_auth`.
+- Added three unit tests for BARBER acceptance, CLIENT rejection and missing auth claims.
+- Added ignored PostgreSQL/PostGIS E2E coverage for cross-shop role isolation, foreign resource IDs, read-model scoping, manager revocation and per-shop branch assignments. Run it with `TEST_DATABASE_URL`:
+  `cargo test shop_authorization_is_scoped_to_each_membership_and_aggregate -- --ignored --nocapture`.
+
+This is the workspace boundary, not the final tenant authorization audit. A selected `shop_id` remains an untrusted route input and every operation must independently validate current persisted shop permissions. No `active_shop_id` token claim or shop-switch endpoint was added. See [ADR-0008](decisions/ADR-0008-shop-tenant-context-and-switching.md).
 
 ## Current state
 
