@@ -18,14 +18,14 @@ use crate::{
             ShopInvitationResponse, ShopManagerGrantResponse, ShopManagerInvitationResponse,
             ShopMemberResponse, ShopSummaryResponse,
         },
-        http::extractors::auth_context::AuthContext,
+        http::extractors::auth_context::BarberAuthContext,
         response::ApiResponse,
     },
 };
 
 pub async fn request_shop_branch_assignment(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, branch_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<BranchAssignmentCreatedResponse>>, AppError> {
     let assignment = state
@@ -38,7 +38,7 @@ pub async fn request_shop_branch_assignment(
 
 pub async fn list_shop_branch_assignments(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
 ) -> Result<Json<ApiResponse<Vec<ShopBranchAssignmentResponse>>>, AppError> {
     let assignments = state
@@ -54,7 +54,7 @@ pub async fn list_shop_branch_assignments(
 
 pub async fn list_my_shop_branch_assignments(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
 ) -> Result<Json<ApiResponse<Vec<ShopBranchAssignmentResponse>>>, AppError> {
     let assignments = state
@@ -70,7 +70,7 @@ pub async fn list_my_shop_branch_assignments(
 
 pub async fn approve_shop_branch_assignment(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, assignment_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -82,7 +82,7 @@ pub async fn approve_shop_branch_assignment(
 
 pub async fn reject_shop_branch_assignment(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, assignment_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -94,7 +94,7 @@ pub async fn reject_shop_branch_assignment(
 
 pub async fn withdraw_shop_branch_assignment(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, assignment_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -106,7 +106,7 @@ pub async fn withdraw_shop_branch_assignment(
 
 pub async fn end_shop_branch_assignment(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, assignment_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -118,7 +118,7 @@ pub async fn end_shop_branch_assignment(
 
 pub async fn list_my_shops(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
 ) -> Result<Json<ApiResponse<Vec<ShopSummaryResponse>>>, AppError> {
     let shops = state
         .shop_app
@@ -133,7 +133,7 @@ pub async fn list_my_shops(
 
 pub async fn submit_shop_join_request(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
 ) -> Result<Json<ApiResponse<MembershipRequestResponse>>, AppError> {
     let request = state
@@ -146,7 +146,7 @@ pub async fn submit_shop_join_request(
 
 pub async fn list_my_shop_invitations(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
 ) -> Result<Json<ApiResponse<Vec<PendingShopInvitationResponse>>>, AppError> {
     let invitations = state
         .shop_app
@@ -161,7 +161,7 @@ pub async fn list_my_shop_invitations(
 
 pub async fn invite_shop_barber(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
     payload: Result<Json<InviteShopBarberRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<ShopInvitationResponse>>, AppError> {
@@ -181,7 +181,7 @@ pub async fn invite_shop_barber(
 
 pub async fn accept_shop_invitation(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -193,7 +193,7 @@ pub async fn accept_shop_invitation(
 
 pub async fn decline_shop_invitation(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -205,7 +205,7 @@ pub async fn decline_shop_invitation(
 
 pub async fn list_my_shop_manager_invitations(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
 ) -> Result<Json<ApiResponse<Vec<PendingShopManagerInvitationResponse>>>, AppError> {
     let invitations = state
         .shop_app
@@ -220,7 +220,7 @@ pub async fn list_my_shop_manager_invitations(
 
 pub async fn invite_shop_manager(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
     payload: Result<Json<InviteShopManagerRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<ShopManagerInvitationResponse>>, AppError> {
@@ -241,7 +241,7 @@ pub async fn invite_shop_manager(
 
 pub async fn accept_shop_manager_invitation(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, manager_grant_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -253,7 +253,7 @@ pub async fn accept_shop_manager_invitation(
 
 pub async fn decline_shop_manager_invitation(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, manager_grant_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -265,7 +265,7 @@ pub async fn decline_shop_manager_invitation(
 
 pub async fn cancel_shop_manager_invitation(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, manager_grant_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -277,7 +277,7 @@ pub async fn cancel_shop_manager_invitation(
 
 pub async fn revoke_shop_manager_grant(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, manager_grant_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -289,7 +289,7 @@ pub async fn revoke_shop_manager_grant(
 
 pub async fn list_shop_manager_grants(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
 ) -> Result<Json<ApiResponse<Vec<ShopManagerGrantResponse>>>, AppError> {
     let grants = state
@@ -305,7 +305,7 @@ pub async fn list_shop_manager_grants(
 
 pub async fn list_shop_members(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
 ) -> Result<Json<ApiResponse<Vec<ShopMemberResponse>>>, AppError> {
     let members = state
@@ -321,7 +321,7 @@ pub async fn list_shop_members(
 
 pub async fn list_pending_shop_join_requests(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
 ) -> Result<Json<ApiResponse<Vec<PendingShopJoinRequestResponse>>>, AppError> {
     let requests = state
@@ -337,7 +337,7 @@ pub async fn list_pending_shop_join_requests(
 
 pub async fn approve_shop_join_request(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -350,7 +350,7 @@ pub async fn approve_shop_join_request(
 
 pub async fn reject_shop_join_request(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -363,7 +363,7 @@ pub async fn reject_shop_join_request(
 
 pub async fn withdraw_shop_join_request(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -376,7 +376,7 @@ pub async fn withdraw_shop_join_request(
 
 pub async fn terminate_shop_membership(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, membership_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -389,7 +389,7 @@ pub async fn terminate_shop_membership(
 
 pub async fn leave_shop(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state.shop_app.leave_shop(auth.user_id(), shop_id).await?;
@@ -399,7 +399,7 @@ pub async fn leave_shop(
 
 pub async fn list_my_pending_ownership_transfers(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
 ) -> Result<Json<ApiResponse<Vec<PendingShopOwnershipTransferResponse>>>, AppError> {
     let transfers = state
         .shop_app
@@ -413,7 +413,7 @@ pub async fn list_my_pending_ownership_transfers(
 
 pub async fn propose_shop_ownership_transfer(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
     payload: Result<Json<ProposeOwnershipTransferRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<OwnershipTransferResponse>>, AppError> {
@@ -440,7 +440,7 @@ pub async fn propose_shop_ownership_transfer(
 
 pub async fn accept_shop_ownership_transfer(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, transfer_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -452,7 +452,7 @@ pub async fn accept_shop_ownership_transfer(
 
 pub async fn reject_shop_ownership_transfer(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, transfer_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -464,7 +464,7 @@ pub async fn reject_shop_ownership_transfer(
 
 pub async fn withdraw_shop_ownership_transfer(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, transfer_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -476,7 +476,7 @@ pub async fn withdraw_shop_ownership_transfer(
 
 pub async fn create_my_shop(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     headers: HeaderMap,
     payload: Result<Json<CreateShopRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<ShopCreatedResponse>>, AppError> {
@@ -523,7 +523,7 @@ pub async fn create_my_shop(
 
 pub async fn create_shop_branch(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
     payload: Result<Json<CreateShopBranchRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<BranchCreatedResponse>>, AppError> {
@@ -553,7 +553,7 @@ pub async fn create_shop_branch(
 
 pub async fn deactivate_shop_branch(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, branch_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -566,7 +566,7 @@ pub async fn deactivate_shop_branch(
 
 pub async fn reactivate_shop_branch(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path((shop_id, branch_id)): Path<(uuid::Uuid, uuid::Uuid)>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state
@@ -579,7 +579,7 @@ pub async fn reactivate_shop_branch(
 
 pub async fn publish_shop(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state.shop_app.publish_shop(auth.user_id(), shop_id).await?;
@@ -588,7 +588,7 @@ pub async fn publish_shop(
 
 pub async fn set_shop_visibility(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
     payload: Result<Json<SetShopVisibilityRequest>, JsonRejection>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
@@ -608,7 +608,7 @@ pub async fn set_shop_visibility(
 
 pub async fn close_shop(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state.shop_app.close_shop(auth.user_id(), shop_id).await?;
@@ -617,7 +617,7 @@ pub async fn close_shop(
 
 pub async fn reopen_shop(
     State(state): State<AppState>,
-    auth: AuthContext,
+    auth: BarberAuthContext,
     Path(shop_id): Path<uuid::Uuid>,
 ) -> Result<Json<ApiResponse<()>>, AppError> {
     state.shop_app.reopen_shop(auth.user_id(), shop_id).await?;
