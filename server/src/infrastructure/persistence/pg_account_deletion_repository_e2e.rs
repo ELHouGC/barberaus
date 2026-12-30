@@ -200,6 +200,10 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
         AccountDeletionStart::Started
     );
     assert!(repository.is_deletion_blocked(user_id).await.unwrap());
+    assert_eq!(
+        repository.list_pending_deletions(10).await.unwrap(),
+        vec![user_id]
+    );
     assert!(repository
         .list_current_shop_memberships(user_id)
         .await
@@ -407,4 +411,57 @@ async fn account_deletion_anonymizes_barber_profile_without_losing_event_history
     // rediscovered as owned by an account after the tombstone is committed.
     let owner_repo = PgBarberProfileRepository::new(pool.clone());
     assert!(owner_repo.get_owner_user_id_for_barber(barber_id).await.unwrap().is_none());
+}
+
+
+#[tokio::test]
+#[ignore = "requires a dedicated PostgreSQL/PostGIS database in TEST_DATABASE_URL"]
+async fn account_deletion_refuses_shop_owners_until_ownership_is_transferred() {
+    let pool = connect_test_database().await;
+    let owner_id = Uuid::new_v4();
+    let shop_id = Uuid::new_v4();
+    let owner_membership_id = Uuid::new_v4();
+    seed_account(&pool, owner_id).await;
+
+    let mut tx = pool.begin().await.expect("begin owner shop seed");
+    sqlx::query(
+        r#"INSERT INTO shops (shop_id, owner_user_id, owner_membership_id, name)
+           VALUES ($1, $2, $3, 'Account Deletion Owner Test Shop')"#,
+    )
+    .bind(shop_id)
+    .bind(owner_id)
+    .bind(owner_membership_id)
+    .execute(&mut *tx)
+    .await
+    .expect("seed shop owner pointer");
+    sqlx::query(
+        r#"INSERT INTO shop_memberships
+           (membership_id, shop_id, user_id, membership_origin, membership_status,
+            member_role, created_by_user_id, created_at, decided_at)
+           VALUES ($1, $2, $3, 'owner_created', 'active', 'owner', $3, NOW(), NOW())"#,
+    )
+    .bind(owner_membership_id)
+    .bind(shop_id)
+    .bind(owner_id)
+    .execute(&mut *tx)
+    .await
+    .expect("seed owner membership");
+    tx.commit().await.expect("commit owner shop seed");
+
+    let repository = PgAccountDeletionRepository::new(pool.clone());
+    assert_eq!(
+        repository.begin_deletion(owner_id).await.unwrap(),
+        AccountDeletionStart::OwnsShop
+    );
+    assert!(!repository.is_deletion_blocked(owner_id).await.unwrap());
+
+    let deletion_requested_at: Option<chrono::DateTime<chrono::Utc>> =
+        sqlx::query_scalar(
+            "SELECT deletion_requested_at FROM user_credentials WHERE user_id = $1",
+        )
+        .bind(owner_id)
+        .fetch_one(&pool)
+        .await
+        .expect("read owner deletion state");
+    assert!(deletion_requested_at.is_none());
 }
