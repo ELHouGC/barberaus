@@ -1,12 +1,15 @@
 use std::{sync::Arc, time::Duration as StdDuration};
 
 use chrono::{Duration as ChronoDuration, Utc};
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::application::ports::{
     notification::{NotificationDeliveryChannel, NotificationDispatcher, NotificationOutbox},
     repo_error::RepoError,
 };
+
+use super::worker_shutdown::sleep_or_shutdown;
 
 const CLAIM_LEASE_SECONDS: i64 = 300;
 const POLL_INTERVAL: StdDuration = StdDuration::from_secs(2);
@@ -43,21 +46,41 @@ impl NotificationOutboxWorker {
 
     /// Multiple instances of the same channel worker may run concurrently.
     /// PostgreSQL SKIP LOCKED and lease tokens coordinate ownership.
-    pub async fn run(self: Arc<Self>) {
+    ///
+    /// Shutdown stops new claims immediately after the current iteration and
+    /// interrupts idle/error polling. A claimed dispatch is allowed to finish;
+    /// if the process is forcibly stopped, the database lease makes it
+    /// recoverable by another worker after expiry.
+    pub async fn run(self: Arc<Self>, mut shutdown: watch::Receiver<bool>) {
         loop {
+            if *shutdown.borrow() {
+                break;
+            }
+
             match self.process_next().await {
                 Ok(true) => continue,
-                Ok(false) => tokio::time::sleep(POLL_INTERVAL).await,
+                Ok(false) => {
+                    if sleep_or_shutdown(&mut shutdown, POLL_INTERVAL).await {
+                        break;
+                    }
+                }
                 Err(error) => {
                     tracing::error!(
                         channel = self.channel.as_db_value(),
                         ?error,
                         "Notification outbox worker iteration failed"
                     );
-                    tokio::time::sleep(ERROR_POLL_INTERVAL).await;
+                    if sleep_or_shutdown(&mut shutdown, ERROR_POLL_INTERVAL).await {
+                        break;
+                    }
                 }
             }
         }
+
+        tracing::info!(
+            channel = self.channel.as_db_value(),
+            "Notification outbox worker stopped"
+        );
     }
 
     async fn process_next(&self) -> Result<bool, RepoError> {
