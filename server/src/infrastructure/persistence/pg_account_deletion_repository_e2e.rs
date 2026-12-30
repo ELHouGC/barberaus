@@ -217,9 +217,10 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
     .await
     .expect("seed verification recovery job");
     sqlx::query(
-        "INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, 'legacy-test-hash', NOW() + INTERVAL '1 day')",
+        "INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 day')",
     )
     .bind(user_id)
+    .bind(format!("legacy-test-hash-{user_id}"))
     .execute(&pool)
     .await
     .expect("seed legacy refresh token");
