@@ -1,6 +1,6 @@
 # ADR-0010 — Account deletion and retained history
 
-- **Status:** Proposed — implementation is present on PR #25; local verification and product/privacy review are pending
+- **Status:** Proposed — implementation is present on PR #25 and locally verified at `5503f03`; product/privacy review is pending
 - **Date:** 2026-12-30
 - **Decision owners:** Product owner / engineering
 - **Scope:** Non-owner account deletion across identity, BarberProfile, shop memberships, branch assignments, notifications, sessions and saved avatar assets
@@ -68,16 +68,11 @@ Implementation locations:
 - `server/migrations/20261230231500_b2_account_deletion_serialized_guards.sql`
 - `server/src/infrastructure/persistence/pg_account_deletion_repository_e2e.rs`
 
-The account-deletion increment at PR #25 head `c81ab6985381e0138b3ca5568cdb01eb71bdc4d5` has **not yet been locally verified**. Use a dedicated empty PostgreSQL/PostGIS test database and an isolated disposable Redis container for the service-level case:
+User-reported local verification at code commit `5503f03bce668bd0e3cacd7bcfa5e702b4ad7247` (2026-12-30):
 
-```powershell
-$env:TEST_DATABASE_URL = "postgres://[test-user]:[password]@127.0.0.1:5432/barberaus_account_deletion_test"
-$env:TEST_REDIS_URL = "redis://127.0.0.1:6389"
+- `cargo test -- --quiet`: **182 passed, 0 failed, 10 ignored** (192 discovered).
+- `cargo test account_deletion -- --ignored --nocapture`: **4 passed, 0 failed** (188 filtered out). This exercised all four ignored account-deletion E2Es, including the ShopApp relationship-exit/notification scenario backed by Redis.
+- The Cargo run emitted the existing non-fatal dead-code warning for `AccessError::TenantContextRequired` and `MembershipNotFound`; no test failures were reported.
+- `cargo fmt --check` and a standalone `cargo test --no-run` were not included in the reported commands; `cargo test` compiled the test binary before execution.
 
-cargo fmt --all -- --check
-cargo test --no-run
-cargo test -- --quiet
-cargo test account_deletion -- --ignored --nocapture
-```
-
-Do not point `TEST_REDIS_URL` at a shared development or production Redis instance.
+The four ignored E2Es require a dedicated PostgreSQL/PostGIS `TEST_DATABASE_URL`; the ShopApp/Redis scenario additionally requires an isolated disposable `TEST_REDIS_URL`. Never use a shared development or production Redis instance. These are user-reported local results, not CI results.
