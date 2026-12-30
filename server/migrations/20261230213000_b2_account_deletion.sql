@@ -105,6 +105,13 @@ BEGIN
             EXCEPTION WHEN invalid_text_representation THEN
                 RETURN NEW;
             END;
+
+            -- A deleted profile is retained only as anonymous historical data.
+            -- It must never accept additional aggregate events.
+            IF NOT FOUND OR account_uuid IS NULL THEN
+                RAISE EXCEPTION 'barber profile owner is no longer active'
+                    USING ERRCODE = '55000';
+            END IF;
         END IF;
     ELSE
         RETURN NEW;

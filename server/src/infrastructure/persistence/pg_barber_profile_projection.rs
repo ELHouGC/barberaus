@@ -168,7 +168,7 @@ impl PgBarberProfileProjectionQuery {
                         barber_id, user_id, display_name, specialties, is_listed,
                         created_at, updated_at
                     )
-                    VALUES ($1, $2, $3, $4, $5, $6, $6)
+                    VALUES ($1, NULLIF($2, '00000000-0000-0000-0000-000000000000'::UUID), $3, $4, $5, $6, $6)
                     "#,
                 )
                 .bind(barber_id)
@@ -250,7 +250,7 @@ impl PgBarberProfileProjectionQuery {
         .bind(barber_id)
         .bind(event_sequence)
         .bind(event_type)
-        .bind(Some(actor_user_id))
+        .bind((!actor_user_id.is_nil()).then_some(actor_user_id))
         .bind(event_payload)
         .bind(occurred_at)
         .execute(&mut *tx)
