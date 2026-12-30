@@ -38,6 +38,7 @@ pub enum AccountDeletionFinish {
 #[async_trait]
 pub trait AccountDeletionRepository: Send + Sync {
     async fn begin_deletion(&self, user_id: Uuid) -> Result<AccountDeletionStart, RepoError>;
+    async fn list_pending_deletions(&self, limit: i64) -> Result<Vec<Uuid>, RepoError>;
     async fn list_current_shop_memberships(
         &self,
         user_id: Uuid,

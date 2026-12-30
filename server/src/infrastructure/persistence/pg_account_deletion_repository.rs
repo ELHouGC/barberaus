@@ -94,6 +94,23 @@ impl AccountDeletionRepository for PgAccountDeletionRepository {
         })
     }
 
+    async fn list_pending_deletions(&self, limit: i64) -> Result<Vec<Uuid>, RepoError> {
+        sqlx::query_scalar(
+            r#"
+            SELECT user_id
+            FROM user_credentials
+            WHERE deletion_requested_at IS NOT NULL
+              AND deleted_at IS NULL
+            ORDER BY deletion_requested_at ASC, user_id ASC
+            LIMIT $1
+            "#,
+        )
+        .bind(limit.clamp(1, 500))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(super::db_err("account_deletion.list_pending"))
+    }
+
     async fn list_current_shop_memberships(
         &self,
         user_id: Uuid,

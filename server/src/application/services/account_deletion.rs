@@ -1,6 +1,7 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use deadpool_redis::Pool as RedisPool;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::{
@@ -33,7 +34,49 @@ impl AccountDeletionService {
     }
 
     pub async fn is_deletion_blocked(&self, user_id: Uuid) -> Result<bool, AppError> {
-        self.repository.is_deletion_blocked(user_id).await.map_err(Into::into)
+        self.repository
+            .is_deletion_blocked(user_id)
+            .await
+            .map_err(Into::into)
+    }
+
+    /// Reconciles any interrupted deletion sagas after process startup and
+    /// periodically. This avoids leaving an account permanently blocked when
+    /// the initiating access token expires or the client goes offline.
+    pub async fn run(&self, mut shutdown: watch::Receiver<bool>) {
+        let mut interval = tokio::time::interval(Duration::from_secs(30));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+        loop {
+            tokio::select! {
+                changed = shutdown.changed() => {
+                    if changed.is_err() || *shutdown.borrow() {
+                        break;
+                    }
+                }
+                _ = interval.tick() => {
+                    match self.repository.list_pending_deletions(50).await {
+                        Ok(user_ids) => {
+                            for user_id in user_ids {
+                                if let Err(error) = self.delete_account(user_id).await {
+                                    tracing::warn!(
+                                        user_id = %user_id,
+                                        error = %error,
+                                        "Account deletion recovery attempt failed; it will be retried"
+                                    );
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            tracing::error!(
+                                error = %error,
+                                "Failed to load pending account deletions"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     pub async fn delete_account(&self, user_id: Uuid) -> Result<(), AppError> {
@@ -42,10 +85,7 @@ impl AccountDeletionService {
             AccountDeletionStart::OwnsShop => {
                 return Err(AppError::Conflict(ConflictKind::AccountOwnsShop));
             }
-            AccountDeletionStart::AlreadyCompleted => {
-                session_management::terminate_all_user_sessions(&self.redis_pool, user_id).await?;
-                return Ok(());
-            }
+            AccountDeletionStart::AlreadyCompleted => return Ok(()),
             AccountDeletionStart::Started | AccountDeletionStart::AlreadyPending => {}
         }
 

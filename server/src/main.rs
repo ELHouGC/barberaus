@@ -117,6 +117,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
+    let account_deletion_worker = Arc::clone(&app_state.account_deletion);
+    let account_deletion_shutdown_rx = shutdown_rx.clone();
+    let mut account_deletion_worker_handle = tokio::spawn(async move {
+        account_deletion_worker
+            .run(account_deletion_shutdown_rx)
+            .await;
+    });
+
     let recovery_worker = Arc::clone(&app_state.verification_recovery);
     let recovery_shutdown_rx = shutdown_rx.clone();
     let mut recovery_worker_handle = tokio::spawn(async move {
@@ -200,6 +208,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Also request shutdown if the HTTP server returns because of an error.
     let _ = shutdown_tx.send(true);
 
+    await_worker_shutdown("account_deletion", &mut account_deletion_worker_handle).await;
     await_worker_shutdown("verification_recovery", &mut recovery_worker_handle).await;
     await_worker_shutdown("avatar_asset_cleanup", &mut avatar_cleanup_worker_handle).await;
     await_worker_shutdown("notification_realtime", &mut notification_worker_handle).await;
