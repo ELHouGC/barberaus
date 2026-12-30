@@ -5,22 +5,23 @@ use serde_json::json;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
 
+use crate::application::ports::account_deletion_repository::{
+    AccountDeletionFinish, AccountDeletionStart,
+};
 use crate::{
     application::{
         barber_profile_app::BarberProfileApp,
         ports::{
             account_deletion_repository::AccountDeletionRepository,
-            barber_profile_repository::BarberProfileRepository,
-            shop_repository::ShopRepository,
+            barber_profile_repository::BarberProfileRepository, shop_repository::ShopRepository,
         },
+        services::account_deletion::AccountDeletionService,
         services::mobile_service_area_catalog::MobileServiceAreaCatalogService,
         shop_app::ShopApp,
-        services::account_deletion::AccountDeletionService,
     },
     cqrs::{create_barber_profile_cqrs, create_shop_cqrs},
     domain::{
-        barber_profile::aggregate::barber_profile_id_for_user,
-        shop::aggregate::NewShopBranch,
+        barber_profile::aggregate::barber_profile_id_for_user, shop::aggregate::NewShopBranch,
     },
     infrastructure::persistence::{
         pg_account_deletion_repository::PgAccountDeletionRepository,
@@ -28,9 +29,6 @@ use crate::{
         pg_geographic_area_repository::PgGeographicAreaRepository,
         pg_shop_repository::PgShopRepository,
     },
-};
-use crate::application::ports::account_deletion_repository::{
-    AccountDeletionFinish, AccountDeletionStart,
 };
 
 async fn connect_test_database() -> PgPool {
@@ -70,28 +68,25 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
     seed_account(&pool, user_id).await;
 
     let now = chrono::Utc::now();
-    let avatar_url = format!(
-        "https://res.cloudinary.com/test/image/upload/v1/account-deletion/{asset_id}.jpg"
-    );
+    let avatar_url =
+        format!("https://res.cloudinary.com/test/image/upload/v1/account-deletion/{asset_id}.jpg");
 
-    sqlx::query(
-        "INSERT INTO account_views (view_id, payload) VALUES ($1, $2)",
-    )
-    .bind(user_id.to_string())
-    .bind(json!({
-        "user_id": user_id,
-        "identity": {
-            "email": format!("account-deletion-{user_id}@example.test"),
-            "full_name": "Account Deletion Test"
-        },
-        "client_profile": {
-            "is_initialized": true,
-            "selected_styles": ["skin_fade", "classic_cut"]
-        }
-    }))
-    .execute(&pool)
-    .await
-    .expect("seed account view");
+    sqlx::query("INSERT INTO account_views (view_id, payload) VALUES ($1, $2)")
+        .bind(user_id.to_string())
+        .bind(json!({
+            "user_id": user_id,
+            "identity": {
+                "email": format!("account-deletion-{user_id}@example.test"),
+                "full_name": "Account Deletion Test"
+            },
+            "client_profile": {
+                "is_initialized": true,
+                "selected_styles": ["skin_fade", "classic_cut"]
+            }
+        }))
+        .execute(&pool)
+        .await
+        .expect("seed account view");
 
     sqlx::query(
         r#"INSERT INTO events
@@ -243,11 +238,13 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
             .contains(&user_id),
         "the pending-deletion worker query should include this account"
     );
-    assert!(repository
-        .list_current_shop_memberships(user_id)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        repository
+            .list_current_shop_memberships(user_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     assert_eq!(
         repository.finish_deletion(user_id).await.unwrap(),
@@ -267,13 +264,12 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
     assert!(!active);
     assert!(deleted_at.is_some());
 
-    let avatar_state: (String, bool) = sqlx::query_as(
-        "SELECT status, is_selected FROM avatar_assets WHERE id = $1",
-    )
-    .bind(asset_id)
-    .fetch_one(&pool)
-    .await
-    .expect("read retained avatar cleanup state");
+    let avatar_state: (String, bool) =
+        sqlx::query_as("SELECT status, is_selected FROM avatar_assets WHERE id = $1")
+            .bind(asset_id)
+            .fetch_one(&pool)
+            .await
+            .expect("read retained avatar cleanup state");
     assert_eq!(avatar_state, ("deletion_pending".to_string(), false));
 
     let cleanup_job: (Uuid, String, String) = sqlx::query_as(
@@ -328,7 +324,10 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
         registered_payload["UserRegistered"]["email"],
         format!("deleted+{user_id}@deleted.invalid")
     );
-    assert_eq!(registered_payload["UserRegistered"]["full_name"], "Deleted account");
+    assert_eq!(
+        registered_payload["UserRegistered"]["full_name"],
+        "Deleted account"
+    );
     assert!(registered_payload["UserRegistered"]["date_of_birth"].is_null());
     assert!(registered_payload["UserRegistered"]["gender"].is_null());
     assert_eq!(
@@ -470,9 +469,14 @@ async fn account_deletion_anonymizes_barber_profile_without_losing_event_history
     // Nullable ownership is deliberate. This legacy profile must not be
     // rediscovered as owned by an account after the tombstone is committed.
     let owner_repo = PgBarberProfileRepository::new(pool.clone());
-    assert!(owner_repo.get_owner_user_id_for_barber(barber_id).await.unwrap().is_none());
+    assert!(
+        owner_repo
+            .get_owner_user_id_for_barber(barber_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
-
 
 #[tokio::test]
 #[ignore = "requires a dedicated PostgreSQL/PostGIS database in TEST_DATABASE_URL"]
@@ -516,16 +520,13 @@ async fn account_deletion_refuses_shop_owners_until_ownership_is_transferred() {
     assert!(!repository.is_deletion_blocked(owner_id).await.unwrap());
 
     let deletion_requested_at: Option<chrono::DateTime<chrono::Utc>> =
-        sqlx::query_scalar(
-            "SELECT deletion_requested_at FROM user_credentials WHERE user_id = $1",
-        )
-        .bind(owner_id)
-        .fetch_one(&pool)
-        .await
-        .expect("read owner deletion state");
+        sqlx::query_scalar("SELECT deletion_requested_at FROM user_credentials WHERE user_id = $1")
+            .bind(owner_id)
+            .fetch_one(&pool)
+            .await
+            .expect("read owner deletion state");
     assert!(deletion_requested_at.is_none());
 }
-
 
 fn confirmed_branch(name: &str) -> NewShopBranch {
     NewShopBranch {
@@ -543,8 +544,7 @@ async fn seed_barber_profile(pool: &PgPool, user_id: Uuid, display_name: &str) {
     seed_account(pool, user_id).await;
     let profile_repository: Arc<dyn BarberProfileRepository> =
         Arc::new(PgBarberProfileRepository::new(pool.clone()));
-    let geographic_repository =
-        Arc::new(PgGeographicAreaRepository::new(pool.clone()));
+    let geographic_repository = Arc::new(PgGeographicAreaRepository::new(pool.clone()));
     let catalog = Arc::new(MobileServiceAreaCatalogService::new(
         None,
         geographic_repository,
@@ -587,8 +587,7 @@ async fn account_deletion_leaves_shop_notifies_owner_and_preserves_membership_hi
         profile_repository,
         catalog,
     ));
-    let shop_repository: Arc<dyn ShopRepository> =
-        Arc::new(PgShopRepository::new(pool.clone()));
+    let shop_repository: Arc<dyn ShopRepository> = Arc::new(PgShopRepository::new(pool.clone()));
     let shop_app = Arc::new(ShopApp::new(
         create_shop_cqrs(pool.clone()),
         shop_repository,
@@ -636,7 +635,10 @@ async fn account_deletion_leaves_shop_notifies_owner_and_preserves_membership_hi
     // A pending deletion cannot acquire a new shop relationship. The event
     // trigger rejects the invitation before it can enter the Shop event stream.
     assert_eq!(
-        deletion_repository.begin_deletion(late_invitee_id).await.unwrap(),
+        deletion_repository
+            .begin_deletion(late_invitee_id)
+            .await
+            .unwrap(),
         AccountDeletionStart::Started
     );
     let blocked_invitation = shop_app

@@ -194,10 +194,7 @@ pub async fn switch_workspace(
 /// Install a permanent deletion marker, then remove all refresh credentials
 /// belonging to the account. New sessions and workspace switches check this
 /// marker atomically, so they cannot race the scan and recreate credentials.
-pub async fn terminate_all_user_sessions(
-    redis_pool: &Pool,
-    user_id: Uuid,
-) -> Result<(), AppError> {
+pub async fn terminate_all_user_sessions(redis_pool: &Pool, user_id: Uuid) -> Result<(), AppError> {
     let mut conn = redis_pool.get().await.map_err(redis_down)?;
     let marker_key = format!("account_deletion_pending:{user_id}");
     let _: () = cmd("SET")
@@ -247,7 +244,9 @@ pub async fn terminate_all_user_sessions(
         }
 
         cursor = next_cursor;
-        if cursor == 0 { break; }
+        if cursor == 0 {
+            break;
+        }
     }
 
     Ok(())

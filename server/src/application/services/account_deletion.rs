@@ -30,7 +30,11 @@ impl AccountDeletionService {
         shops: Arc<ShopApp>,
         redis_pool: RedisPool,
     ) -> Self {
-        Self { repository, shops, redis_pool }
+        Self {
+            repository,
+            shops,
+            redis_pool,
+        }
     }
 
     pub async fn is_deletion_blocked(&self, user_id: Uuid) -> Result<bool, AppError> {
@@ -81,7 +85,9 @@ impl AccountDeletionService {
 
     pub async fn delete_account(&self, user_id: Uuid) -> Result<(), AppError> {
         match self.repository.begin_deletion(user_id).await? {
-            AccountDeletionStart::AccountNotFound => return Err(AppError::NotFound(Resource::User)),
+            AccountDeletionStart::AccountNotFound => {
+                return Err(AppError::NotFound(Resource::User));
+            }
             AccountDeletionStart::OwnsShop => {
                 return Err(AppError::Conflict(ConflictKind::AccountOwnsShop));
             }
@@ -94,16 +100,23 @@ impl AccountDeletionService {
         // fallback for access tokens if Redis is unavailable.
         session_management::terminate_all_user_sessions(&self.redis_pool, user_id).await?;
 
-        let memberships = self.repository.list_current_shop_memberships(user_id).await?;
+        let memberships = self
+            .repository
+            .list_current_shop_memberships(user_id)
+            .await?;
         for membership in memberships {
             if let Err(error) = self.transition_shop_relationship(user_id, membership).await {
                 // A command may have committed its event but failed while its
                 // projection was updated. Re-read before treating it as failed.
-                let still_current = self.repository.list_current_shop_memberships(user_id)
+                let still_current = self
+                    .repository
+                    .list_current_shop_memberships(user_id)
                     .await?
                     .iter()
-                    .any(|row| row.shop_id == membership.shop_id
-                        && row.membership_id == membership.membership_id);
+                    .any(|row| {
+                        row.shop_id == membership.shop_id
+                            && row.membership_id == membership.membership_id
+                    });
                 if still_current {
                     return Err(error);
                 }
@@ -134,14 +147,19 @@ impl AccountDeletionService {
                 self.shops.leave_shop(user_id, membership.shop_id).await
             }
             CurrentShopMembershipStatus::PendingApproval => {
-                self.shops.withdraw_join_request(
-                    user_id, membership.shop_id, membership.membership_id
-                ).await
+                self.shops
+                    .withdraw_join_request(user_id, membership.shop_id, membership.membership_id)
+                    .await
             }
             CurrentShopMembershipStatus::PendingAcceptance => {
-                self.shops.decide_shop_invitation(
-                    user_id, membership.shop_id, membership.membership_id, false
-                ).await
+                self.shops
+                    .decide_shop_invitation(
+                        user_id,
+                        membership.shop_id,
+                        membership.membership_id,
+                        false,
+                    )
+                    .await
             }
         }
     }

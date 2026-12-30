@@ -77,7 +77,10 @@ pub async fn require_auth(
     let is_account_deletion_retry =
         req.method() == Method::DELETE && req.uri().path() == "/api/v1/me/account";
     if !is_account_deletion_retry
-        && state.account_deletion.is_deletion_blocked(claims.sub).await?
+        && state
+            .account_deletion
+            .is_deletion_blocked(claims.sub)
+            .await?
     {
         return Err(AppError::Auth(AuthError::InvalidToken));
     }
