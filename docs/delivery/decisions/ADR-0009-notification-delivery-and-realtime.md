@@ -45,9 +45,9 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
 ### 3. Dedicated delivery workers — one per method
 
 - Use a dedicated worker loop for each delivery method, rather than one worker that multiplexes all methods.
-- Workers share the same Rust codebase and PostgreSQL outbox table; they are independent tasks/processes with channel-specific dispatchers, claims, retry schedules and operational failure domains.
-- Initially, workers may run as separate Tokio tasks in the same API process. Separate deployment processes are a later operational scaling decision, not a requirement for the first implementation.
-- Each worker owns only its channel. Failure or backpressure in one method must not delay another method.
+- Workers share the same Rust codebase and PostgreSQL outbox table; they have channel-specific dispatchers, claims, retry schedules and worker loops.
+- Initially, workers may run as separate Tokio tasks in the same API process. This gives logical queue/retry isolation, but not full process or resource isolation because tasks share the runtime and process. Deploy workers as separate processes when stronger resource/failure isolation or independent scaling is required.
+- Each worker owns only its channel. A provider failure or backpressure in one method must not consume the other method's queue; shared-process resource exhaustion remains a reason to separate deployments later.
 - Use bounded exponential retry backoff and lease expiry recovery. Retry exhaustion/dead-letter policy remains a separate operational decision; do not silently discard jobs.
 - Do not create outbox rows for a delivery method until its dispatcher is implemented and enabled. In particular, push rows remain disabled until FCM/APNs registration and dispatch are ready. This prevents a stale pending push backlog.
 
@@ -107,7 +107,7 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
   - `GET /api/v1/me/notifications/unread-count`.
   - `POST /api/v1/me/notifications/{notification_id}/read`.
   - All routes derive account and CLIENT/BARBER workspace from the authenticated session. Cross-account/workspace IDs return the same 404 as missing items.
-- A channel-specific leased outbox worker with bounded exponential retry and lease-token-protected acknowledgement.
+- A channel-specific leased outbox worker with bounded exponential retry and lease-token-protected acknowledgement. The initial loop currently follows the existing worker lifecycle pattern; graceful cancellation/shutdown and metrics are not yet implemented.
 - A Redis Pub/Sub realtime dispatcher that publishes only notification ID, recipient ID and workspace scope. A publish with no subscribers is accepted; clients recover from the PostgreSQL inbox.
 - Realtime outbox jobs are currently created. Push job creation remains disabled until FCM/APNs delivery is ready.
 
