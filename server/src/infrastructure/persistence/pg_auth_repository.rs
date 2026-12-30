@@ -57,6 +57,8 @@ impl UserAuthRepository for PgUserAuthRepository {
             SELECT user_id, email, password_hash, full_name, is_account_active
             FROM user_credentials
             WHERE email = $1
+              AND deletion_requested_at IS NULL
+              AND deleted_at IS NULL
             "#,
         )
         .bind(email)
@@ -130,6 +132,8 @@ impl UserAuthRepository for PgUserAuthRepository {
             SELECT user_id, email, password_hash, full_name, is_account_active
             FROM user_credentials
             WHERE user_id = $1
+              AND deletion_requested_at IS NULL
+              AND deleted_at IS NULL
             "#,
         )
         .bind(id)
