@@ -7,8 +7,9 @@ use uuid::Uuid;
 use crate::{
     application::ports::{
         notification::{
-            NewNotification, NotificationCursor, NotificationDeliveryChannel, NotificationOutbox,
-            NotificationOutboxJob, NotificationRecord, NotificationRepository,
+            NewNotification, NotificationCursor, NotificationDeliveryChannel,
+            NotificationOutbox, NotificationOutboxJob, NotificationRecord,
+            NotificationRepository,
         },
         repo_error::RepoError,
     },
@@ -24,15 +25,18 @@ impl PgNotificationRepository {
         Self { pool }
     }
 
-    /// Insert inbox records and their independent realtime/push dispatch intents
+    /// Insert inbox records and the currently enabled realtime dispatch intent
     /// into the caller's existing PostgreSQL transaction.
+    ///
+    /// Push remains a supported outbox channel, but its rows are deliberately
+    /// not created until the FCM/APNs dispatcher is implemented and enabled.
+    /// This avoids accumulating stale push jobs before a push worker exists.
     ///
     /// Shop projection code must call this before committing the transaction
     /// that also applies the shop event and inserts its audit row. This method
     /// deliberately does not open or commit a transaction of its own.
     ///
     /// Duplicate source-event/recipient/workspace/type combinations are ignored.
-    /// Outbox rows are created only when a new inbox row was inserted.
     pub async fn insert_in_transaction(
         tx: &mut Transaction<'_, Postgres>,
         notifications: &[NewNotification],
@@ -73,23 +77,18 @@ impl PgNotificationRepository {
                 continue;
             };
 
-            for channel in [
-                NotificationDeliveryChannel::Realtime,
-                NotificationDeliveryChannel::Push,
-            ] {
-                sqlx::query(
-                    r#"
-                    INSERT INTO notification_outbox (notification_id, delivery_channel)
-                    VALUES ($1, $2)
-                    ON CONFLICT ON CONSTRAINT uq_notification_outbox_notification_channel
-                    DO NOTHING
-                    "#,
-                )
-                .bind(notification_id)
-                .bind(channel.as_db_value())
-                .execute(&mut **tx)
-                .await?;
-            }
+            sqlx::query(
+                r#"
+                INSERT INTO notification_outbox (notification_id, delivery_channel)
+                VALUES ($1, $2)
+                ON CONFLICT ON CONSTRAINT uq_notification_outbox_notification_channel
+                DO NOTHING
+                "#,
+            )
+            .bind(notification_id)
+            .bind(NotificationDeliveryChannel::Realtime.as_db_value())
+            .execute(&mut **tx)
+            .await?;
 
             inserted_ids.push(notification_id);
         }
@@ -262,6 +261,7 @@ impl NotificationRepository for PgNotificationRepository {
 impl NotificationOutbox for PgNotificationRepository {
     async fn claim_next(
         &self,
+        channel: NotificationDeliveryChannel,
         lease_token: Uuid,
         lease_seconds: i64,
     ) -> Result<Option<NotificationOutboxJob>, RepoError> {
@@ -271,7 +271,8 @@ impl NotificationOutbox for PgNotificationRepository {
             WITH candidate AS (
                 SELECT id
                 FROM notification_outbox
-                WHERE available_at <= CURRENT_TIMESTAMP
+                WHERE delivery_channel = $1
+                  AND available_at <= CURRENT_TIMESTAMP
                   AND (
                     status = 'pending'
                     OR (status = 'processing' AND locked_until <= CURRENT_TIMESTAMP)
@@ -283,9 +284,9 @@ impl NotificationOutbox for PgNotificationRepository {
             UPDATE notification_outbox AS job
             SET
                 status = 'processing',
-                lease_token = $1,
+                lease_token = $2,
                 locked_until = CURRENT_TIMESTAMP
-                    + ($2::DOUBLE PRECISION * INTERVAL '1 second'),
+                    + ($3::DOUBLE PRECISION * INTERVAL '1 second'),
                 attempt_count = attempt_count + 1,
                 updated_at = CURRENT_TIMESTAMP
             FROM candidate, notifications AS notification
@@ -300,6 +301,7 @@ impl NotificationOutbox for PgNotificationRepository {
                 job.attempt_count
             "#,
         )
+        .bind(channel.as_db_value())
         .bind(lease_token)
         .bind(bounded_lease_seconds as f64)
         .fetch_optional(&self.pool)
