@@ -561,8 +561,10 @@ async fn account_deletion_leaves_shop_notifies_owner_and_preserves_membership_hi
     let pool = connect_test_database().await;
     let owner_id = Uuid::new_v4();
     let member_id = Uuid::new_v4();
+    let late_invitee_id = Uuid::new_v4();
     seed_barber_profile(&pool, owner_id, "Deletion E2E Shop Owner").await;
     seed_barber_profile(&pool, member_id, "Deletion E2E Member").await;
+    seed_barber_profile(&pool, late_invitee_id, "Deletion E2E Pending Invitee").await;
 
     let profile_repository: Arc<dyn BarberProfileRepository> =
         Arc::new(PgBarberProfileRepository::new(pool.clone()));
@@ -612,10 +614,43 @@ async fn account_deletion_leaves_shop_notifies_owner_and_preserves_membership_hi
     let deletion_repository: Arc<dyn AccountDeletionRepository> =
         Arc::new(PgAccountDeletionRepository::new(pool.clone()));
     let deletion = AccountDeletionService::new(
-        deletion_repository,
+        Arc::clone(&deletion_repository),
         Arc::clone(&shop_app),
         redis_pool,
     );
+
+    // A pending deletion cannot acquire a new shop relationship. The event
+    // trigger rejects the invitation before it can enter the Shop event stream.
+    assert_eq!(
+        deletion_repository.begin_deletion(late_invitee_id).await.unwrap(),
+        AccountDeletionStart::Started
+    );
+    let blocked_invitation = shop_app
+        .invite_barber(
+            owner_id,
+            shop_id,
+            barber_profile_id_for_user(late_invitee_id),
+        )
+        .await;
+    assert!(blocked_invitation.is_err());
+    let blocked_invitation_events: i64 = sqlx::query_scalar(
+        r#"SELECT COUNT(*)::BIGINT
+           FROM events
+           WHERE aggregate_type = 'Shop'
+             AND aggregate_id = $1
+             AND event_type = 'ShopBarberInvited'
+             AND payload->'ShopBarberInvited'->>'invited_user_id' = $2"#,
+    )
+    .bind(shop_id.to_string())
+    .bind(late_invitee_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("check that a pending account was not invited");
+    assert_eq!(blocked_invitation_events, 0);
+    deletion
+        .delete_account(late_invitee_id)
+        .await
+        .expect("background-safe retry completes a pending deletion");
 
     // Ownership remains a hard guard: a shop owner must transfer the shop first.
     let owner_error = deletion.delete_account(owner_id).await.unwrap_err();
