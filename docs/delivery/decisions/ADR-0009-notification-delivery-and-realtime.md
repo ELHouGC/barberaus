@@ -112,9 +112,19 @@ Adopt separate but coordinated mechanisms for durable storage, reliable dispatch
 - Main awaits all three worker tasks for up to 10 seconds before aborting a stuck task. If aborted during a claimed operation, the outbox lease allows recovery after expiry.
 - Three unit tests cover pre-signalled shutdown, interrupting an idle poll delay and closed shutdown channels.
 - A Redis Pub/Sub realtime dispatcher that publishes only notification ID, recipient ID and workspace scope. A publish with no subscribers is accepted; clients recover from the PostgreSQL inbox.
+- A Redis Pub/Sub subscriber for every API instance. It opens its own async Pub/Sub connection via the Redis client instead of borrowing a connection from the command pool. Connection setup, subscription and stream failures trigger reconnects with bounded exponential backoff (1–30 seconds); shutdown interrupts connection attempts and retry waits.
+- The subscriber validates the exact configured channel, a 512-byte payload ceiling, strict JSON fields, valid non-nil notification/recipient UUIDs and the CLIENT/BARBER workspace enum. Invalid messages are logged without payload contents and discarded. Valid wake-ups are currently observed in logs; authenticated per-instance client fan-out is the next implementation slice.
 - Realtime outbox jobs are currently created. Push job creation remains disabled until FCM/APNs delivery is ready.
 
 ### User-reported verification evidence
+
+At local branch HEAD `9d2fa09cf61b9a167890974cdb2aa21785924635` (before the Redis subscriber increment), the product owner reported on 2026-12-30:
+- `cargo fmt --all -- --check`: completed without reported formatting differences.
+- Full `cargo test`: **168 passed, 0 failed, 5 ignored** (173 discovered).
+- The five ignored tests require dedicated PostgreSQL/PostGIS configuration through `TEST_DATABASE_URL`; they were not part of this run.
+- One compiler warning remained; the full diagnostic was not included in the output.
+
+The Redis subscriber implementation added after that verified commit has not yet been locally compiled or tested. Do not treat the 168-test result as verification of the subscriber increment.
 
 On 2026-12-30, the product owner reported the following results against the dedicated-worker revision:
 - Full `cargo test`: **164 passed, 0 failed, 5 ignored** (169 tests discovered).
@@ -126,7 +136,8 @@ The dedicated channel-worker implementation passed the reported full suite and i
 
 ### Remaining
 
-- Redis Pub/Sub subscriber and authenticated SSE fan-out.
+- Locally verify the Redis Pub/Sub subscriber, including the new message-validation and reconnect-backoff tests, and run a live Redis disconnect/reconnect check.
+- Implement authenticated SSE and per-instance client fan-out.
 - Android/iOS streaming-fetch proof.
 - Device registration and dedicated FCM/APNs push worker.
 - Non-owner account-deletion notification rules.

@@ -21,6 +21,7 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use config::Config;
 use state::AppState;
+use infrastructure::redis::notification_subscriber::RedisNotificationSubscriber;
 
 const WORKER_SHUTDOWN_TIMEOUT: StdDuration = StdDuration::from_secs(10);
 
@@ -101,10 +102,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect(&db_url)
         .await?;
 
+    let redis_client = deadpool_redis::redis::Client::open(redis_url.as_str())?;
     let redis_cfg = RedisConfig::from_url(redis_url);
     let redis_pool = redis_cfg.create_pool(Some(Runtime::Tokio1))?;
 
     let app_state = AppState::new(db_pool, redis_pool, config);
+    let notification_channel = std::env::var("NOTIFICATION_REDIS_CHANNEL")
+        .unwrap_or_else(|_| "barberaus:notifications".to_string());
+    let notification_realtime_subscriber =
+        RedisNotificationSubscriber::new(redis_client, notification_channel);
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
@@ -121,8 +127,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let notification_realtime_worker = Arc::clone(&app_state.notification_realtime_worker);
+    let notification_worker_shutdown_rx = shutdown_rx.clone();
     let mut notification_worker_handle = tokio::spawn(async move {
-        notification_realtime_worker.run(shutdown_rx).await;
+        notification_realtime_worker
+            .run(notification_worker_shutdown_rx)
+            .await;
+    });
+
+    let subscriber_shutdown_rx = shutdown_rx.clone();
+    let mut notification_subscriber_handle = tokio::spawn(async move {
+        notification_realtime_subscriber
+            .run(subscriber_shutdown_rx)
+            .await;
     });
 
     let cors = CorsLayer::new()
@@ -184,6 +200,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     await_worker_shutdown("verification_recovery", &mut recovery_worker_handle).await;
     await_worker_shutdown("avatar_asset_cleanup", &mut avatar_cleanup_worker_handle).await;
     await_worker_shutdown("notification_realtime", &mut notification_worker_handle).await;
+    await_worker_shutdown(
+        "notification_realtime_subscriber",
+        &mut notification_subscriber_handle,
+    )
+    .await;
 
     server_result?;
     Ok(())

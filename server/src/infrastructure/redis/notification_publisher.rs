@@ -1,22 +1,13 @@
 use deadpool_redis::{Pool, redis::cmd};
-use serde::Serialize;
+
+use super::notification_wakeup::NotificationWakeup;
 
 use crate::{
     application::ports::notification::{
         NotificationDeliveryChannel, NotificationDispatchError, NotificationDispatcher,
         NotificationOutboxJob,
     },
-    domain::user::active_workspace::ActiveWorkspace,
 };
-
-/// Redis message is deliberately a wake-up/routing envelope, not notification
-/// content. PostgreSQL remains authoritative and clients fetch the inbox via REST.
-#[derive(Serialize)]
-struct NotificationWakeup {
-    notification_id: uuid::Uuid,
-    recipient_user_id: uuid::Uuid,
-    workspace_scope: ActiveWorkspace,
-}
 
 pub struct RedisNotificationDispatcher {
     pool: Pool,
