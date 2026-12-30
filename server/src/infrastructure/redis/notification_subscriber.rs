@@ -66,11 +66,7 @@ impl RedisNotificationSubscriber {
             }
 
             match self
-                .run_connection(
-                    &mut shutdown,
-                    &mut reconnect_delay,
-                    &mut connected_once,
-                )
+                .run_connection(&mut shutdown, &mut reconnect_delay, &mut connected_once)
                 .await
             {
                 Ok(()) => break,
@@ -208,8 +204,8 @@ mod tests {
     use uuid::Uuid;
 
     use super::{
-        MAX_RECONNECT_DELAY, MIN_RECONNECT_DELAY, NotificationWakeup,
-        RedisNotificationSubscriber, next_reconnect_delay,
+        MAX_RECONNECT_DELAY, MIN_RECONNECT_DELAY, NotificationWakeup, RedisNotificationSubscriber,
+        next_reconnect_delay,
     };
     use crate::{
         application::services::notification_realtime_hub::NotificationRealtimeHub,
@@ -260,11 +256,8 @@ mod tests {
         let user_id = Uuid::new_v4();
         let hub = Arc::new(NotificationRealtimeHub::new());
         let mut stream = hub.subscribe(user_id, ActiveWorkspace::Barber);
-        let subscriber = RedisNotificationSubscriber::new(
-            client.clone(),
-            channel.clone(),
-            Arc::clone(&hub),
-        );
+        let subscriber =
+            RedisNotificationSubscriber::new(client.clone(), channel.clone(), Arc::clone(&hub));
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let task = tokio::spawn(async move {
             subscriber.run(shutdown_rx).await;

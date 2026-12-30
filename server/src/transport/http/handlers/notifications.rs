@@ -7,7 +7,10 @@ use axum::{
     Json,
     extract::{Query, State, rejection::QueryRejection},
     http::{HeaderName, HeaderValue, header},
-    response::{IntoResponse, Response, sse::{Event, Sse}},
+    response::{
+        IntoResponse, Response,
+        sse::{Event, Sse},
+    },
 };
 use deadpool_redis::{Pool as RedisPool, redis::cmd};
 use futures_util::{StreamExt, stream};
@@ -82,7 +85,6 @@ pub async fn mark_my_notification_read(
         is_read: true,
     })))
 }
-
 
 /// Authenticated foreground stream. The first event tells the client to
 /// synchronize its durable inbox; subsequent events contain notification IDs
@@ -201,7 +203,8 @@ pub async fn stream_my_notifications(
 }
 
 struct NotificationSseState {
-    subscription: crate::application::services::notification_realtime_hub::NotificationRealtimeSubscription,
+    subscription:
+        crate::application::services::notification_realtime_hub::NotificationRealtimeSubscription,
     redis_pool: RedisPool,
     jti: String,
     expires_at: Instant,

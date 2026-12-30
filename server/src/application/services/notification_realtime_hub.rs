@@ -115,9 +115,7 @@ pub struct NotificationRealtimeSubscription {
 }
 
 impl NotificationRealtimeSubscription {
-    pub async fn recv(
-        &mut self,
-    ) -> Result<NotificationRealtimeEvent, broadcast::error::RecvError> {
+    pub async fn recv(&mut self) -> Result<NotificationRealtimeEvent, broadcast::error::RecvError> {
         self.receiver
             .as_mut()
             .expect("notification subscription receiver is present until drop")
