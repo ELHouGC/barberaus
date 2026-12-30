@@ -5,16 +5,14 @@ on:
     paths:
       - "server/**"
       - ".github/workflows/server-notifications.yml"
-  push:
-    branches:
-      - feat/b2-shop-domain-foundation
-    paths:
-      - "server/**"
-      - ".github/workflows/server-notifications.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: server-notifications-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   server:
