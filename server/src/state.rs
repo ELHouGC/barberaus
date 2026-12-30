@@ -36,7 +36,6 @@ use crate::{
     },
     config::{AppEnvironment, Config},
     cqrs::{create_barber_profile_cqrs, create_cqrs_framework, create_shop_cqrs},
-    domain::user::active_workspace::ActiveWorkspace,
     infrastructure::{
         argon2_password_hasher::Argon2PasswordHasher,
         email_sender::{ConsoleEmailSender, ResendEmailSender},
