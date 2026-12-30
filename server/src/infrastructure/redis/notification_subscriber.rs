@@ -59,13 +59,18 @@ impl RedisNotificationSubscriber {
     /// stream failures are retried with bounded exponential backoff.
     pub async fn run(&self, mut shutdown: watch::Receiver<bool>) {
         let mut reconnect_delay = MIN_RECONNECT_DELAY;
+        let mut connected_once = false;
         loop {
             if *shutdown.borrow() {
                 break;
             }
 
             match self
-                .run_connection(&mut shutdown, &mut reconnect_delay)
+                .run_connection(
+                    &mut shutdown,
+                    &mut reconnect_delay,
+                    &mut connected_once,
+                )
                 .await
             {
                 Ok(()) => break,
@@ -95,6 +100,7 @@ impl RedisNotificationSubscriber {
         &self,
         shutdown: &mut watch::Receiver<bool>,
         reconnect_delay: &mut Duration,
+        connected_once: &mut bool,
     ) -> Result<(), SubscriberConnectionError> {
         let mut pubsub: PubSub = tokio::select! {
             _ = wait_for_shutdown(shutdown) => return Ok(()),
@@ -119,6 +125,15 @@ impl RedisNotificationSubscriber {
         }
 
         *reconnect_delay = MIN_RECONNECT_DELAY;
+        if *connected_once {
+            let local_sse_clients = self.realtime_hub.publish_resync_all();
+            tracing::warn!(
+                channel = %self.channel_name,
+                local_sse_clients,
+                "Redis notification subscriber reconnected; local SSE clients must resync their inbox"
+            );
+        }
+        *connected_once = true;
         tracing::info!(
             channel = %self.channel_name,
             "Redis notification subscriber connected"
@@ -146,7 +161,7 @@ impl RedisNotificationSubscriber {
                 let local_sse_clients = self.realtime_hub.publish(
                     wakeup.recipient_user_id,
                     wakeup.workspace_scope,
-                    NotificationRealtimeEvent {
+                    NotificationRealtimeEvent::Notification {
                         notification_id: wakeup.notification_id,
                     },
                 );
@@ -295,7 +310,19 @@ mod tests {
             .await
             .expect("post-reconnect wake-up timed out")
             .expect("post-reconnect wake-up should reach the local fan-out");
-        assert_eq!(second.notification_id, second_id);
+        assert_eq!(
+            stream.recv().await.expect("resync event should be delivered"),
+            super::NotificationRealtimeEvent::ResyncRequired
+        );
+        assert_eq!(
+            timeout(Duration::from_secs(5), stream.recv())
+                .await
+                .expect("post-reconnect wake-up timed out")
+                .expect("post-reconnect wake-up should reach the local fan-out"),
+            super::NotificationRealtimeEvent::Notification {
+                notification_id: second_id
+            }
+        );
 
         let _ = shutdown_tx.send(true);
         timeout(Duration::from_secs(5), task)

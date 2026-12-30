@@ -17,7 +17,10 @@ use tokio::{
 };
 
 use crate::{
-    application::error::{AppError, AuthError, Violation},
+    application::{
+        error::{AppError, AuthError, Violation},
+        services::notification_realtime_hub::NotificationRealtimeEvent,
+    },
     state::AppState,
     transport::{
         dto::notifications::{
@@ -127,8 +130,7 @@ pub async fn stream_my_notifications(
             }
             notification = stream_state.subscription.recv() => {
                 match notification {
-                    Ok(notification) => {
-                        let notification_id = notification.notification_id;
+                    Ok(NotificationRealtimeEvent::Notification { notification_id }) => {
                         let data = format!(
                             r#"{{"notification_id":"{}"}}"#,
                             notification_id
@@ -143,6 +145,14 @@ pub async fn stream_my_notifications(
                             stream_state,
                         ))
                     }
+                    Ok(NotificationRealtimeEvent::ResyncRequired) => Some((
+                        Ok::<Event, Infallible>(
+                            Event::default()
+                                .event("resync")
+                                .data(r#"{"resync_required":true,"reason":"redis_reconnected"}"#),
+                        ),
+                        stream_state,
+                    )),
                     Err(RecvError::Lagged(skipped)) => {
                         // The bounded local queue can lag under load. Never try
                         // to replay from memory; instruct the client to recover

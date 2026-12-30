@@ -19,8 +19,9 @@ struct RecipientScope {
 /// The SSE stream carries only an inbox identity. Notification content is
 /// always fetched from the authenticated, workspace-scoped REST inbox.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NotificationRealtimeEvent {
-    pub notification_id: Uuid,
+pub enum NotificationRealtimeEvent {
+    Notification { notification_id: Uuid },
+    ResyncRequired,
 }
 
 /// Per-process fan-out for authenticated foreground notification streams.
@@ -44,7 +45,10 @@ impl NotificationRealtimeHub {
         workspace: ActiveWorkspace,
     ) -> NotificationRealtimeSubscription {
         let scope = RecipientScope { user_id, workspace };
-        let sender = {
+        // Register the receiver before releasing the map lock. Otherwise a
+        // concurrent final-subscriber drop could remove the sender between
+        // cloning it and subscribing, leaving an unreachable receiver.
+        let receiver = {
             let mut channels = self
                 .channels
                 .lock()
@@ -52,13 +56,13 @@ impl NotificationRealtimeHub {
             channels
                 .entry(scope)
                 .or_insert_with(|| broadcast::channel(NOTIFICATION_CHANNEL_CAPACITY).0)
-                .clone()
+                .subscribe()
         };
 
         NotificationRealtimeSubscription {
             scope,
             hub: Arc::clone(self),
-            receiver: Some(sender.subscribe()),
+            receiver: Some(receiver),
         }
     }
 
@@ -80,6 +84,27 @@ impl NotificationRealtimeHub {
             .cloned();
 
         sender.map_or(0, |sender| sender.send(event).unwrap_or(0))
+    }
+
+    /// Redis Pub/Sub is ephemeral. After this process reconnects, ask every
+    /// active local stream to catch up through the durable REST inbox.
+    pub fn publish_resync_all(&self) -> usize {
+        let senders = self
+            .channels
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .cloned()
+            .collect::<Vec<_>>();
+
+        senders
+            .into_iter()
+            .map(|sender| {
+                sender
+                    .send(NotificationRealtimeEvent::ResyncRequired)
+                    .unwrap_or(0)
+            })
+            .sum()
     }
 }
 
@@ -149,7 +174,7 @@ mod tests {
         let mut barber_stream_b = hub.subscribe(user_id, ActiveWorkspace::Barber);
         let mut client_stream = hub.subscribe(user_id, ActiveWorkspace::Client);
         let mut other_account_stream = hub.subscribe(other_user_id, ActiveWorkspace::Barber);
-        let event = NotificationRealtimeEvent {
+        let event = NotificationRealtimeEvent::Notification {
             notification_id: Uuid::new_v4(),
         };
 
