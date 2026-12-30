@@ -562,9 +562,11 @@ async fn account_deletion_leaves_shop_notifies_owner_and_preserves_membership_hi
     let owner_id = Uuid::new_v4();
     let member_id = Uuid::new_v4();
     let late_invitee_id = Uuid::new_v4();
+    let pending_applicant_id = Uuid::new_v4();
     seed_barber_profile(&pool, owner_id, "Deletion E2E Shop Owner").await;
     seed_barber_profile(&pool, member_id, "Deletion E2E Member").await;
     seed_barber_profile(&pool, late_invitee_id, "Deletion E2E Pending Invitee").await;
+    seed_barber_profile(&pool, pending_applicant_id, "Deletion E2E Join Applicant").await;
 
     let profile_repository: Arc<dyn BarberProfileRepository> =
         Arc::new(PgBarberProfileRepository::new(pool.clone()));
@@ -605,6 +607,10 @@ async fn account_deletion_leaves_shop_notifies_owner_and_preserves_membership_hi
         .decide_shop_invitation(member_id, shop_id, invitation.membership_id, true)
         .await
         .expect("member accepts invitation");
+    let join_request = shop_app
+        .request_to_join(pending_applicant_id, shop_id)
+        .await
+        .expect("separate account submits a pending join request");
 
     let redis_url = std::env::var("TEST_REDIS_URL")
         .expect("set TEST_REDIS_URL to an isolated disposable Redis instance");
@@ -667,6 +673,41 @@ async fn account_deletion_leaves_shop_notifies_owner_and_preserves_membership_hi
         .await
         .expect("delete the non-owner account and run shop departure workflow");
     assert!(deletion.is_deletion_blocked(member_id).await.unwrap());
+
+    deletion
+        .delete_account(pending_applicant_id)
+        .await
+        .expect("delete account with a pending join request and withdraw it");
+
+    let (withdrawn_status, withdrawn_user_id): (String, Option<Uuid>) =
+        sqlx::query_as(
+            "SELECT membership_status, user_id FROM shop_memberships WHERE shop_id = $1 AND membership_id = $2",
+        )
+        .bind(shop_id)
+        .bind(join_request.membership_id)
+        .fetch_one(&pool)
+        .await
+        .expect("read retained withdrawn membership");
+    assert_eq!(withdrawn_status, "withdrawn");
+    assert_eq!(withdrawn_user_id, None);
+
+    let withdrawal_notification: String = sqlx::query_scalar(
+        r#"SELECT notification_type
+           FROM notifications
+           WHERE recipient_user_id = $1
+             AND source_aggregate_type = 'Shop'
+             AND source_aggregate_id = $2
+             AND payload->>'membership_id' = $3
+           ORDER BY created_at DESC
+           LIMIT 1"#,
+    )
+    .bind(owner_id)
+    .bind(shop_id.to_string())
+    .bind(join_request.membership_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("shop owner receives withdrawn join request notification");
+    assert_eq!(withdrawal_notification, "shop_join_request_withdrawn");
 
     let (membership_status, retained_user_id): (String, Option<Uuid>) =
         sqlx::query_as(

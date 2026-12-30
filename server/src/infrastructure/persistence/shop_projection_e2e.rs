@@ -891,16 +891,15 @@ async fn shop_cqrs_projects_shop_lifecycle_to_relational_and_postgis_records() {
         .await
         .expect("applicant can withdraw their own pending request");
 
-    assert!(
+    assert_eq!(
         event_notification_recipients(
             &pool,
             shop_id,
             "ShopJoinRequestWithdrawn",
             withdrawn_request.membership_id,
         )
-        .await
-        .is_empty(),
-        "an applicant withdrawing their own request should not receive a redundant notification"
+        .await,
+        vec![(owner_id, "shop_join_request_withdrawn".to_string())]
     );
 
     let membership_states: Vec<(Uuid, String)> = sqlx::query_as(

@@ -1687,6 +1687,27 @@ async fn project_shop_notifications(
                 ));
             }
         }
+        ShopEvent::ShopJoinRequestWithdrawn {
+            membership_id,
+            applicant_user_id,
+            ..
+        } => {
+            let recipients =
+                shop_owner_and_active_manager_ids(tx, shop_id, *applicant_user_id).await?;
+            let payload = json!({
+                "shop_id": shop_id,
+                "membership_id": membership_id,
+                "applicant_user_id": applicant_user_id
+            });
+
+            for recipient_user_id in recipients {
+                notification_specs.push((
+                    recipient_user_id,
+                    "shop_join_request_withdrawn",
+                    payload.clone(),
+                ));
+            }
+        }
         ShopEvent::ShopBarberInvited {
             membership_id,
             invited_user_id,
