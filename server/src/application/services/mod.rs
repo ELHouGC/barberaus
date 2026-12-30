@@ -1,3 +1,4 @@
+pub mod account_deletion;
 pub mod avatar_asset_cleanup;
 pub mod barber_discovery;
 pub mod cloudinary_service;

@@ -1,6 +1,7 @@
 pub mod pg_barber_profile_projection;
 use crate::application::ports::repo_error::RepoError;
 
+pub mod pg_account_deletion_repository;
 pub mod pg_auth_repository;
 pub mod pg_avatar_asset_cleanup_outbox;
 pub mod pg_barber_discovery_repository;

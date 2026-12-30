@@ -1,3 +1,4 @@
+pub mod account_deletion_repository;
 pub mod auth_repository;
 pub mod avatar_asset_cleanup_outbox;
 pub mod barber_discovery_repository;
