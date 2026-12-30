@@ -81,6 +81,7 @@ mod tests {
                 email_verification::{EmailSender, EmailVerificationService},
                 mobile_service_area_catalog::MobileServiceAreaCatalogService,
                 notification_outbox_worker::NotificationOutboxWorker,
+                notification_realtime_hub::NotificationRealtimeHub,
                 style_photo_catalog::StylePhotoCatalogService,
                 verification_recovery::VerificationRecoveryService,
             },
@@ -245,6 +246,7 @@ mod tests {
             notification_outbox,
             notification_dispatcher,
         ));
+        let notification_realtime_hub = Arc::new(NotificationRealtimeHub::new());
 
         AppState {
             auth_app,
@@ -252,6 +254,7 @@ mod tests {
             shop_app,
             client_profile_app,
             notification_app,
+            notification_realtime_hub,
             notification_realtime_worker,
             style_photo_catalog,
             verification_recovery,

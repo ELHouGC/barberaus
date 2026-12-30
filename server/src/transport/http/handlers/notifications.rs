@@ -130,7 +130,7 @@ pub async fn stream_my_notifications(
                     stream_state.next_auth_check_at =
                         Instant::now() + Duration::from_secs(30);
                     Some((
-                        Ok::<Event, Infallible>(Event::comment("keep-alive")),
+                        Ok::<Event, Infallible>(Event::default().comment("keep-alive")),
                         stream_state,
                     ))
                 }
