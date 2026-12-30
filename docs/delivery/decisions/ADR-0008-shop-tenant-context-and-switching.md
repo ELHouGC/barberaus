@@ -1,6 +1,6 @@
 # ADR-0008 — Shop tenant context and multi-shop switching
 
-- **Status:** Proposed — multi-shop product need is established; session and API contract require design review
+- **Status:** Proposed — request-scoped shop IDs and the BARBER workspace guard are implemented on PR #25; local verification and the complete cross-tenant audit are pending
 - **Date:** 2026-12-22
 - **Scope:** Barber workspace, shop-scoped management and authorization
 - **Related:** ADR-0003 — Shop membership, manager authority and ownership transfer; ADR-0004 — Barber profile ownership and event-sourced lifecycle
@@ -51,6 +51,19 @@ During B2 backend finalization, complete the architecture decision for selected-
 The selected-shop picker, switching/navigation and stale-context recovery are then integrated during the **B2 frontend integration pass**, alongside existing shop workflows. Keep `CLIENT` and `BARBER` as the broad workspaces; the shop is a separate tenant context inside the Barber workspace. A barber's global profile and mobile-service areas remain usable without a selected shop.
 
 This belongs before B3 service workflows because B3 offerings have branch applicability, while B4 schedules/availability also depend on shop/branch boundaries. Waiting until after services would require retrofitting earlier APIs and screens. This placement does not change the currently active B2 mobile-area/API task.
+
+## Initial implementation on PR #25
+
+The first transport-boundary increment is implemented:
+
+- A dedicated `BarberAuthContext` extractor wraps the authenticated `AuthContext` and rejects any request whose signed `active_workspace` claim is not `BARBER` with HTTP 403.
+- All 40 shop handlers use this extractor. The shop router still runs `require_auth` first, which verifies the JWT and revocation/account-deletion state and injects its claims; the extractor does not parse or trust client-supplied identity.
+- This guard establishes the broad workspace boundary only. It does **not** authorize a selected shop. ShopAggregate commands and the shop repository read queries remain responsible for current per-shop owner, active-member, manager-grant and branch-assignment authorization.
+- No `active_shop_id` claim, refresh-session field or shop-switch endpoint is introduced. `shop_id` remains request-scoped in the route; the server resolves the caller's current role from the relevant shop aggregate/projection on each operation.
+- Three extractor unit tests cover BARBER acceptance, CLIENT rejection and missing authentication claims.
+- An ignored PostgreSQL/PostGIS E2E, `shop_authorization_is_scoped_to_each_membership_and_aggregate`, covers one account acting as a manager in one shop and an ordinary member in another, cross-shop read denial, foreign membership/branch identifiers, manager revocation and per-shop branch-assignment reads.
+
+These tests have been added but have **not yet been reported as locally executed**. The E2E requires a dedicated PostgreSQL/PostGIS `TEST_DATABASE_URL`. ADR-0008 remains Proposed until the code is locally verified and the full route/read/write authorization audit is complete.
 
 ## Alternatives considered
 
