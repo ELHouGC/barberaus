@@ -2,11 +2,9 @@ use deadpool_redis::{Pool, redis::cmd};
 
 use super::notification_wakeup::NotificationWakeup;
 
-use crate::{
-    application::ports::notification::{
-        NotificationDeliveryChannel, NotificationDispatchError, NotificationDispatcher,
-        NotificationOutboxJob,
-    },
+use crate::application::ports::notification::{
+    NotificationDeliveryChannel, NotificationDispatchError, NotificationDispatcher,
+    NotificationOutboxJob,
 };
 
 pub struct RedisNotificationDispatcher {

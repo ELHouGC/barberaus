@@ -65,8 +65,8 @@ mod tests {
     use crate::domain::user::active_workspace::ActiveWorkspace;
 
     use super::{
-        MAX_NOTIFICATION_WAKEUP_BYTES, NotificationWakeup,
-        NotificationWakeupValidationError, decode_notification_wakeup,
+        MAX_NOTIFICATION_WAKEUP_BYTES, NotificationWakeup, NotificationWakeupValidationError,
+        decode_notification_wakeup,
     };
 
     const CHANNEL: &str = "barberaus:test:notifications";
@@ -104,20 +104,23 @@ mod tests {
 
     #[test]
     fn rejects_messages_from_an_unexpected_channel() {
-        let error = decode_notification_wakeup(
-            "barberaus:other",
-            CHANNEL,
-            &valid_payload("BARBER"),
-        )
-        .expect_err("channel mismatch must be rejected");
-        assert!(matches!(error, NotificationWakeupValidationError::UnexpectedChannel));
+        let error =
+            decode_notification_wakeup("barberaus:other", CHANNEL, &valid_payload("BARBER"))
+                .expect_err("channel mismatch must be rejected");
+        assert!(matches!(
+            error,
+            NotificationWakeupValidationError::UnexpectedChannel
+        ));
     }
 
     #[test]
     fn rejects_empty_payloads() {
         let error = decode_notification_wakeup(CHANNEL, CHANNEL, &[])
             .expect_err("empty payload must be rejected");
-        assert!(matches!(error, NotificationWakeupValidationError::EmptyPayload));
+        assert!(matches!(
+            error,
+            NotificationWakeupValidationError::EmptyPayload
+        ));
     }
 
     #[test]
@@ -125,7 +128,10 @@ mod tests {
         let payload = vec![b'x'; MAX_NOTIFICATION_WAKEUP_BYTES + 1];
         let error = decode_notification_wakeup(CHANNEL, CHANNEL, &payload)
             .expect_err("oversized payload must be rejected");
-        assert!(matches!(error, NotificationWakeupValidationError::PayloadTooLarge));
+        assert!(matches!(
+            error,
+            NotificationWakeupValidationError::PayloadTooLarge
+        ));
     }
 
     #[test]
@@ -135,14 +141,20 @@ mod tests {
         payload.push_str(r#","notification_text":"must not be accepted"}"#);
         let error = decode_notification_wakeup(CHANNEL, CHANNEL, payload.as_bytes())
             .expect_err("unknown content fields must be rejected");
-        assert!(matches!(error, NotificationWakeupValidationError::InvalidJson(_)));
+        assert!(matches!(
+            error,
+            NotificationWakeupValidationError::InvalidJson(_)
+        ));
     }
 
     #[test]
     fn rejects_unknown_workspace_values() {
         let error = decode_notification_wakeup(CHANNEL, CHANNEL, &valid_payload("ACCOUNT"))
             .expect_err("unknown workspace must be rejected");
-        assert!(matches!(error, NotificationWakeupValidationError::InvalidJson(_)));
+        assert!(matches!(
+            error,
+            NotificationWakeupValidationError::InvalidJson(_)
+        ));
     }
 
     #[test]
@@ -154,7 +166,10 @@ mod tests {
         );
         let error = decode_notification_wakeup(CHANNEL, CHANNEL, payload.as_bytes())
             .expect_err("nil notification ID must be rejected");
-        assert!(matches!(error, NotificationWakeupValidationError::NilNotificationId));
+        assert!(matches!(
+            error,
+            NotificationWakeupValidationError::NilNotificationId
+        ));
     }
 
     #[test]
@@ -166,6 +181,9 @@ mod tests {
         );
         let error = decode_notification_wakeup(CHANNEL, CHANNEL, payload.as_bytes())
             .expect_err("nil recipient ID must be rejected");
-        assert!(matches!(error, NotificationWakeupValidationError::NilRecipientUserId));
+        assert!(matches!(
+            error,
+            NotificationWakeupValidationError::NilRecipientUserId
+        ));
     }
 }

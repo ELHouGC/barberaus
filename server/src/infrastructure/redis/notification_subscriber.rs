@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use deadpool_redis::redis::{self, aio::PubSub, Msg};
+use deadpool_redis::redis::{self, Msg, aio::PubSub};
 use futures_util::StreamExt;
 use tokio::sync::watch;
 
@@ -39,7 +39,10 @@ impl RedisNotificationSubscriber {
             !channel_name.trim().is_empty(),
             "NOTIFICATION_REDIS_CHANNEL must not be empty"
         );
-        Self { client, channel_name }
+        Self {
+            client,
+            channel_name,
+        }
     }
 
     /// Keeps the Redis subscription alive until shutdown. Connection and
@@ -51,7 +54,10 @@ impl RedisNotificationSubscriber {
                 break;
             }
 
-            match self.run_connection(&mut shutdown, &mut reconnect_delay).await {
+            match self
+                .run_connection(&mut shutdown, &mut reconnect_delay)
+                .await
+            {
                 Ok(()) => break,
                 Err(error) => {
                     tracing::warn!(

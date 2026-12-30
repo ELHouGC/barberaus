@@ -20,8 +20,8 @@ use tokio::{sync::watch, task::JoinHandle, time::timeout};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use config::Config;
-use state::AppState;
 use infrastructure::redis::notification_subscriber::RedisNotificationSubscriber;
+use state::AppState;
 
 const WORKER_SHUTDOWN_TIMEOUT: StdDuration = StdDuration::from_secs(10);
 
