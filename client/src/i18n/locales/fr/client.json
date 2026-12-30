@@ -150,7 +150,11 @@
       "follow": "Suivre",
       "followBarber": "Suivre le barbier",
       "viewProfile": "Voir le profil de {name}",
-      "closeBarberProfile": "Fermer le profil du barbier"
+      "closeBarberProfile": "Fermer le profil du barbier",
+      "nearestShopDistance": "À {distance} km du salon le plus proche",
+      "servesYourArea": "Dessert votre zone",
+      "providesHomeVisitsInArea": "Propose des visites à domicile dans votre zone",
+      "alsoOffersHomeVisits": "Propose également des visites à domicile"
     },
     "filterDistanceTitle": "Distance de recherche",
     "filterServicesTitle": "Services",

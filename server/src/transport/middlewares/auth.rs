@@ -12,7 +12,7 @@
 
 use axum::{
     extract::{Request, State},
-    http::header::AUTHORIZATION,
+    http::{Method, header::AUTHORIZATION},
     middleware::Next,
     response::Response,
 };
@@ -71,6 +71,17 @@ pub async fn require_auth(
     if is_blacklisted {
         // A revoked token being replayed is worth a trace (note: user id only, never the token).
         tracing::warn!(user_id = %claims.sub, "rejected request using a blacklisted token");
+        return Err(AppError::Auth(AuthError::InvalidToken));
+    }
+
+    let is_account_deletion_retry =
+        req.method() == Method::DELETE && req.uri().path() == "/api/v1/me/account";
+    if !is_account_deletion_retry
+        && state
+            .account_deletion
+            .is_deletion_blocked(claims.sub)
+            .await?
+    {
         return Err(AppError::Auth(AuthError::InvalidToken));
     }
 

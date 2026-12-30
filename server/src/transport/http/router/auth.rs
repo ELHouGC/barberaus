@@ -1,11 +1,14 @@
-use axum::{Router, middleware, routing::post};
+use axum::{
+    Router, middleware,
+    routing::{delete, post},
+};
 
 use crate::{
     state::AppState,
     transport::{
         http::handlers::auth_handlers::{
-            login, logout, refresh_token, resend_verification, signup, switch_workspace,
-            verify_email,
+            delete_my_account, login, logout, refresh_token, resend_verification, signup,
+            switch_workspace, verify_email,
         },
         middlewares::auth::require_auth,
     },
@@ -22,6 +25,7 @@ pub fn create_router(app_state: AppState) -> Router {
     let protected_routes = Router::new()
         .route("/auth/session/logout", post(logout))
         .route("/auth/session/workspace", post(switch_workspace))
+        .route("/me/account", delete(delete_my_account))
         .route_layer(middleware::from_fn_with_state(
             app_state.clone(),
             require_auth,

@@ -1,11 +1,9 @@
 use std::{io, sync::Arc};
 
-use crate::{
-    application::{
-        error::{AppError, Resource},
-        ports::location_resolver::{
-            LocationResolver, LocationSuggestion, ResolvedLocation,
-        },
+use crate::application::{
+    error::{AppError, Resource},
+    ports::location_resolver::{
+        LocationResolver, LocationSuggestion, ResolvedLocation, ResolvedMobileServiceArea,
     },
 };
 
@@ -52,6 +50,18 @@ impl LocationResolutionService {
             .await
             .map_err(|error| AppError::unavailable("nominatim", error))
     }
+
+    pub async fn resolve_mobile_service_area(
+        &self,
+        osm_type: &str,
+        osm_id: i64,
+    ) -> Result<ResolvedMobileServiceArea, AppError> {
+        self.resolver()?
+            .resolve_mobile_service_area(osm_type, osm_id)
+            .await
+            .map_err(|error| AppError::unavailable("nominatim", error))?
+            .ok_or(AppError::NotFound(Resource::Location))
+    }
 }
 
 #[cfg(test)]
@@ -59,9 +69,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::application::ports::location_resolver::{
-        LocationResolver, LocationResolverError,
-    };
+    use crate::application::ports::location_resolver::{LocationResolver, LocationResolverError};
 
     struct NoMatchResolver;
 
@@ -81,6 +89,14 @@ mod tests {
             _country_code_hint: Option<&str>,
         ) -> Result<Vec<LocationSuggestion>, LocationResolverError> {
             Ok(Vec::new())
+        }
+
+        async fn resolve_mobile_service_area(
+            &self,
+            _osm_type: &str,
+            _osm_id: i64,
+        ) -> Result<Option<ResolvedMobileServiceArea>, LocationResolverError> {
+            Ok(None)
         }
     }
 
@@ -106,6 +122,31 @@ mod tests {
         assert!(matches!(
             result,
             Err(AppError::NotFound(Resource::Location))
+        ));
+    }
+
+    #[tokio::test]
+    async fn unresolved_mobile_service_area_is_reported_as_not_found() {
+        let service = LocationResolutionService::new(Some(Arc::new(NoMatchResolver)));
+        let result = service.resolve_mobile_service_area("relation", 123).await;
+
+        assert!(matches!(
+            result,
+            Err(AppError::NotFound(Resource::Location))
+        ));
+    }
+
+    #[tokio::test]
+    async fn mobile_service_area_lookup_requires_the_configured_resolver() {
+        let service = LocationResolutionService::new(None);
+        let result = service.resolve_mobile_service_area("relation", 123).await;
+
+        assert!(matches!(
+            result,
+            Err(AppError::Unavailable {
+                dependency: "nominatim",
+                ..
+            })
         ));
     }
 

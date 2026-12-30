@@ -1,8 +1,13 @@
+pub mod account_deletion;
 pub mod avatar_asset_cleanup;
+pub mod barber_discovery;
 pub mod cloudinary_service;
 pub mod email_verification;
+pub mod location_resolution;
+pub mod mobile_service_area_catalog;
+pub mod notification_outbox_worker;
+pub mod notification_realtime_hub;
 pub mod password_hasher_service;
 pub mod style_photo_catalog;
 pub mod verification_recovery;
-pub mod location_resolution;
-pub mod barber_discovery;
+pub mod worker_shutdown;

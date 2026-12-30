@@ -253,7 +253,8 @@ impl Aggregate for ClientProfileAggregate {
                 }
             }
             ClientProfileEvent::BarberUnfollowed { barber_id, .. } => {
-                self.followed_barber_ids.retain(|followed_id| *followed_id != barber_id);
+                self.followed_barber_ids
+                    .retain(|followed_id| *followed_id != barber_id);
             }
         }
     }
@@ -349,7 +350,8 @@ mod tests {
         let first_avatar =
             "https://res.cloudinary.com/test/image/upload/v1/avatars/owner/first.jpg".to_string();
         let replacement_avatar =
-            "https://res.cloudinary.com/test/image/upload/v1/avatars/owner/replacement.jpg".to_string();
+            "https://res.cloudinary.com/test/image/upload/v1/avatars/owner/replacement.jpg"
+                .to_string();
         let crop_coordinates = crate::domain::user::value_objects::CropCoordinates {
             x: 0,
             y: 0,
@@ -598,19 +600,27 @@ mod tests {
         cqrs.execute(
             &aggregate_id,
             ClientProfileCommand::InitializeProfile { client_id },
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
         cqrs.execute(
             &aggregate_id,
             ClientProfileCommand::FollowBarber { barber_id },
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
         cqrs.execute(
             &aggregate_id,
             ClientProfileCommand::UnfollowBarber { barber_id },
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
         cqrs.execute(
             &aggregate_id,
             ClientProfileCommand::UnfollowBarber { barber_id },
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
 
         let events = store.load_events(&aggregate_id).await.unwrap();
         assert_eq!(events.len(), 3);
@@ -625,5 +635,4 @@ mod tests {
         let aggregate = store.load_aggregate(&aggregate_id).await.unwrap();
         assert!(aggregate.aggregate.followed_barber_ids.is_empty());
     }
-
 }

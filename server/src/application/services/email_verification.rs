@@ -558,7 +558,13 @@ mod tests {
     }
 
     fn repo_pending_hash(repo: &InMemoryVerificationRepo) -> String {
-        repo.pending.lock().unwrap().as_ref().unwrap().token_hash.clone()
+        repo.pending
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .token_hash
+            .clone()
     }
 
     #[tokio::test]

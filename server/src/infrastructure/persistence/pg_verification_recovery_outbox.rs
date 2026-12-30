@@ -113,11 +113,7 @@ impl VerificationRecoveryOutbox for PostgresVerificationRecoveryOutbox {
         }))
     }
 
-    async fn mark_completed(
-        &self,
-        job_id: Uuid,
-        lease_token: Uuid,
-    ) -> Result<bool, RepoError> {
+    async fn mark_completed(&self, job_id: Uuid, lease_token: Uuid) -> Result<bool, RepoError> {
         let result = sqlx::query(
             r#"
             UPDATE verification_recovery_outbox

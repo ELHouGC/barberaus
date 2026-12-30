@@ -150,7 +150,11 @@
       "follow": "Follow",
       "followBarber": "Follow barber",
       "viewProfile": "View {name}'s profile",
-      "closeBarberProfile": "Close barber profile"
+      "closeBarberProfile": "Close barber profile",
+      "nearestShopDistance": "{distance} km to nearest shop",
+      "servesYourArea": "Serves your area",
+      "providesHomeVisitsInArea": "Provides home visits in your area",
+      "alsoOffersHomeVisits": "Also offers home visits"
     },
     "filterDistanceTitle": "Search distance",
     "filterServicesTitle": "Services",

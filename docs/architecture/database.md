@@ -18,30 +18,49 @@ The inspected repository contains these migrations, in filename order:
 4. 20260925213950_account_views.sql
 5. 20261009184848_index_for_user_gender.sql
 6. 20261107194740_barber_location.sql
+7. 20261210193000_one_pending_email_verification_per_user.sql
+8. 20261211160000_verification_recovery_outbox.sql
+9. 20261212143000_avatar_asset_cleanup_outbox.sql
+10. 20261212180000_haircut_catalog.sql
+11. 20261212180100_haircut_catalog_seed.sql
+12. 20261213000001_barber_discovery_profiles.sql
+13. 20261218160000_retire_legacy_barber_profile_active.sql
+14. 20261218170000_barber_specialties_catalog.sql
+15. 20261218190000_b2_shop_foundation.sql
 
 Inspect the actual SQL before relying on table/column details. The migration filenames alone are not a complete schema specification.
 
 ## Current event and projection data
 
-The current implementation uses `user_views`, a generic JSONB table, and a Rust `UnifiedUserView` containing identity, client and barber sections. Both account and client-profile CQRS projections use that type/table.
+The account/client projection is the `account_views` JSONB table and the Rust `AccountView` type. Both `UserAccountAggregate` and `ClientProfileAggregate` project into this account-scoped view, keyed by the same authenticated account ID. It contains identity and client-profile sections only.
 
-The barber-profile SQL trigger writes into the same table using `barber_id`, while account/client projections use `user_id`. With different identifiers this creates two rows for one real person, so the current model is not reliably unified.
-
-## Confirmed target read model
-
-The target table and projection are:
+## Current account read model
 
 - Physical table: `account_views`.
-- Primary key: `user_id UUID REFERENCES user_credentials(user_id)`.
+- Primary key: `view_id VARCHAR(255)`, storing the authenticated `user_id` as UUID text as required by `postgres-es 0.5.0`.
 - Rust projection type: `AccountView`.
 - Payload sections: account identity and client profile only.
-- The same `account_views` row is projected by both `UserAccountAggregate` and `ClientProfileAggregate`, because both aggregate streams are keyed by the same authenticated `user_id`.
 
-Barber data remains canonical in `barber_profiles`, keyed by `barber_id`, and linked to the account via nullable unique `user_id`. The barber projection trigger into the account view is removed. Discovery and follow-target validation use barber-scoped repository queries instead.
+Barber data remains canonical in `barber_profiles`, keyed by `barber_id`, and linked to the account via nullable unique `user_id`. Barber capability is derived from this ownership relation; there is no account-level barber boolean or event. Discovery and follow-target validation use barber-scoped repository queries.
 
-Do not add shop, branch, mobile-area, service, schedule or appointment details to the account JSONB payload. Profile completion is calculated from normalized source data.
+Shop data uses a separate normalized relational projection because it needs shop/member/branch/audit constraints and PostGIS joins. Do not add shop, branch, mobile-area, service, schedule or appointment details to the account JSONB payload. Profile completion is calculated from normalized source data.
 
-See [read-model boundaries](read-models.md) for the target schema, compatibility plan and phased implementation.
+See [read-model boundaries](read-models.md) for further read-model context.
+
+## B2 shop foundation
+
+The B2 foundation migration `20261218190000_b2_shop_foundation.sql` creates:
+
+- `shops` — shared shop identity, owner account, and a reference to the owner's active membership.
+- `shop_memberships` — one row per membership lifecycle. Active and pending states require a user reference; terminated/rejected/withdrawn rows are retained. Rejoining is a new membership row.
+- `shop_branches` — shop-owned branches with one unique canonical `locations.location_id`, required per-shop unique display name, and reversible active/deactivated state.
+- `shop_audit_events` — ordered relational audit projection for each shop aggregate stream. Actor references can become null after account deletion; retained history is displayed as “Deleted account”.
+
+Shop and branch lifecycle commands are represented by a `ShopAggregate` event stream. Relational rows are projections for operational reads and later PostGIS discovery. They do not belong in `account_views`. See [ADR-0002](../delivery/decisions/ADR-0002-shop-aggregate-and-postgis-projections.md).
+
+The current development database is disposable, so this B2 migration is designed for validation from a clean empty database without backfilling development rows. This is not a data-reset strategy for shared or production databases.
+
+The first implementation slice only supports private draft creation, an initial explicitly confirmed branch, owner-only branch addition/deactivation/reactivation, and listing active memberships. Membership requests/invitations, manager permissions, ownership transfer, barber-to-branch assignments, publication eligibility and mobile coverage are not yet implemented.
 
 ## PostGIS and Nominatim
 

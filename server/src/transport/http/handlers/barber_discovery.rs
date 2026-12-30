@@ -28,11 +28,7 @@ pub async fn handle_search_barbers(
     let request = payload.validate()?;
     let results = state
         .barber_discovery
-        .search_nearby(
-            request.latitude,
-            request.longitude,
-            request.radius_km,
-        )
+        .search_nearby(request.latitude, request.longitude, request.radius_km)
         .await?;
 
     Ok(Json(ApiResponse::success(

@@ -2,10 +2,7 @@ use std::sync::Arc;
 
 use crate::application::{
     error::AppError,
-    ports::barber_discovery_repository::{
-        BarberDiscoveryRepository,
-        NearbyBarberRecord,
-    },
+    ports::barber_discovery_repository::{BarberDiscoveryRepository, NearbyBarberRecord},
 };
 
 pub struct BarberDiscoveryService {

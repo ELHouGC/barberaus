@@ -29,11 +29,7 @@ pub trait VerificationRecoveryOutbox: Send + Sync {
     ) -> Result<Option<VerificationRecoveryJob>, RepoError>;
 
     /// A false result means this worker no longer owns the lease.
-    async fn mark_completed(
-        &self,
-        job_id: Uuid,
-        lease_token: Uuid,
-    ) -> Result<bool, RepoError>;
+    async fn mark_completed(&self, job_id: Uuid, lease_token: Uuid) -> Result<bool, RepoError>;
 
     /// Return a failed job to the pending queue with a durable retry time.
     async fn schedule_retry(

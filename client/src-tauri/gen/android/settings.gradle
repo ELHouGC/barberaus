@@ -1,3 +1,10 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        google()
+    }
+}
+
 include ':app'
 
 apply from: 'tauri.settings.gradle'

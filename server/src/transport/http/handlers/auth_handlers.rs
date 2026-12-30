@@ -4,7 +4,11 @@
 // into the HTTP contract. The server resolves profile capability from the DB;
 // no client-supplied ownership or workspace value is trusted.
 
-use axum::{Json, extract::State, http::HeaderMap};
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -25,10 +29,7 @@ use crate::{
 
 type SessionReply = (HeaderMap, Json<ApiResponse<AuthResponse>>);
 
-fn session_reply(
-    session: Session,
-    has_barber_profile: bool,
-) -> Result<SessionReply, AppError> {
+fn session_reply(session: Session, has_barber_profile: bool) -> Result<SessionReply, AppError> {
     let headers = auth_cookies::create_refresh_cookie(&session.refresh_token)?;
 
     Ok((
@@ -45,10 +46,7 @@ fn session_reply(
     ))
 }
 
-async fn open_client_session(
-    state: &AppState,
-    user_id: Uuid,
-) -> Result<SessionReply, AppError> {
+async fn open_client_session(state: &AppState, user_id: Uuid) -> Result<SessionReply, AppError> {
     let has_barber_profile = state.auth_app.owns_barber_profile(user_id).await?;
     let session = session_management::create_session(
         &state.redis_pool,
@@ -124,11 +122,13 @@ pub async fn refresh_token(
     State(state): State<AppState>,
     refresh_token: RefreshToken,
 ) -> Result<SessionReply, AppError> {
-    let user_id = session_management::refresh_user_id(
-        &state.redis_pool,
-        refresh_token.as_str(),
-    )
-    .await?;
+    let user_id =
+        session_management::refresh_user_id(&state.redis_pool, refresh_token.as_str()).await?;
+    if state.account_deletion.is_deletion_blocked(user_id).await? {
+        return Err(AppError::Auth(
+            crate::application::error::AuthError::InvalidToken,
+        ));
+    }
     let has_barber_profile = state.auth_app.owns_barber_profile(user_id).await?;
 
     let session = session_management::rotate_session(
@@ -140,6 +140,17 @@ pub async fn refresh_token(
     tracing::info!("session rotated");
 
     session_reply(session, has_barber_profile)
+}
+
+pub async fn delete_my_account(
+    State(state): State<AppState>,
+    auth: AuthContext,
+) -> Result<(StatusCode, HeaderMap), AppError> {
+    state
+        .account_deletion
+        .delete_account(auth.user_id())
+        .await?;
+    Ok((StatusCode::NO_CONTENT, auth_cookies::clear_refresh_cookie()))
 }
 
 pub async fn switch_workspace(

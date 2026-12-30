@@ -43,8 +43,21 @@
         </p>
 
         <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span class="text-tx-secondary">{{ t('client.discovery.card.distanceAway', { distance: barber.distance_km.toFixed(1) }) }}</span>
-          <span v-if="barber.location_name" dir="auto" class="text-tx-muted">· {{ barber.location_name }}</span>
+          <span v-if="barber.distance_km !== null" class="text-tx-secondary">
+            {{ t('client.discovery.card.nearestShopDistance', { distance: barber.distance_km.toFixed(1) }) }}
+          </span>
+          <span v-else class="text-tx-secondary">
+            {{ t('client.discovery.card.providesHomeVisitsInArea') }}
+          </span>
+          <span v-if="barber.location_name" dir="auto" class="text-tx-muted">
+            · {{ barber.location_name }}
+          </span>
+          <span
+            v-if="barber.distance_km !== null && barber.work_arrangements.some((arrangement) => arrangement.kind === 'mobile_service_area')"
+            class="text-tx-muted"
+          >
+            · {{ t('client.discovery.card.alsoOffersHomeVisits') }}
+          </span>
         </div>
         <p v-if="barber.location_address" dir="auto" class="mt-2 text-xs leading-5 text-tx-muted">
           {{ barber.location_address }}

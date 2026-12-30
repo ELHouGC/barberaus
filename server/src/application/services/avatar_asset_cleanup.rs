@@ -2,17 +2,18 @@ use std::{sync::Arc, time::Duration as StdDuration};
 
 use chrono::{Duration as ChronoDuration, Utc};
 use sqlx::{PgPool, Row};
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::{
     application::{
-        ports::avatar_asset_cleanup_outbox::{
-            AvatarAssetCleanupJob, AvatarAssetCleanupOutbox,
-        },
+        ports::avatar_asset_cleanup_outbox::{AvatarAssetCleanupJob, AvatarAssetCleanupOutbox},
         services::cloudinary_service::CloudinaryService,
     },
     transport::dto::avatar_url::{AvatarPolicy, AvatarUrl},
 };
+
+use super::worker_shutdown::sleep_or_shutdown;
 
 const CLAIM_LEASE_SECONDS: i64 = 300;
 const POLL_INTERVAL: StdDuration = StdDuration::from_secs(2);
@@ -47,17 +48,29 @@ impl AvatarAssetCleanupService {
         }
     }
 
-    pub async fn run(self: Arc<Self>) {
+    pub async fn run(self: Arc<Self>, mut shutdown: watch::Receiver<bool>) {
         loop {
+            if *shutdown.borrow() {
+                break;
+            }
+
             match self.process_next().await {
                 Ok(true) => continue,
-                Ok(false) => tokio::time::sleep(POLL_INTERVAL).await,
+                Ok(false) => {
+                    if sleep_or_shutdown(&mut shutdown, POLL_INTERVAL).await {
+                        break;
+                    }
+                }
                 Err(error) => {
                     tracing::error!(error = %error, "Avatar asset cleanup worker iteration failed");
-                    tokio::time::sleep(ERROR_POLL_INTERVAL).await;
+                    if sleep_or_shutdown(&mut shutdown, ERROR_POLL_INTERVAL).await {
+                        break;
+                    }
                 }
             }
         }
+
+        tracing::info!("Avatar asset cleanup worker stopped");
     }
 
     async fn process_next(&self) -> Result<bool, String> {
@@ -124,12 +137,7 @@ impl AvatarAssetCleanupService {
                 let available_at = Utc::now() + ChronoDuration::seconds(delay);
                 let rescheduled = self
                     .outbox
-                    .schedule_retry(
-                        job.id,
-                        lease_token,
-                        available_at,
-                        &error,
-                    )
+                    .schedule_retry(job.id, lease_token, available_at, &error)
                     .await
                     .map_err(|repo_error| repo_error.to_string())?;
 
@@ -217,9 +225,9 @@ impl AvatarAssetCleanupService {
             owner: job.user_id,
         };
         if let Err(error) = AvatarUrl::parse(&asset_url, &policy) {
-            tx.commit()
-                .await
-                .map_err(|commit_error| format!("could not finish invalid avatar cleanup check: {commit_error}"))?;
+            tx.commit().await.map_err(|commit_error| {
+                format!("could not finish invalid avatar cleanup check: {commit_error}")
+            })?;
             return Ok(CleanupOutcome::SkippedInvalidAsset(format!(
                 "stored avatar URL failed owner/cloud validation: {error}"
             )));
@@ -247,7 +255,7 @@ fn retry_delay_seconds(attempt_count: i32) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{retry_delay_seconds, CleanupOutcome};
+    use super::{CleanupOutcome, retry_delay_seconds};
 
     #[test]
     fn avatar_cleanup_retry_backoff_grows_and_is_capped() {

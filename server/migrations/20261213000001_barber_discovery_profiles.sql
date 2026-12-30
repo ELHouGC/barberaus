@@ -1,9 +1,10 @@
--- Barber discovery uses the existing PostGIS locations table.
--- A public profile can be provisioned before its owner has a Barberaus account.
+-- Barber profiles are owned domain entities. A profile cannot exist
+-- without a Barberaus account; manually provisioned/accountless directory rows
+-- are no longer supported. Writes are projected from BarberProfileAggregate.
 CREATE TABLE barber_profiles (
-    barber_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID UNIQUE
-        REFERENCES user_credentials(user_id) ON DELETE SET NULL,
+    barber_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL UNIQUE
+        REFERENCES user_credentials(user_id) ON DELETE RESTRICT,
 
     display_name TEXT NOT NULL
         CHECK (length(trim(display_name)) > 0),
@@ -25,33 +26,33 @@ CREATE INDEX idx_barber_profiles_listed
     WHERE is_listed = TRUE;
 
 COMMENT ON TABLE barber_profiles IS
-    'Canonical public barber directory profiles. user_id is optional so manually provisioned profiles do not require login credentials.';
+    'Canonical relational projection of BarberProfileAggregate. Every profile belongs to exactly one Barberaus account.';
 COMMENT ON COLUMN barber_profiles.specialties IS
-    'Only verified services/specialties. Empty means no service claims are published.';
+    'Only verified service/specialty keys. Empty means no service claims are published.';
 COMMENT ON COLUMN barber_profiles.is_listed IS
-    'Admin-controlled publication switch; unlisted profiles are never returned by discovery.';
+    'The aggregate controls publication. Unlisted profiles are never returned by discovery.';
 
+-- An independently queryable audit timeline complements the immutable events
+-- table. It deliberately has no FK to barber_profiles so a future profile
+-- removal policy can preserve the historical timeline.
+CREATE TABLE barber_profile_audit_events (
+    barber_id UUID NOT NULL,
+    event_sequence BIGINT NOT NULL CHECK (event_sequence >= 1),
+    event_type TEXT NOT NULL,
+    actor_user_id UUID REFERENCES user_credentials(user_id) ON DELETE SET NULL,
+    event_payload JSONB NOT NULL,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (barber_id, event_sequence)
+);
 
--- barber_profiles remains the canonical normalized public-profile record.
--- It is queried by barber_id directly; it is not copied into account_views.
+CREATE INDEX idx_barber_profile_audit_timeline
+    ON barber_profile_audit_events (barber_id, occurred_at DESC);
 
--- Preserve existing barber IDs where the earlier location scaffold was already used.
--- Existing account-backed locations now resolve through their canonical profile row.
-INSERT INTO barber_profiles (barber_id, user_id, display_name, is_listed)
-SELECT
-    credentials.user_id,
-    credentials.user_id,
-    credentials.full_name,
-    credentials.is_barber_profile_active
-FROM user_credentials AS credentials
-WHERE credentials.is_barber_profile_active = TRUE
-   OR EXISTS (
-        SELECT 1
-        FROM barber_location_assignments AS assignment
-        WHERE assignment.barber_id = credentials.user_id
-   )
-ON CONFLICT (barber_id) DO NOTHING;
+COMMENT ON TABLE barber_profile_audit_events IS
+    'Queryable audit projection of the immutable BarberProfileAggregate event stream.';
 
+-- Existing location assignments are retained as a legacy scaffold for now,
+-- but every referenced barber must have an account-owned profile.
 ALTER TABLE barber_location_assignments
     DROP CONSTRAINT IF EXISTS barber_location_assignments_barber_id_fkey;
 
@@ -59,4 +60,4 @@ ALTER TABLE barber_location_assignments
     ADD CONSTRAINT barber_location_assignments_barber_id_fkey
     FOREIGN KEY (barber_id)
     REFERENCES barber_profiles(barber_id)
-    ON DELETE CASCADE;
+    ON DELETE RESTRICT;

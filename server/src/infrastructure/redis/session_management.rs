@@ -56,13 +56,27 @@ pub async fn create_session(
     let mut conn = redis_pool.get().await.map_err(redis_down)?;
     let redis_key = format!("refresh:{refresh_token}");
 
-    let _: () = cmd("SETEX")
+    const CREATE_SESSION_SCRIPT: &str = r#"
+        if redis.call("EXISTS", KEYS[1]) == 1 then
+            return 0
+        end
+        redis.call("SETEX", KEYS[2], ARGV[1], ARGV[2])
+        return 1
+    "#;
+
+    let created: i64 = cmd("EVAL")
+        .arg(CREATE_SESSION_SCRIPT)
+        .arg(2)
+        .arg(format!("account_deletion_pending:{user_id}"))
         .arg(&redis_key)
         .arg(REFRESH_TOKEN_TTL_SECONDS)
         .arg(&meta_json)
         .query_async(&mut conn)
         .await
         .map_err(redis_down)?;
+    if created != 1 {
+        return Err(AppError::Auth(AuthError::InvalidToken));
+    }
 
     Ok(Session {
         access_token,
@@ -74,10 +88,7 @@ pub async fn create_session(
 }
 
 /// Resolve the owner account before rotation consumes the refresh credential.
-pub async fn refresh_user_id(
-    redis_pool: &Pool,
-    refresh_token: &str,
-) -> Result<Uuid, AppError> {
+pub async fn refresh_user_id(redis_pool: &Pool, refresh_token: &str) -> Result<Uuid, AppError> {
     let mut conn = redis_pool.get().await.map_err(redis_down)?;
     let key = format!("refresh:{refresh_token}");
     let session_json: Option<String> = cmd("GET")
@@ -134,6 +145,9 @@ pub async fn switch_workspace(
     let blacklist_key = format!("token_blacklist:{jti}");
 
     const SWITCH_SCRIPT: &str = r#"
+        if redis.call("EXISTS", KEYS[4]) == 1 then
+            return -2
+        end
         local old_meta = redis.call("GET", KEYS[1])
         if old_meta ~= ARGV[1] then
             return 0
@@ -149,10 +163,11 @@ pub async fn switch_workspace(
 
     let result: i64 = cmd("EVAL")
         .arg(SWITCH_SCRIPT)
-        .arg(3)
+        .arg(4)
         .arg(&old_key)
         .arg(&new_key)
         .arg(&blacklist_key)
+        .arg(format!("account_deletion_pending:{user_id}"))
         .arg(&old_meta_raw)
         .arg(REFRESH_TOKEN_TTL_SECONDS)
         .arg(&new_meta_json)
@@ -169,11 +184,72 @@ pub async fn switch_workspace(
             user_id,
             active_workspace: target_workspace,
         }),
-        0 => Err(AppError::Auth(AuthError::InvalidToken)),
+        0 | -2 => Err(AppError::Auth(AuthError::InvalidToken)),
         _ => Err(AppError::internal(std::io::Error::other(
             "failed to reserve a replacement refresh credential",
         ))),
     }
+}
+
+/// Install a permanent deletion marker, then remove all refresh credentials
+/// belonging to the account. New sessions and workspace switches check this
+/// marker atomically, so they cannot race the scan and recreate credentials.
+pub async fn terminate_all_user_sessions(redis_pool: &Pool, user_id: Uuid) -> Result<(), AppError> {
+    let mut conn = redis_pool.get().await.map_err(redis_down)?;
+    let marker_key = format!("account_deletion_pending:{user_id}");
+    let _: () = cmd("SET")
+        .arg(&marker_key)
+        .arg("1")
+        .query_async(&mut conn)
+        .await
+        .map_err(redis_down)?;
+
+    let mut cursor = 0_u64;
+    loop {
+        let (next_cursor, keys): (u64, Vec<String>) = cmd("SCAN")
+            .arg(cursor)
+            .arg("MATCH")
+            .arg("refresh:*")
+            .arg("COUNT")
+            .arg(200)
+            .query_async(&mut conn)
+            .await
+            .map_err(redis_down)?;
+
+        for key in keys {
+            let raw: Option<String> = cmd("GET")
+                .arg(&key)
+                .query_async(&mut conn)
+                .await
+                .map_err(redis_down)?;
+            let Some(raw) = raw else { continue };
+
+            match serde_json::from_str::<RefreshSessionMeta>(&raw) {
+                Ok(meta) if meta.user_id == user_id => {
+                    let _: usize = cmd("DEL")
+                        .arg(&key)
+                        .query_async(&mut conn)
+                        .await
+                        .map_err(redis_down)?;
+                }
+                Ok(_) => {}
+                Err(_) => {
+                    // Keep unparseable keys: their owner cannot be established
+                    // safely. The DB deletion guard still blocks this account's JWTs.
+                    tracing::warn!(
+                        "Skipped an unparseable refresh entry during account session cleanup"
+                    );
+                }
+            }
+        }
+
+        cursor = next_cursor;
+        if cursor == 0 {
+            break;
+        }
+    }
+
+    Ok(())
 }
 
 /// Rotate a refresh credential without changing its selected workspace.
@@ -201,13 +277,7 @@ pub async fn rotate_session(
         .await
         .map_err(redis_down)?;
 
-    create_session(
-        redis_pool,
-        meta.user_id,
-        meta.active_workspace,
-        jwt_secret,
-    )
-    .await
+    create_session(redis_pool, meta.user_id, meta.active_workspace, jwt_secret).await
 }
 
 #[tracing::instrument(level = "debug", skip_all, fields(user_id = %_user_id))]
@@ -275,12 +345,7 @@ mod tests {
             active_workspace: ActiveWorkspace::Client,
         };
 
-        assert!(validate_refresh_context(
-            &meta,
-            Uuid::new_v4(),
-            ActiveWorkspace::Client
-        )
-        .is_err());
+        assert!(validate_refresh_context(&meta, Uuid::new_v4(), ActiveWorkspace::Client).is_err());
     }
 
     #[test]
@@ -290,12 +355,7 @@ mod tests {
             active_workspace: ActiveWorkspace::Barber,
         };
 
-        assert!(validate_refresh_context(
-            &meta,
-            meta.user_id,
-            ActiveWorkspace::Client
-        )
-        .is_err());
+        assert!(validate_refresh_context(&meta, meta.user_id, ActiveWorkspace::Client).is_err());
     }
 
     #[test]
@@ -306,11 +366,6 @@ mod tests {
             active_workspace: ActiveWorkspace::Client,
         };
 
-        assert!(validate_refresh_context(
-            &meta,
-            user_id,
-            ActiveWorkspace::Client
-        )
-        .is_ok());
+        assert!(validate_refresh_context(&meta, user_id, ActiveWorkspace::Client).is_ok());
     }
 }

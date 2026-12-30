@@ -1,8 +1,8 @@
 # Barberaus Client
 
-The Vue 3 application for Barberaus, hosted in a Tauri 2 shell for desktop and mobile. It covers registration, login, email verification, and early client onboarding: avatar setup, haircut inspiration, and location.
+The Vue 3 application for Barberaus, packaged with Tauri 2 for Android and iOS. It covers authentication, client onboarding, persisted profile/preferences, location-based barber discovery, follows and the client home/profile experience.
 
-> **Status: early-stage.** Authentication, profile, style preferences, and location resolution are connected to the [API](../server/README.md). The current feature branch connects barber discovery to a PostGIS radius-search endpoint; real results require manually provisioned barber profiles/branch positions and local verification. See [Current status](#current-status).
+> **Status:** The customer app includes authentication, profile restoration, style preferences, location-based discovery, follow/unfollow, and English/French/Arabic localization with RTL support. The B2 shop-management backend is being developed separately in [PR #25](https://github.com/ELHouGC/barberaus/pull/25); its management UI is part of the later B2 frontend integration pass.
 
 ## Contents
 
@@ -22,16 +22,17 @@ The Vue 3 application for Barberaus, hosted in a Tauri 2 shell for desktop and m
 
 | Capability | Status | Details |
 |---|---|---|
-| Signup, email verification, login | Integrated | Calls the Rust API. The client never stores passwords or verification codes beyond the form. |
-| Session handling | Integrated | In-memory access token, refresh on startup, single-flight refresh on 401 with one retry. |
-| Avatar upload | Integrated | Signed direct Cloudinary upload, persisted crop metadata, avatar restoration and saved-asset lifecycle are connected. |
-| Haircut-style preferences | Integrated | The database-backed catalog is displayed in onboarding; selected photo IDs are resolved to persisted semantic style tags by the API. |
-| Location | Integrated, transient | GPS reverse lookup and manual Nominatim place search require explicit confirmation. The selected point is held only in the active discovery view and is not persisted to the client profile. |
-| Barber discovery | Integrated | Confirmed point/radius are sent to PostGIS; profile data is read from the unified view. Real results require provisioned public barber profiles and branch positions. The selected client location remains transient. |
-| Follow/unfollow | Integrated | Cards and profile sheet call durable follow/unfollow endpoints and restore followed IDs from the client profile projection. Unfollow is idempotent. |
-| Onboarding completion | Integrated | The final location step routes to the authenticated client home after the user completes the one-time onboarding flow. |
-| Client Home and Profile Overview | Implemented on this branch | Authenticated Home / Discover / Profile navigation, a persisted-profile overview, an honest empty feed state, and a conditional barber-capability entry point. Social feed content and publishing workflows remain future work. |
-| Localization | Done | English and French. |
+| Signup, email verification, login | Integrated | Calls the Rust API. The client does not persist passwords or verification codes. |
+| Session handling | Integrated | In-memory access token, refresh on startup and single-flight refresh on 401 with one retry. |
+| Avatar upload | Integrated | Signed Cloudinary upload, persisted crop metadata, avatar restoration and saved-asset lifecycle. |
+| Haircut-style preferences | Integrated | Database-backed inspiration catalogue; selected examples resolve to persisted semantic style tags. |
+| Location | Integrated, transient | GPS reverse lookup and manual Nominatim place search require explicit confirmation. Search location is not persisted to the client profile. |
+| Barber discovery | Integrated | Confirmed point/radius are sent to the API. The B2 backend extends eligibility to shop branches and selected mobile-service areas. Results require eligible listed barber profiles and work arrangements. |
+| Follow/unfollow | Integrated | Cards and profile sheet use durable follow/unfollow endpoints and restore followed IDs from the client profile projection. |
+| Onboarding completion | Integrated | The final location step routes to the authenticated client home after the one-time onboarding flow. |
+| Client Home and Profile Overview | Implemented on `main` | Authenticated Home / Discover / Profile navigation, persisted-profile overview, empty feed state and conditional barber-capability entry point. Social publishing remains future work. |
+| Arabic and RTL localization | Implemented on `main` | English, French and Arabic; locale persistence, document language/direction synchronization and RTL-aware layout. |
+| Barber profile capability | Initial workflow implemented | Account-owned barber profile creation and workspace entry exist. B2 shop/branch management screens remain part of the later frontend integration pass. |
 
 ## Quick start
 
@@ -45,10 +46,10 @@ npm run dev          # builds the local location-settings plugin, then starts Vi
 | Command | What it does |
 |---|---|
 | `npm run build` | Builds the local plugin, runs `vue-tsc -b`, then `vite build`. |
-| `npm run tauri dev` | Starts the Tauri desktop development app. Tauri runs `npm run dev`. |
+| `npm run tauri dev` | Starts the Tauri desktop development shell for local development only; desktop is not a V1 customer-app distribution target. |
 | `npm run tauri android dev` | Android development app. Needs the Android SDK. |
 
-iOS development needs macOS and Xcode. Android and iOS builds and device behavior have not been verified. Tauri's configured bundle targets do not guarantee that every native plugin supports every platform.
+iOS development needs macOS and Xcode. The developer has reported a successful end-to-end application test; record the exact platform/device for each subsequent verification and do not infer iOS coverage from an Android run. Tauri's configured bundle targets do not guarantee that every native plugin supports every platform.
 
 ## Configuration
 
@@ -68,7 +69,7 @@ There is no checked-in `.env.example` for the client. Do not put Cloudinary secr
 | Language and checks | TypeScript 6, `vue-tsc` |
 | State and navigation | Pinia 4, Vue Router 4 |
 | Forms and validation | vee-validate 4, Yup |
-| Localization | Vue I18n 11 (English, French) |
+| Localization | Vue I18n 11 (English, French, Arabic; RTL/LTR direction switching) |
 | Styling | Tailwind CSS 4 through `@tailwindcss/vite`, plus project CSS |
 | Build | Vite 8 and the Vue Vite plugin |
 | Native shell | Tauri 2 |
@@ -89,7 +90,7 @@ src/
 ├── composables/     # Avatar upload, camera and gallery, device location, API error mapping, discovery filters
 ├── stores/          # auth.ts, onboarding.store.ts
 ├── transport/       # HTTP client, API wrappers, contracts, Cloudinary upload
-└── i18n/            # English and French message bundles
+└── i18n/            # English, French and Arabic message bundles
 ```
 
 **Stores**
@@ -134,7 +135,7 @@ On startup the client calls `POST /auth/session/refresh`. Requests send credenti
 
 ### Haircut-style preferences
 
-The style screen shows inspiration images from a local catalog and keeps the selected IDs in `onboarding.store.ts`. The UI requires three selections to continue. It does not call `GET /style-photos` or `PUT /me/style-preferences`.
+The style screen loads the database-backed inspiration catalogue through `GET /style-photos`. Selected photo IDs are sent through `PUT /me/style-preferences`; the backend resolves them to semantic tags for persistence. Profile restoration returns those semantic tags rather than the original illustration IDs.
 
 ### Location and discovery
 
@@ -156,7 +157,7 @@ The demo barber dataset is removed. Cards and profile sheets display public prof
 
 Successful responses use `{ "success": true, "data": ... }`. Failures use problem details with a status, code, localization key, and optional field violations. Logout is a current exception and returns a JSON string.
 
-No wrapper calls the style-preference API. A WebSocket transport prototype with a fixed URL exists but is not part of any route or workflow.
+The style-preference API is used by onboarding. A legacy WebSocket transport prototype with a fixed URL remains unused and is not part of any route or workflow.
 
 ## Media and native integrations
 
@@ -185,4 +186,4 @@ The client validator accepts JPEG, PNG, and WebP up to 5 MB. This is a usability
 | Route guard | Checks only that a token exists. | Check onboarding state after profile restore. |
 | Tooling | No lint, test, or type-check script. Unused Axios dependency and WebSocket prototype. | Add a `typecheck` script, then remove dead code. |
 | Configuration | No client `.env.example`. | Add one. |
-| Features | Social feed content, client photo publishing, barber-side workspace, booking and shop management are not implemented. Client Home displays an honest empty state until feed APIs and publishing workflows are designed. | Separate future milestones. |
+| Features | Social feed content and client photo publishing are not implemented. Shop/branch management backend workflows are in B2 PR #25, but their client-facing management UI is pending the B2 frontend integration pass. Booking follows B3 services and B4 availability. | Separate approved milestones. |

@@ -1,8 +1,6 @@
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
 };
 use std::time::Duration as StdDuration;
 
@@ -10,7 +8,10 @@ use chrono::{Duration as ChronoDuration, Utc};
 use cqrs_es::persist::{GenericQuery, QueryReplay, ViewRepository};
 use postgres_es::PostgresEventRepository;
 use sqlx::PgPool;
+use tokio::sync::watch;
 use uuid::Uuid;
+
+use super::worker_shutdown::sleep_or_shutdown;
 
 use crate::{
     application::{
@@ -20,8 +21,8 @@ use crate::{
         },
     },
     cqrs::{
-        ClientProfileCqrsFramework, ClientProfileViewRepository, UserCqrsFramework,
-        UserAccountViewRepository,
+        ClientProfileCqrsFramework, ClientProfileViewRepository, UserAccountViewRepository,
+        UserCqrsFramework,
     },
     domain::{
         user::{
@@ -104,17 +105,29 @@ impl VerificationRecoveryService {
 
     /// Long-running worker. Multiple application instances can run this loop:
     /// SKIP LOCKED plus per-claim lease tokens prevent simultaneous ownership.
-    pub async fn run(self: Arc<Self>) {
+    pub async fn run(self: Arc<Self>, mut shutdown: watch::Receiver<bool>) {
         loop {
+            if *shutdown.borrow() {
+                break;
+            }
+
             match self.process_next().await {
                 Ok(true) => continue,
-                Ok(false) => tokio::time::sleep(POLL_INTERVAL).await,
+                Ok(false) => {
+                    if sleep_or_shutdown(&mut shutdown, POLL_INTERVAL).await {
+                        break;
+                    }
+                }
                 Err(error) => {
                     tracing::error!(?error, "Verification recovery worker iteration failed");
-                    tokio::time::sleep(ERROR_POLL_INTERVAL).await;
+                    if sleep_or_shutdown(&mut shutdown, ERROR_POLL_INTERVAL).await {
+                        break;
+                    }
                 }
             }
         }
+
+        tracing::info!("Verification recovery worker stopped");
     }
 
     async fn process_next(&self) -> Result<bool, AppError> {
@@ -159,12 +172,7 @@ impl VerificationRecoveryService {
                 let error_message = error.to_string();
                 let rescheduled = self
                     .outbox
-                    .schedule_retry(
-                        job.id,
-                        lease_token,
-                        available_at,
-                        &error_message,
-                    )
+                    .schedule_retry(job.id, lease_token, available_at, &error_message)
                     .await?;
 
                 if rescheduled {
@@ -195,18 +203,13 @@ impl VerificationRecoveryService {
         // Both commands are intentionally idempotent. A worker may crash after
         // either event append and repeat the job without duplicating the event.
         self.user_cqrs
-            .execute(
-                &aggregate_id,
-                UserAccountCommand::EnsureEmailVerified,
-            )
+            .execute(&aggregate_id, UserAccountCommand::EnsureEmailVerified)
             .await?;
 
         self.client_profile_cqrs
             .execute(
                 &aggregate_id,
-                ClientProfileCommand::EnsureProfileInitialized {
-                    client_id: user_id,
-                },
+                ClientProfileCommand::EnsureProfileInitialized { client_id: user_id },
             )
             .await?;
 
@@ -276,18 +279,15 @@ impl VerificationRecoveryService {
     async fn replay_user_projection(&self, aggregate_id: &str) -> Result<(), AppError> {
         let dispatch_failed = Arc::new(AtomicBool::new(false));
         let dispatch_failed_for_query = Arc::clone(&dispatch_failed);
-        let mut query = GenericQuery::<_, AccountView, UserAccountAggregate>::new(
-            Arc::clone(&self.user_account_view_repo),
-        );
+        let mut query = GenericQuery::<_, AccountView, UserAccountAggregate>::new(Arc::clone(
+            &self.user_account_view_repo,
+        ));
         query.use_error_handler(Box::new(move |error| {
             dispatch_failed_for_query.store(true, Ordering::SeqCst);
             tracing::error!(?error, "User-account read-model replay dispatch failed");
         }));
 
-        let mut replay = QueryReplay::new(
-            PostgresEventRepository::new(self.pool.clone()),
-            query,
-        );
+        let mut replay = QueryReplay::new(PostgresEventRepository::new(self.pool.clone()), query);
         let stream_failed = Arc::clone(&dispatch_failed);
         replay.use_error_handler(Box::new(move |error| {
             stream_failed.store(true, Ordering::SeqCst);
@@ -304,24 +304,18 @@ impl VerificationRecoveryService {
         Ok(())
     }
 
-    async fn replay_client_profile_projection(
-        &self,
-        aggregate_id: &str,
-    ) -> Result<(), AppError> {
+    async fn replay_client_profile_projection(&self, aggregate_id: &str) -> Result<(), AppError> {
         let dispatch_failed = Arc::new(AtomicBool::new(false));
         let dispatch_failed_for_query = Arc::clone(&dispatch_failed);
-        let mut query = GenericQuery::<_, AccountView, ClientProfileAggregate>::new(
-            Arc::clone(&self.client_profile_view_repo),
-        );
+        let mut query = GenericQuery::<_, AccountView, ClientProfileAggregate>::new(Arc::clone(
+            &self.client_profile_view_repo,
+        ));
         query.use_error_handler(Box::new(move |error| {
             dispatch_failed_for_query.store(true, Ordering::SeqCst);
             tracing::error!(?error, "Client-profile read-model replay dispatch failed");
         }));
 
-        let mut replay = QueryReplay::new(
-            PostgresEventRepository::new(self.pool.clone()),
-            query,
-        );
+        let mut replay = QueryReplay::new(PostgresEventRepository::new(self.pool.clone()), query);
         let stream_failed = Arc::clone(&dispatch_failed);
         replay.use_error_handler(Box::new(move |error| {
             stream_failed.store(true, Ordering::SeqCst);

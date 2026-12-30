@@ -8,8 +8,8 @@ use crate::{
         error::{AppError, ConflictKind, Resource},
         ports::avatar_asset_cleanup_outbox::AvatarAssetCleanupOutbox,
         services::{
-            barber_discovery::BarberDiscoveryService,
-            cloudinary_service::CloudinaryService, style_photo_catalog::StylePhotoCatalogService,
+            barber_discovery::BarberDiscoveryService, cloudinary_service::CloudinaryService,
+            style_photo_catalog::StylePhotoCatalogService,
         },
     },
     cqrs::{ClientProfileCqrsFramework, ClientProfileViewRepository},
@@ -80,9 +80,7 @@ impl ClientProfileApp {
             .is_asset_scheduled_for_deletion(input.user_id, &input.avatar_url)
             .await?
         {
-            return Err(AppError::Conflict(
-                ConflictKind::AvatarAssetPendingDeletion,
-            ));
+            return Err(AppError::Conflict(ConflictKind::AvatarAssetPendingDeletion));
         }
 
         let aggregate_id = input.user_id.to_string();
@@ -190,8 +188,7 @@ fn map_client_profile(
 mod profile_read_tests {
     use super::map_client_profile;
     use crate::{
-        application::error::AppError,
-        domain::errors::ClientDomainError,
+        application::error::AppError, domain::errors::ClientDomainError,
         domain::views::account_view::ClientProfileViewSection,
     };
 
