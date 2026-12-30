@@ -117,6 +117,20 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
     sqlx::query(
         r#"INSERT INTO events
            (aggregate_type, aggregate_id, sequence, event_type, event_version, payload, metadata)
+           VALUES ('userAccount', $1, 2, 'EmailVerified', '1.0', $2, '{}'::jsonb)"#,
+    )
+    .bind(user_id.to_string())
+    .bind(json!({"EmailVerified": {
+        "user_id": user_id,
+        "verified_at": now
+    }}))
+    .execute(&pool)
+    .await
+    .expect("seed email verified event");
+
+    sqlx::query(
+        r#"INSERT INTO events
+           (aggregate_type, aggregate_id, sequence, event_type, event_version, payload, metadata)
            VALUES ('ClientProfile', $1, 1, 'ClientProfileInitialized', '1.0', $2, '{}'::jsonb)"#,
     )
     .bind(user_id.to_string())
@@ -315,6 +329,19 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
     assert_eq!(registered_payload["UserRegistered"]["full_name"], "Deleted account");
     assert!(registered_payload["UserRegistered"]["date_of_birth"].is_null());
     assert!(registered_payload["UserRegistered"]["gender"].is_null());
+    assert_eq!(
+        registered_payload["UserRegistered"]["user_id"],
+        Uuid::nil().to_string()
+    );
+
+    let verified_event_user_id: Uuid = sqlx::query_scalar(
+        "SELECT (payload->'EmailVerified'->>'user_id')::UUID FROM events WHERE aggregate_type = 'userAccount' AND aggregate_id = $1 AND event_type = 'EmailVerified'",
+    )
+    .bind(user_id.to_string())
+    .fetch_one(&pool)
+    .await
+    .expect("read retained redacted verification event");
+    assert_eq!(verified_event_user_id, Uuid::nil());
 
     let avatar_event_url: String = sqlx::query_scalar(
         "SELECT payload->'AvatarUpdated'->>'avatar_url' FROM events WHERE aggregate_type = 'ClientProfile' AND aggregate_id = $1 AND event_type = 'AvatarUpdated'",
@@ -334,6 +361,7 @@ async fn account_deletion_anonymizes_client_data_and_retains_cleanup_history() {
     .expect("read redacted style event");
     assert!(styles.is_empty());
 
+    assert!(repository.list_pending_deletions(10).await.unwrap().is_empty());
     assert_eq!(
         repository.finish_deletion(user_id).await.unwrap(),
         AccountDeletionFinish::AlreadyCompleted
