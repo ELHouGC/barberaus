@@ -68,6 +68,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         avatar_cleanup_worker.run().await;
     });
 
+    let notification_realtime_worker = Arc::clone(&app_state.notification_realtime_worker);
+    tokio::spawn(async move {
+        notification_realtime_worker.run().await;
+    });
+
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list([
             HeaderValue::from_static("http://localhost:5173"),
