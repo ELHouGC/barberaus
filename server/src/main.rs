@@ -114,13 +114,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
     let recovery_worker = Arc::clone(&app_state.verification_recovery);
+    let recovery_shutdown_rx = shutdown_rx.clone();
     let mut recovery_worker_handle = tokio::spawn(async move {
-        recovery_worker.run(shutdown_rx.clone()).await;
+        recovery_worker.run(recovery_shutdown_rx).await;
     });
 
     let avatar_cleanup_worker = Arc::clone(&app_state.avatar_asset_cleanup);
+    let avatar_shutdown_rx = shutdown_rx.clone();
     let mut avatar_cleanup_worker_handle = tokio::spawn(async move {
-        avatar_cleanup_worker.run(shutdown_rx.clone()).await;
+        avatar_cleanup_worker.run(avatar_shutdown_rx).await;
     });
 
     let notification_realtime_worker = Arc::clone(&app_state.notification_realtime_worker);
