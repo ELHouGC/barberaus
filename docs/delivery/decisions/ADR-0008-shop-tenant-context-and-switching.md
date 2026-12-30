@@ -61,7 +61,7 @@ The first transport-boundary increment is implemented:
 - This guard establishes the broad workspace boundary only. It does **not** authorize a selected shop. ShopAggregate commands and the shop repository read queries remain responsible for current per-shop owner, active-member, manager-grant and branch-assignment authorization.
 - No `active_shop_id` claim, refresh-session field or shop-switch endpoint is introduced. `shop_id` remains request-scoped in the route; the server resolves the caller's current role from the relevant shop aggregate/projection on each operation.
 - Three extractor unit tests cover BARBER acceptance, CLIENT rejection and missing authentication claims.
-- An ignored PostgreSQL/PostGIS E2E, `shop_authorization_is_scoped_to_each_membership_and_aggregate`, covers one account acting as a manager in one shop and an ordinary member in another, cross-shop read denial, foreign membership/branch identifiers, manager revocation and per-shop branch-assignment reads.
+- An ignored PostgreSQL/PostGIS E2E, `shop_authorization_is_scoped_to_each_membership_and_aggregate`, covers one account acting as a manager in one shop and an ordinary member in another, cross-shop read denial, foreign membership, branch and branch-assignment identifiers, manager revocation and per-shop branch-assignment reads.
 
 These tests have been added but have **not yet been reported as locally executed**. The E2E requires a dedicated PostgreSQL/PostGIS `TEST_DATABASE_URL`. ADR-0008 remains Proposed until the code is locally verified and the full route/read/write authorization audit is complete.
 
