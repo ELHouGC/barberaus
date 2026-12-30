@@ -363,6 +363,12 @@ async fn shop_authorization_is_scoped_to_each_membership_and_aggregate() {
         .request_branch_assignment(manager_user, shop_b.shop_id, shop_b.branch_id)
         .await
         .expect("ordinary member can request an assignment in B");
+    assert!(matches!(
+        shops
+            .decide_branch_assignment(owner_b, shop_b.shop_id, assignment_a.assignment_id, true)
+            .await,
+        Err(AppError::Shop(ShopDomainError::BranchAssignmentNotFound))
+    ), "an assignment ID from tenant A must not be resolved in tenant B");
     shops
         .decide_branch_assignment(owner_b, shop_b.shop_id, assignment_b.assignment_id, true)
         .await
